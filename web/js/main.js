@@ -13,6 +13,9 @@ const ICON_PATHS = {
   xCircle: '<circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6"/><path d="M9 9l6 6"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/>',
   flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  trophy: '<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 8H5a2 2 0 0 0 0-4h2"/><path d="M17 8h2a2 2 0 0 0 0-4h-2"/>',
   box: '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/>',
   trash: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>',
 };
@@ -309,6 +312,8 @@ function initMobileBottomNav() {
   const renderPublicNav = (authed) => {
     const tabs = authed ? userTabs : guestTabs;
     const moreItems = (authed ? userMore : guestMore).filter((m) => !m.adminOnly || currentUser?.isAdmin === true);
+    const regularMore = moreItems.filter((m) => !m.adminOnly);
+    const adminMore = moreItems.find((m) => m.adminOnly);
     const moreActive = moreItems.some((m) => is(m.href));
     nav.innerHTML = tabs.map((t) => {
       const active = is(t.href);
@@ -323,13 +328,17 @@ function initMobileBottomNav() {
           <button type="button" class="vk-more-sheet-close" data-more-close aria-label="Cerrar"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
         </div>
         <div class="vk-more-sheet-links">
-          ${moreItems.map((m) => {
+          ${regularMore.map((m) => {
             const active = is(m.href);
             return `<a class="vk-more-sheet-link${active ? ' is-active' : ''}" href="${m.href}"${active ? ' aria-current="page"' : ''}>${mkIcon(m.icon)}<span>${m.label}</span></a>`;
           }).join('')}
           <button type="button" class="vk-more-sheet-link vk-more-theme-toggle vk-theme-toggle" aria-label="Cambiar tema">
             ${SUN_ICON}<span class="vk-theme-toggle-label">Modo claro</span>
           </button>
+          ${adminMore ? (() => {
+            const active = is(adminMore.href);
+            return `<a class="vk-more-sheet-link vk-more-sheet-link--admin${active ? ' is-active' : ''}" href="${adminMore.href}"${active ? ' aria-current="page"' : ''}>${mkIcon(adminMore.icon)}<span>${adminMore.label}</span><span class="vk-more-admin-tag">Admin</span></a>`;
+          })() : ''}
         </div>
       </div>`;
     sheet.querySelectorAll('.vk-theme-toggle').forEach(bindThemeToggle);
@@ -492,11 +501,91 @@ async function fetchJson(url, opts) {
   return data;
 }
 
+function courseStatusLabel(state) {
+  return state === 'cancelled' ? 'Cancelada' : state === 'warning' ? 'En curso con avisos' : state === 'ongoing' ? 'En curso' : 'Normal';
+}
+function courseStatusClass(state) {
+  return state === 'cancelled' ? 'vk-status--cancelled' : state === 'warning' ? 'vk-status--warning' : state === 'ongoing' ? 'vk-status--ongoing' : '';
+}
+
+function renderHomeUpdates(host, posts, status, slug) {
+  if (!host) return;
+  const newsHref = `${courseBase(slug)}/news/`;
+  const state = ['ongoing', 'cancelled', 'warning'].includes(status?.state) ? status.state : 'normal';
+  if (!posts.length && state === 'normal') { host.hidden = true; host.innerHTML = ''; return; }
+  const label = courseStatusLabel(state);
+  const stateClass = state === 'cancelled' ? ' is-cancelled' : state === 'ongoing' ? ' is-ongoing' : state === 'warning' ? ' is-warning' : ' is-normal';
+  const stateText = state === 'cancelled'
+    ? (status?.message || 'La próxima quedada está cancelada.')
+    : state === 'ongoing'
+      ? (status?.message || 'La quedada está en curso ahora mismo.')
+      : state === 'warning'
+        ? (status?.message || 'La quedada está en curso con avisos activos.')
+        : 'No hay avisos activos. El recorrido está en estado normal.';
+  const statusUpdated = status?.updatedAt ? `Actualizado ${fmtDate(status.updatedAt)}` : '';
+  const latestPosts = posts.slice(0, 2);
+  const postsHtml = latestPosts.length ? latestPosts.map((p) => {
+    const date = p.publishedAt ? fmtDate(p.publishedAt) : '';
+    const isReport = p.kind === 'report';
+    const tag = isReport ? 'Informe' : 'Aviso';
+    const excerpt = String(p.body || '').replace(/\s+/g, ' ').trim();
+    const href = isReport && p.editionNumber ? `/5k-verde/events/${encodeURIComponent(p.editionNumber)}?courseSlug=${encodeURIComponent(slug)}` : newsHref;
+    return `<article class="vk-home-update-item${isReport ? ' is-report' : ' is-notice'}">
+      <span class="vk-home-update-icon" aria-hidden="true">${isReport ? svgIcon('trophy') : svgIcon('info')}</span>
+      <div class="vk-home-update-content">
+        <div class="vk-home-update-meta">
+          <span class="vk-badge">${esc(tag)}</span><span class="vk-help">${esc(date)}</span>
+          <a class="vk-home-update-link" href="${href}">${isReport ? 'Ver resultado' : 'Ver noticia'} →</a>
+        </div>
+        <h3>${esc(p.title)}</h3>
+        ${excerpt ? `<p class="vk-help">${esc(excerpt)}</p>` : ''}
+      </div>
+    </article>`;
+  }).join('') : '<p class="vk-help">Todavía no hay noticias publicadas para este recorrido.</p>';
+  host.hidden = false;
+  host.innerHTML = `
+    <div class="vk-home-updates-head">
+      <h2 id="home-updates-title" class="vk-section-title">Novedades</h2>
+      <div class="vk-home-updates-tools">
+        <div class="vk-tabs vk-home-updates-tabs" role="tablist" aria-label="Avisos y noticias">
+          <button class="vk-tab${state !== 'normal' ? ' is-active' : ''}" type="button" role="tab" aria-selected="${state !== 'normal' ? 'true' : 'false'}" data-home-updates-tab="status">Avisos<span class="vk-home-tab-dot${stateClass}" aria-hidden="true"></span></button>
+          <button class="vk-tab${state === 'normal' ? ' is-active' : ''}" type="button" role="tab" aria-selected="${state === 'normal' ? 'true' : 'false'}" data-home-updates-tab="news">Noticias${posts.length ? ` · ${posts.length}` : ''}</button>
+        </div>
+        <a class="vk-home-updates-all" href="${newsHref}">Ver todas →</a>
+      </div>
+    </div>
+    <div class="vk-home-updates-panel" data-home-updates-panel="status"${state === 'normal' ? ' hidden' : ''}>
+      <div class="vk-home-status-card${stateClass}">
+        <span class="vk-home-status-icon" aria-hidden="true">${svgIcon(state === 'normal' ? 'check' : 'flag')}</span>
+        <div class="vk-home-status-copy">
+          <strong>${esc(label)}</strong>
+          <p>${esc(stateText)}</p>
+          ${statusUpdated ? `<span class="vk-help">${esc(statusUpdated)}</span>` : ''}
+        </div>
+      </div>
+    </div>
+    <div class="vk-home-updates-panel" data-home-updates-panel="news"${state !== 'normal' ? ' hidden' : ''}>
+      <div class="vk-home-updates-list">${postsHtml}</div>
+    </div>`;
+  host.querySelectorAll('[data-home-updates-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.getAttribute('data-home-updates-tab');
+      host.querySelectorAll('[data-home-updates-tab]').forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      host.querySelectorAll('[data-home-updates-panel]').forEach((p) => { p.hidden = p.getAttribute('data-home-updates-panel') !== tab; });
+    });
+  });
+}
+
 async function loadHome() {
   const summaryEl = $('summary-counters');
   const nextEl = $('next-event');
   const homeStatus = $('home-status');
-  if (!summaryEl && !nextEl && !homeStatus) return;
+  const updatesEl = $('home-updates');
+  if (!summaryEl && !nextEl && !homeStatus && !updatesEl) return;
   try {
     const slug = currentCourseSlug();
     const catalog = await loadCourseCatalog();
@@ -504,16 +593,25 @@ async function loadHome() {
     try {
       const news = await fetchJson(`/api/5k-verde/news?courseSlug=${encodeURIComponent(slug)}`);
       const st = news.status || {};
+      const homeNews = (Array.isArray(news.posts) ? news.posts : []).filter((p) => p.source !== 'event_status');
+      renderHomeUpdates(updatesEl, homeNews, st, slug);
       if (homeStatus) {
         const newsHref = `${courseBase(slug)}/news/`;
-        if (st.state === 'cancelled') {
+        if (['cancelled', 'warning', 'ongoing'].includes(st.state)) {
+          const cancelled = st.state === 'cancelled';
+          const warning = st.state === 'warning';
+          const icon = cancelled
+            ? '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/><path d="M15 9l-6 6"/><path d="M9 9l6 6"/>'
+            : warning
+              ? '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>'
+              : '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>';
+          const eyebrow = cancelled ? 'Aviso importante' : warning ? 'En curso' : 'Ahora mismo';
+          const title = cancelled ? 'Quedada cancelada' : warning ? 'En curso con avisos' : 'Quedada en curso';
+          const fallback = cancelled ? 'La próxima quedada está cancelada.' : warning ? 'La quedada está en curso con avisos activos.' : 'La quedada está en curso ahora mismo.';
           homeStatus.hidden = false;
-          homeStatus.className = 'vk-card vk-status vk-status--cancelled';
-          homeStatus.innerHTML = `<h2>Quedada cancelada</h2><p>${esc(st.message || 'La próxima quedada está cancelada.')}</p><p><a href="${newsHref}">Más información</a></p>`;
-        } else if (st.state === 'ongoing') {
-          homeStatus.hidden = false;
-          homeStatus.className = 'vk-card vk-status vk-status--ongoing';
-          homeStatus.innerHTML = `<h2>Quedada en curso</h2><p>${esc(st.message || 'La quedada está en curso ahora mismo.')}</p><p><a href="${newsHref}">Ver noticias</a></p>`;
+          homeStatus.setAttribute('role', 'status');
+          homeStatus.className = `vk-card vk-status vk-home-status-banner ${courseStatusClass(st.state)}`;
+          homeStatus.innerHTML = `<span class="vk-icon-badge vk-home-status-banner-icon" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24">${icon}</svg></span><div class="vk-home-status-banner-copy"><p class="vk-eyebrow">${eyebrow}</p><h2>${title}</h2><p>${esc(st.message || fallback)}</p></div><div class="vk-home-status-banner-actions"><a class="vk-btn vk-btn--sm${cancelled ? '' : ' vk-btn-primary'}" href="${newsHref}">${cancelled ? 'Más información' : 'Ver noticias'}</a></div>`;
         } else {
           homeStatus.hidden = true; homeStatus.innerHTML = '';
         }
@@ -566,6 +664,10 @@ async function loadNews() {
         statusEl.hidden = false;
         statusEl.className = 'vk-card vk-status vk-status--cancelled';
         statusEl.innerHTML = `<h2>Evento cancelado</h2><p>${esc(st.message || 'El próximo evento está cancelado.')}</p>`;
+      } else if (st.state === 'warning') {
+        statusEl.hidden = false;
+        statusEl.className = 'vk-card vk-status vk-status--warning';
+        statusEl.innerHTML = `<h2>En curso con avisos</h2><p>${esc(st.message || 'La quedada está en curso con avisos activos.')}</p>`;
       } else if (st.state === 'ongoing') {
         statusEl.hidden = false;
         statusEl.className = 'vk-card vk-status vk-status--ongoing';
@@ -1151,13 +1253,22 @@ async function loadCourse() {
       const when = next.toLocaleDateString('es-ES', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
       const whenLabel = when.charAt(0).toUpperCase() + when.slice(1);
       let text = `${whenLabel} · 9:00`;
+      let courseState = 'normal';
       try {
         const news = await fetchJson(`/api/5k-verde/news?courseSlug=${encodeURIComponent(currentCourseSlug())}`);
         const st = news.status || {};
-        if (st.state === 'cancelled') text = `Cancelado · ${whenLabel} · 9:00. ${st.message || ''}`.trim();
+        courseState = st.state || 'normal';
+        if (st.state === 'cancelled') text = `Cancelada · ${whenLabel} · 9:00. ${st.message || ''}`.trim();
+        else if (st.state === 'warning') text = `En curso con avisos. ${st.message || ''}`.trim();
         else if (st.state === 'ongoing') text = `Quedada en curso. ${st.message || ''}`.trim();
       } catch { /* keep default */ }
       nextText.textContent = text;
+      const nextCard = $('course-next-card');
+      if (nextCard) {
+        nextCard.classList.toggle('is-cancelled', courseState === 'cancelled');
+        nextCard.classList.toggle('is-warning', courseState === 'warning');
+        nextCard.classList.toggle('is-ongoing', courseState === 'ongoing');
+      }
     }
     initCourseMap(cfg);
     renderHeroRoutePreview(heroPreview, cfg);
@@ -1465,6 +1576,7 @@ function applyAuthUi(authed) {
         adminLink.href = '/5k-verde/admin';
         adminLink.textContent = 'Admin';
         adminLink.dataset.adminLink = '1';
+        if (location.pathname.startsWith('/5k-verde/admin')) adminLink.setAttribute('aria-current', 'page');
         const account = nav.querySelector('.vk-nav-account');
         if (account) nav.insertBefore(adminLink, account); else nav.appendChild(adminLink);
       }
@@ -1476,9 +1588,14 @@ function applyAuthUi(authed) {
   const hero = document.querySelector('.vk-hero');
   const personal = $('home-personal');
   const planner = $('home-planner');
+  const updates = $('home-updates');
   if (personal && planner) {
     if (authed) { if (personal.nextElementSibling !== planner) personal.after(planner); }
     else if (hero && hero.nextElementSibling !== planner) hero.after(planner);
+  }
+  if (updates) {
+    if (authed && planner) { if (planner.nextElementSibling !== updates) planner.after(updates); }
+    else if (hero && hero.nextElementSibling !== updates) hero.after(updates);
   }
   window.__vkBottomNavSetAuth?.(!!authed);
 }
@@ -1535,6 +1652,8 @@ async function loadProfile() {
     if (subtitle) subtitle.textContent = u.runnerId ? `ID ${u.runnerId} · ${u.email || 'Sin email'}` : 'Gestiona tu QR, tus datos y tu cuenta.';
     const pub = $('profile-public-link');
     if (pub && u.runnerId) pub.href = `/5k-verde/parkrunner/${encodeURIComponent(u.runnerId)}/`;
+    const adminCta = $('profile-admin-link');
+    if (adminCta) adminCta.hidden = u.isAdmin !== true;
 
     const ms = $('profile-milestone');
     let profileRunMs = null;
@@ -1670,9 +1789,8 @@ async function refreshDraftCourseStatus(courseSlug) {
     const data = await fetchJson(`/api/5k-verde/news?courseSlug=${encodeURIComponent(courseSlug || DEFAULT_COURSE_SLUG)}`);
     const state = data?.status?.state || 'normal';
     const message = String(data?.status?.message || '').trim();
-    const label = state === 'cancelled' ? 'Cancelado' : state === 'ongoing' ? 'En curso' : 'Normal';
-    badge.textContent = label;
-    badge.className = 'vk-badge ' + (state === 'cancelled' ? 'vk-status--cancelled' : state === 'ongoing' ? 'vk-status--ongoing' : '');
+    badge.textContent = courseStatusLabel(state);
+    badge.className = 'vk-badge ' + courseStatusClass(state);
     badge.dataset.statusState = state;
     badge.dataset.statusMessage = message;
     draftCourseStatus = { state, message };
@@ -2045,7 +2163,7 @@ async function loadAdminCourses() {
     if (!sel.options.length) sel.innerHTML = `<option value="${esc(DEFAULT_COURSE_SLUG)}">Ciudad Real - Playa Park</option>`;
   }
   updateAdminNewsLink();
-  sel.onchange = () => { updateAdminNewsLink(); void loadAdminNews(); void loadAdminSimEvents(); void loadPendingServerEvents(); void loadAdminRoster(); };
+  sel.onchange = () => { updateAdminNewsLink(); void loadAdminNews(); void loadAdminSimEvents(); void loadPendingServerEvents(); void loadAdminVolunteers(); void loadAdminRoster(); void loadEventStatusHistory(); };
 }
 
 let _adminPendingFetch = { key: '', at: 0, promise: null };
@@ -2107,23 +2225,27 @@ async function loadAdminNews() {
     const status = data.status || {};
     const st = $('news-status-state');
     const msgInput = $('news-status-message');
-    if (st) st.value = ['normal', 'ongoing', 'cancelled'].includes(status.state) ? status.state : 'normal';
+    if (st) st.value = ['normal', 'ongoing', 'warning', 'cancelled'].includes(status.state) ? status.state : 'normal';
     if (msgInput) msgInput.value = status.message || '';
     const badge = $('admin-course-status-badge');
     if (badge) {
       const state = st?.value || 'normal';
-      const label = state === 'cancelled' ? 'Cancelado' : state === 'ongoing' ? 'En curso' : 'Normal';
-      badge.textContent = label;
-      badge.className = 'vk-badge ' + (state === 'cancelled' ? 'vk-status--cancelled' : state === 'ongoing' ? 'vk-status--ongoing' : '');
+      badge.textContent = courseStatusLabel(state);
+      badge.className = 'vk-badge ' + courseStatusClass(state);
     }
-    const posts = Array.isArray(data.posts) ? data.posts : [];
-    const html = !posts.length
-      ? '<p class="vk-help">No hay noticias.</p>'
-      : `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Fecha</th><th scope="col">Título</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${
-        posts.map((p) => `<tr><td data-label="Fecha">${esc(fmtDate(p.publishedAt))}</td><td data-label="Título">${esc(p.title)}</td><td><button class="vk-btn vk-btn--danger-outline" type="button" data-news-delete="${esc(p.id)}" aria-label="Borrar noticia">${svgIcon('trash')}Borrar</button></td></tr>`).join('')
-      }</tbody></table></div>`;
+    const viewLink = $('admin-news-view-link-status');
+    if (viewLink) viewLink.href = `${courseBase(adminCourseSlug())}/news/`;
+    const allPosts = Array.isArray(data.posts) ? data.posts : [];
+    const newsHref = `${courseBase(adminCourseSlug())}/news/`;
+    const renderNewsTable = (list, emptyText, showEventDate = false) => (!list.length
+      ? `<p class="vk-help">${emptyText}</p>`
+      : `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr>${showEventDate ? '<th scope="col">Quedada</th>' : ''}<th scope="col">Fecha</th><th scope="col">Título</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${
+        list.map((p) => `<tr>${showEventDate ? `<td data-label="Quedada">${esc(p.eventDate ? fmtDate(p.eventDate) : '—')}</td>` : ''}<td data-label="Fecha">${esc(fmtDate(p.publishedAt))}</td><td data-label="Título">${esc(p.title)}</td><td><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;"><a class="vk-btn vk-btn--sm" href="${newsHref}" target="_blank" rel="noopener noreferrer">Ver</a><button class="vk-btn vk-btn--danger-outline" type="button" data-news-delete="${esc(p.id)}" aria-label="Borrar noticia">${svgIcon('trash')}Borrar</button></div></td></tr>`).join('')
+      }</tbody></table></div>`);
     hosts.forEach((host) => {
-      host.innerHTML = html;
+      const isStatusHost = host.id === 'admin-news-list-status';
+      const list = isStatusHost ? allPosts.filter((p) => p.source === 'event_status') : allPosts;
+      host.innerHTML = renderNewsTable(list, isStatusHost ? 'No hay noticias de estado publicadas.' : 'No hay noticias.', isStatusHost);
       host.querySelectorAll('[data-news-delete]').forEach((btn) => btn.addEventListener('click', async () => {
       const id = btn.getAttribute('data-news-delete');
       if (!id) return;
@@ -2147,6 +2269,59 @@ async function loadAdminNews() {
     });
   } catch {
     hosts.forEach((host) => { host.innerHTML = '<p class="vk-help">No se pudieron cargar las noticias.</p>'; });
+  }
+}
+
+async function loadEventStatusHistory() {
+  const host = $('event-status-history');
+  if (!host) return;
+  const token = getFieldToken();
+  if (!isAdminField()) { host.innerHTML = '<p class="vk-help">Inicia sesión como admin para ver el historial.</p>'; return; }
+  host.innerHTML = '<p class="vk-help">Cargando…</p>';
+  try {
+    const res = await fetch(`/api/5k-verde/admin/event-status-history?courseSlug=${encodeURIComponent(adminCourseSlug())}&limit=30`, {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 || data.error === 'UNAUTHORIZED') {
+      host.innerHTML = '<p class="vk-help">Sesión caducada. Vuelve a iniciar sesión como admin.</p>';
+      return;
+    }
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const history = Array.isArray(data.history) ? data.history : [];
+    if (!history.length) {
+      host.innerHTML = '<p class="vk-help">Todavía no hay cambios de estado guardados.</p>';
+      return;
+    }
+    const rows = history.map((h) => {
+      const stateLabel = h.state === 'cancelled' ? 'Cancelada' : h.state === 'warning' ? 'Aviso' : h.state === 'ongoing' ? 'En curso' : 'Normal';
+      const stateClass = h.state === 'cancelled' ? ' vk-status--cancelled' : h.state === 'ongoing' ? ' vk-status--ongoing' : '';
+      return `<tr>
+        <td data-label="Quedada">${esc(h.eventDate ? fmtDate(h.eventDate) : '—')}${h.editionNumber ? ` · #${esc(h.editionNumber)}` : ''}</td>
+        <td data-label="Registrado">${esc(h.createdAt ? fmtDateTime(h.createdAt) : '—')}</td>
+        <td data-label="Estado"><span class="vk-badge${stateClass}">${esc(stateLabel)}</span></td>
+        <td data-label="Mensaje">${esc(h.message || '—')}</td>
+        <td data-label="Actor">${esc(h.actorRunnerId || 'Admin (PIN)')}</td>
+        <td data-label="Acciones"><button class="vk-btn vk-btn--sm" type="button" data-history-edit="${esc(h.eventDate || '')}" data-history-state="${esc(h.state || 'normal')}" data-history-message="${esc(h.message || '')}">Editar</button></td>
+      </tr>`;
+    }).join('');
+    host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Quedada</th><th scope="col">Registrado</th><th scope="col">Estado</th><th scope="col">Mensaje</th><th scope="col">Actor</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    host.querySelectorAll('[data-history-edit]').forEach((btn) => btn.addEventListener('click', () => {
+      const dateInput = $('event-status-date');
+      const stateInput = $('event-status-state');
+      const messageInput = $('event-status-message');
+      const statusMsg = $('event-status-msg');
+      const date = btn.getAttribute('data-history-edit') || '';
+      if (dateInput) dateInput.value = date;
+      if (stateInput) stateInput.value = btn.getAttribute('data-history-state') || 'normal';
+      if (messageInput) messageInput.value = btn.getAttribute('data-history-message') || '';
+      if (statusMsg) statusMsg.textContent = `Editando el estado de la quedada ${date || ''}. Cambia el estado o el mensaje y guarda.`;
+      stateInput?.focus();
+      dateInput?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }));
+  } catch {
+    host.innerHTML = '<p class="vk-help">No se pudo cargar el historial de estados.</p>';
   }
 }
 
@@ -2232,7 +2407,7 @@ function setFieldTab(tab, { persist = true } = {}) {
   const sessionBar = document.querySelector('.vk-session-bar');
   if (sessionBar) sessionBar.classList.toggle('is-admin-mode', active === 'admin');
   const authCardEl = $('field-auth-card');
-  if (authCardEl) authCardEl.hidden = authedField || active === 'admin';
+  if (authCardEl) authCardEl.hidden = authedField || isAdmin;
   const pageFooter = document.querySelector('.vk-footer');
   if (pageFooter) pageFooter.hidden = active === 'admin';
   if (document.getElementById('field-tools')) {
@@ -2295,7 +2470,7 @@ function updateFieldTools() {
   try { savedMode = localStorage.getItem(FIELD_MODE_KEY) || 'field'; } catch {}
   if (!authed && currentUser?.isAdmin) savedMode = 'admin';
   setFieldTab(savedMode);
-  if (isAdmin) { loadAuditLogs(); void loadAdminRoster(); }
+  if (isAdmin) { loadAuditLogs(); void loadAdminVolunteers(); void loadAdminRoster(); void loadEventStatusHistory(); }
 }
 
 function renderSimulatedEventSummary() {
@@ -5284,6 +5459,16 @@ function bindField() {
       const msg = $('news-status-msg');
       const state = $('news-status-state')?.value || 'normal';
       const message = $('news-status-message')?.value || '';
+      const stateLabel = state === 'cancelled' ? 'Cancelada' : state === 'warning' ? 'En curso con avisos' : state === 'ongoing' ? 'En curso' : 'Normal (sin aviso)';
+      const ok = await showDialog({
+        title: 'Confirmar estado del recorrido',
+        message: state === 'normal'
+          ? 'El recorrido volverá al estado normal y se quitará el aviso activo.'
+          : `Se cambiará el estado del recorrido a "${stateLabel}" y se publicará un aviso en Noticias.`,
+        confirmText: 'Guardar estado',
+        danger: state === 'cancelled',
+      });
+      if (!ok) return;
       try {
         newsStatusSave.disabled = true;
         const csrf = await getCsrf();
@@ -5298,9 +5483,8 @@ function bindField() {
         if (msg) msg.textContent = state === 'normal' ? 'Estado normal guardado.' : 'Aviso publicado en Noticias.';
         const badge = $('admin-course-status-badge');
         if (badge) {
-          const label = state === 'cancelled' ? 'Cancelado' : state === 'ongoing' ? 'En curso' : 'Normal';
-          badge.textContent = label;
-          badge.className = 'vk-badge ' + (state === 'cancelled' ? 'vk-status--cancelled' : state === 'ongoing' ? 'vk-status--ongoing' : '');
+          badge.textContent = courseStatusLabel(state);
+          badge.className = 'vk-badge ' + courseStatusClass(state);
         }
         const editor = $('course-status-editor');
         const editBtn = $('course-status-edit');
@@ -5314,6 +5498,24 @@ function bindField() {
     });
   }
 
+  $('event-status-history-refresh')?.addEventListener('click', () => { void loadEventStatusHistory(); });
+  $('event-status-date')?.addEventListener('change', async () => {
+    const dateInput = $('event-status-date');
+    const date = dateInput?.value || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    try {
+      const res = await fetch(`/api/5k-verde/event-status?date=${encodeURIComponent(date)}&courseSlug=${encodeURIComponent(adminCourseSlug())}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.status) return;
+      const stateInput = $('event-status-state');
+      const messageInput = $('event-status-message');
+      const statusMsg = $('event-status-msg');
+      const state = ['normal', 'warning', 'cancelled'].includes(data.status.state) ? data.status.state : 'normal';
+      if (stateInput) stateInput.value = state;
+      if (messageInput) messageInput.value = data.status.message || '';
+      if (statusMsg) statusMsg.textContent = `Estado actual de la quedada ${date}: ${state === 'cancelled' ? 'Cancelada' : state === 'warning' ? 'Aviso' : 'Normal'}.`;
+    } catch { /* keep manual form values */ }
+  });
   const eventStatusSave = $('event-status-save');
   if (eventStatusSave) {
     eventStatusSave.addEventListener('click', async () => {
@@ -5337,8 +5539,11 @@ function bindField() {
           if (msg) msg.textContent = 'No se pudo guardar el estado de la quedada.';
           return;
         }
-        if (msg) msg.textContent = `Estado de la quedada ${eventDate} guardado.`;
+        if (msg) msg.textContent = data.newsPost ? `Estado guardado y noticia publicada: ${data.newsPost.title}.` : `Estado de la quedada ${eventDate} guardado.`;
         await loadAdminSimEvents();
+        await loadEventStatusHistory();
+        await loadAdminNews();
+        void loadAuditLogs();
       } catch {
         if (msg) msg.textContent = 'No se pudo guardar el estado de la quedada.';
       } finally {
@@ -5347,45 +5552,91 @@ function bindField() {
     });
   }
 
+  const volunteerSaveBtn = $('volunteer-save');
+  if (volunteerSaveBtn) {
+    volunteerSaveBtn.addEventListener('click', async () => {
+      const msg = $('volunteer-msg');
+      const runnerId = ($('volunteer-runner-id')?.value || '').trim();
+      const name = ($('volunteer-name')?.value || '').trim();
+      const defaultRole = ($('volunteer-role')?.value || '').trim() || 'Voluntario';
+      if (!runnerId && !name) { if (msg) msg.textContent = 'Escribe un ID o un nombre visible.'; return; }
+      try {
+        volunteerSaveBtn.disabled = true;
+        const csrf = await getCsrf();
+        const editing = editingVolunteerId;
+        const res = await fetch(editing ? `/api/5k-verde/admin/volunteers/${encodeURIComponent(editing)}` : '/api/5k-verde/admin/volunteers', {
+          method: editing ? 'PUT' : 'POST', credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          body: JSON.stringify({ courseSlug: adminCourseSlug(), runnerId, name, defaultRole }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = data.error === 'RUNNER_NOT_FOUND' ? 'No existe un usuario con ese ID.'
+            : data.error === 'DUPLICATE_VOLUNTEER' ? 'Esa persona ya está en el equipo.'
+            : data.error === 'UNAUTHORIZED' ? 'Sesión caducada. Vuelve a iniciar sesión.'
+            : 'No se pudo guardar la persona voluntaria.';
+          if (msg) msg.textContent = err;
+          return;
+        }
+        if (msg) msg.textContent = editing ? 'Persona voluntaria actualizada.' : 'Persona añadida al equipo.';
+        resetVolunteerForm();
+        await loadAdminVolunteers();
+        void loadAuditLogs();
+      } catch {
+        if (msg) msg.textContent = 'No se pudo guardar la persona voluntaria.';
+      } finally {
+        volunteerSaveBtn.disabled = false;
+      }
+    });
+  }
+  $('volunteer-cancel')?.addEventListener('click', () => { resetVolunteerForm(); const msg = $('volunteer-msg'); if (msg) msg.textContent = ''; });
+  $('roster-volunteer')?.addEventListener('change', () => {
+    const person = adminVolunteers.find((v) => v.id === $('roster-volunteer')?.value);
+    if (person) { const role = $('roster-role'); if (role) role.value = person.defaultRole || 'Voluntario'; }
+  });
+  renderRosterDateOptions();
   const rosterAddBtn = $('roster-add');
   if (rosterAddBtn) {
     const dateInput = $('roster-date');
     if (dateInput && !dateInput.min) dateInput.min = new Date().toISOString().slice(0, 10);
     rosterAddBtn.addEventListener('click', async () => {
       const msg = $('roster-msg');
-      const date = $('roster-date')?.value || '';
+      const person = adminVolunteers.find((v) => v.id === $('roster-volunteer')?.value);
       const role = ($('roster-role')?.value || '').trim();
-      const runnerId = ($('roster-runner-id')?.value || '').trim();
-      const name = ($('roster-name')?.value || '').trim();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { if (msg) msg.textContent = 'Selecciona la fecha de la quedada.'; return; }
+      const dates = [...new Set([
+        ...Array.from(document.querySelectorAll('#roster-date-options input[type="checkbox"]:checked')).map((c) => c.value),
+        ...((/^\d{4}-\d{2}-\d{2}$/.test($('roster-date')?.value || '')) ? [$('roster-date').value] : []),
+      ])];
+      if (!person) { if (msg) msg.textContent = 'Selecciona una persona del equipo.'; return; }
       if (!role) { if (msg) msg.textContent = 'Escribe un rol.'; return; }
-      if (!runnerId && !name) { if (msg) msg.textContent = 'Escribe un ID o un nombre visible.'; return; }
+      if (!dates.length) { if (msg) msg.textContent = 'Marca al menos una fecha.'; return; }
       try {
         rosterAddBtn.disabled = true;
         const csrf = await getCsrf();
-        const res = await fetch('/api/5k-verde/admin/volunteer-roster', {
-          method: 'POST', credentials: 'same-origin',
-          headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
-          body: JSON.stringify({ courseSlug: adminCourseSlug(), date, role, runnerId, name }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          const err = data.error === 'PAST_DATE_NOT_ALLOWED' ? 'La fecha debe ser hoy o una fecha futura.'
-            : data.error === 'RUNNER_NOT_FOUND' ? 'No existe un usuario con ese ID.'
-            : data.error === 'DUPLICATE_ROSTER_ENTRY' ? 'Esa persona ya está en ese rol para esa fecha.'
-            : data.error === 'UNAUTHORIZED' ? 'Sesión caducada. Vuelve a iniciar sesión.'
-            : 'No se pudo añadir al roster.';
-          if (msg) msg.textContent = err;
-          return;
+        let okCount = 0;
+        let lastError = '';
+        for (const date of dates) {
+          const res = await fetch('/api/5k-verde/admin/volunteer-roster', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+            body: JSON.stringify({ courseSlug: adminCourseSlug(), date, role, runnerId: person.runnerId || '', name: person.name || '' }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) okCount += 1;
+          else if (data.error === 'DUPLICATE_ROSTER_ENTRY') lastError = 'Esa persona ya está en ese rol para una de las fechas.';
+          else if (data.error === 'PAST_DATE_NOT_ALLOWED') lastError = 'La fecha debe ser hoy o una fecha futura.';
+          else if (data.error === 'UNAUTHORIZED') { lastError = 'Sesión caducada. Vuelve a iniciar sesión.'; break; }
+          else lastError = 'No se pudo asignar a una de las fechas.';
         }
-        if (msg) msg.textContent = 'Voluntario añadido al roster.';
-        const r = $('roster-role'); if (r) r.value = '';
-        const rid = $('roster-runner-id'); if (rid) rid.value = '';
-        const nm = $('roster-name'); if (nm) nm.value = '';
-        await loadAdminRoster();
-        void loadAuditLogs();
+        if (msg) msg.textContent = okCount ? `Asignado a ${okCount} ${okCount === 1 ? 'fecha' : 'fechas'}.${lastError ? ` ${lastError}` : ''}` : (lastError || 'No se pudo asignar a ninguna fecha.');
+        if (okCount) {
+          document.querySelectorAll('#roster-date-options input[type="checkbox"]:checked').forEach((c) => { c.checked = false; });
+          const d = $('roster-date'); if (d) d.value = '';
+          await loadAdminRoster();
+          void loadAuditLogs();
+        }
       } catch {
-        if (msg) msg.textContent = 'No se pudo añadir al roster.';
+        if (msg) msg.textContent = 'No se pudo asignar a las fechas.';
       } finally {
         rosterAddBtn.disabled = false;
       }
@@ -5536,6 +5787,10 @@ async function loadCourses() {
     const data = await fetchJson('/api/5k-verde/courses');
     const courses = Array.isArray(data.courses) ? data.courses : [];
     if (!courses.length) { host.innerHTML = '<div class="vk-card"><p class="vk-help">No hay recorridos todavía.</p></div>'; return; }
+    if (courses.length === 1) {
+      const onlySlug = String(courses[0].slug || courses[0].id || '').trim();
+      if (onlySlug) { location.replace(`/5k-verde/course/${encodeURIComponent(onlySlug)}/`); return; }
+    }
     host.innerHTML = courses.map((c) => {
       const slug = esc(c.slug || c.id || '');
       const name = esc(c.name || c.locationName || 'Recorrido');
@@ -5726,6 +5981,7 @@ function initPlanner() {
     loading: true,
     courseSlug: currentCourseSlug(),
     catalog: [],
+    newsPosts: [],
     course: { name: 'Ciudad Real - Playa Park', location: 'Playa Park, Ciudad Real' },
     courseState: { state: 'normal', message: '' },
     statuses: {},
@@ -5733,10 +5989,11 @@ function initPlanner() {
   const effectiveStatus = (iso) => {
     const ds = state.statuses[iso];
     if (ds && ds.state && ds.state !== 'normal' && ds.state !== 'unknown') return ds;
-    if (state.courseState.state && state.courseState.state !== 'normal') return state.courseState;
     return { state: 'normal', message: '' };
   };
-  const statusLabel = (st) => (st.state === 'cancelled' ? 'Cancelada' : st.state === 'ongoing' ? 'En curso' : '');
+  const statusLabel = (st) => (st.state === 'cancelled' ? 'Cancelada' : st.state === 'warning' ? 'Aviso' : st.state === 'ongoing' ? 'En curso' : '');
+  const isBlockedState = (st) => st.state === 'cancelled';
+  const isWarningState = (st) => st.state === 'warning' || st.state === 'ongoing';
   const fmtChipDate = (iso) => {
     const d = new Date(`${iso}T12:00:00`);
     return d.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
@@ -5751,60 +6008,87 @@ function initPlanner() {
     const chips = allChips.map((iso) => {
       const d = new Date(`${iso}T12:00:00`);
       const st = effectiveStatus(iso);
-      const cancelled = st.state !== 'normal';
+      const cancelled = isBlockedState(st);
+      const warning = isWarningState(st);
+      const flagged = st.state !== 'normal';
       const on = plannedSet.has(iso) && !cancelled;
       const flag = statusLabel(st);
       const wd = d.toLocaleDateString('es-ES', { weekday: 'short' }).replace('.', '');
       const mon = d.toLocaleDateString('es-ES', { month: 'short' }).replace('.', '');
-      return `<button type="button" class="vk-planner-chip${on ? ' is-active' : ''}${cancelled ? ' is-cancelled' : ''}" data-planner-date="${iso}" aria-pressed="${on ? 'true' : 'false'}"${cancelled ? ` aria-disabled="true" title="${esc(flag || 'Aviso')}"` : ''}>
+      return `<button type="button" class="vk-planner-chip${on ? ' is-active' : ''}${cancelled ? ' is-cancelled' : ''}${warning ? ' is-warning' : ''}" data-planner-date="${iso}" aria-pressed="${on ? 'true' : 'false'}"${cancelled ? ` aria-disabled="true" title="${esc(flag || 'Cancelada')}"` : flagged ? ` title="${esc(flag)}"` : ''}>
         <span class="vk-planner-day">${esc(wd)}</span>
         <span class="vk-planner-num">${d.getDate()}</span>
         <span class="vk-planner-mon">${esc(mon)}</span>
         ${flag ? `<span class="vk-planner-flag">${esc(flag)}</span>` : ''}
       </button>`;
     }).join('');
-    const alerts = allChips.filter((iso) => effectiveStatus(iso).state !== 'normal').map((iso) => {
+    const flaggedIsos = allChips.filter((iso) => effectiveStatus(iso).state !== 'normal');
+    const alerts = flaggedIsos.slice(0, 1).map((iso) => {
       const st = effectiveStatus(iso);
-      return `<p class="vk-planner-alert${st.state === 'cancelled' ? ' is-cancelled' : ''}"><strong>${esc(fmtChipDate(iso))}:</strong> ${esc(statusLabel(st) || 'Aviso')}${st.message ? ` — ${esc(st.message)}` : '.'}${st.state === 'cancelled' ? ' No se puede añadir al plan ni al calendario.' : ''}</p>`;
+      const cancelled = isBlockedState(st);
+      const more = flaggedIsos.length > 1 ? ` <span class="vk-help">· +${flaggedIsos.length - 1} ${flaggedIsos.length === 2 ? 'fecha marcada' : 'fechas marcadas'}</span>` : '';
+      return `<p class="vk-planner-alert${cancelled ? ' is-cancelled' : isWarningState(st) ? ' is-warning' : ''}"><strong>${esc(fmtChipDate(iso))}:</strong> ${esc(statusLabel(st) || 'Aviso')}${st.message ? ` — ${esc(st.message)}` : '.'}${cancelled ? ' No se puede añadir al plan ni al calendario.' : ''}${more}</p>`;
     }).join('');
     const plannedFuture = planned.filter((iso) => iso >= todayIso).sort();
     const planRows = plannedFuture.map((iso) => {
       const st = effectiveStatus(iso);
+      const cancelled = isBlockedState(st);
+      const warning = isWarningState(st);
       const normal = st.state === 'normal';
-      return `<li class="vk-planner-plan-row${normal ? '' : ' is-cancelled'}">
+      return `<li class="vk-planner-plan-row${cancelled ? ' is-cancelled' : warning ? ' is-warning' : ''}">
         <div class="vk-planner-plan-info">
           <strong>${esc(fmtChipDate(iso))}</strong>
           <span class="vk-help">9:00 · ${esc(state.course.name)}${normal ? '' : ` · ${esc(statusLabel(st) || 'Aviso')}`}</span>
         </div>
         <div class="vk-actions vk-planner-plan-actions">
-          ${normal ? `<a class="vk-btn vk-btn--sm" href="${esc(googleCalendarUrl(iso, state.course))}" target="_blank" rel="noopener noreferrer">Google Calendar</a>` : ''}
+          ${!cancelled ? `<a class="vk-btn vk-btn--sm" href="${esc(googleCalendarUrl(iso, state.course))}" target="_blank" rel="noopener noreferrer">Google Calendar</a>` : ''}
           <button type="button" class="vk-btn vk-btn--sm" data-planner-remove="${iso}">Quitar</button>
         </div>
       </li>`;
     }).join('');
-    host.hidden = false;
-    const courseOptions = (state.catalog.length ? state.catalog : [{ slug: state.courseSlug, name: state.course.name }])
-      .map((c) => `<option value="${esc(c.slug)}"${c.slug === state.courseSlug ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+    const courseCatalog = state.catalog.length ? state.catalog : [{ slug: state.courseSlug, name: state.course.name }];
+    const singleCourse = courseCatalog.length <= 1;
+    const courseOptions = courseCatalog      .map((c) => `<option value="${esc(c.slug)}"${c.slug === state.courseSlug ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+    const planCount = plannedFuture.length;
+    const nextIso = dates[0];
+    const nextSt = nextIso ? effectiveStatus(nextIso) : { state: 'normal', message: '' };
+    const nextNews = state.newsPosts[0];
+    const nextNewsIsListedStatus = nextNews && nextNews.eventDate && allChips.includes(nextNews.eventDate) && effectiveStatus(nextNews.eventDate).state !== 'normal';
+    const plannerNewsHref = `${courseBase(state.courseSlug)}/news/`;
+    const nextAlertHtml = nextIso && nextSt.state !== 'normal'
+      ? `<p class="vk-planner-alert${isBlockedState(nextSt) ? ' is-cancelled' : ' is-warning'}"><strong>Próxima quedada (${esc(fmtChipDate(nextIso))}):</strong> ${esc(statusLabel(nextSt) || 'Aviso')}${nextSt.message ? ` — ${esc(nextSt.message)}` : '.'} <a href="${plannerNewsHref}">Ver novedades</a></p>`
+      : nextNews && !nextNewsIsListedStatus
+        ? `<p class="vk-planner-alert vk-planner-alert--news"><strong>Novedades:</strong> ${esc(nextNews.title)} <a href="${plannerNewsHref}">Ver noticias</a></p>`
+        : '';
     host.innerHTML = `
       <div class="vk-planner-head">
-        <h2 id="planner-title" class="vk-section-title">Próximas quedadas</h2>
-        <button type="button" class="vk-btn vk-btn--sm vk-btn--subtle" data-planner-add ${shownCount >= 8 ? 'disabled' : ''}>Ver más fechas</button>
+        <div class="vk-planner-heading">
+          <p class="vk-eyebrow">Tu agenda</p>
+          <h2 id="planner-title" class="vk-section-title">Próximas quedadas</h2>
+        </div>
+        <div class="vk-planner-head-actions">
+          <span class="vk-badge vk-planner-count">${planCount ? `${planCount} en tu plan` : 'Sin fechas guardadas'}</span>
+          <button type="button" class="vk-btn vk-btn--sm vk-btn--subtle" data-planner-add ${shownCount >= 8 ? 'disabled' : ''}>${shownCount >= 8 ? 'Máximo 8 fechas' : 'Ver más fechas'}</button>
+        </div>
       </div>
       <div class="vk-planner-course-row">
-        <label class="vk-planner-course-label" for="planner-course">
+        ${singleCourse ? `<div class="vk-planner-course-single"><span class="vk-help">Recorrido</span><strong>${esc(state.course.name)}</strong></div>` : `<label class="vk-planner-course-label" for="planner-course">
           <span class="vk-help">Recorrido</span>
           <select id="planner-course" aria-label="Elegir recorrido">${courseOptions}</select>
-        </label>
+        </label>`}
         <a class="vk-help vk-planner-course-link" href="${courseBase(state.courseSlug)}/">Ver recorrido</a>
       </div>
       <p class="vk-help vk-planner-hint">Toca un sábado para añadirlo o quitarlo de tu plan. Se guarda en este dispositivo.</p>
-      ${state.courseState.state !== 'normal' ? `<p class="vk-planner-alert${state.courseState.state === 'cancelled' ? ' is-cancelled' : ''}"><strong>Estado de la convocatoria:</strong> ${esc(statusLabel(state.courseState) || 'Aviso')}${state.courseState.message ? ` — ${esc(state.courseState.message)}` : '.'}</p>` : ''}
+      ${nextAlertHtml}
       <div class="vk-planner-strip" role="group" aria-label="Próximos sábados">${chips}</div>
       ${alerts ? `<div class="vk-planner-alerts">${alerts}</div>` : ''}
       ${planRows ? `<div class="vk-planner-plan">
         <h3 class="vk-planner-plan-title">Tu plan</h3>
         <ul class="vk-planner-plan-list">${planRows}</ul>
-      </div>` : ''}`;
+      </div>` : `<div class="vk-planner-plan vk-planner-plan--empty">
+        <h3 class="vk-planner-plan-title">Tu plan</h3>
+        <p class="vk-help">Aún no has añadido fechas. Toca un sábado para empezar.</p>
+      </div>`}`;
   };
   const load = async () => {
     state.courseSlug = currentCourseSlug();
@@ -5833,6 +6117,7 @@ function initPlanner() {
       fetchJson(`/api/5k-verde/news?courseSlug=${encodeURIComponent(courseSlug)}`).then((data) => {
         const st = data.status || {};
         state.courseState = { state: st.state || 'normal', message: String(st.message || '').trim() };
+        state.newsPosts = Array.isArray(data.posts) ? data.posts : [];
       }).catch(() => {}),
       ...need.map(async (iso) => {
         try {
@@ -5862,10 +6147,11 @@ function initPlanner() {
     if (chip) {
       const iso = chip.getAttribute('data-planner-date');
       const st = effectiveStatus(iso);
-      if (st.state !== 'normal') {
-        toast(`${fmtChipDate(iso)}: ${statusLabel(st) || 'Aviso'}${st.message ? ` — ${st.message}` : '.'}`);
+      if (isBlockedState(st)) {
+        toast(`${fmtChipDate(iso)}: ${statusLabel(st) || 'Cancelada'}${st.message ? ` — ${st.message}` : '.'}`);
         return;
       }
+      if (isWarningState(st)) toast(`${fmtChipDate(iso)}: ${statusLabel(st)}${st.message ? ` — ${st.message}` : '.'}`);
       const list = readPlanner();
       const i = list.indexOf(iso);
       if (i >= 0) list.splice(i, 1); else list.push(iso);
@@ -5923,13 +6209,57 @@ async function loadPersonalHome() {
         </div>
         <div class="vk-activity-badges">${latest.isEventPB ? '<span class="vk-badge vk-badge--pb">Mejor en recorrido</span>' : ''}${latest.isPB ? '<span class="vk-badge vk-badge--pb">Mejor marca</span>' : ''}${latest.isFirstTimer ? '<span class="vk-badge vk-badge--first">Primera vez</span>' : ''}</div>
       </div>` : '';
+    const history = Array.isArray(data.history) ? data.history : [];
+    const recent = history.slice(0, 8).reverse();
+    const times = recent.map((h) => Number(h.timeSeconds) || 0).filter((v) => v > 0);
+    const maxTime = times.length ? Math.max(...times) : 0;
+    const minTime = times.length ? Math.min(...times) : 0;
+    const chartHtml = recent.length > 1
+      ? `<div class="vk-home-chart-card">
+          <div class="vk-home-chart-head">
+            <h3>Evolución reciente</h3>
+            <span class="vk-help">Tiempo por quedada</span>
+          </div>
+          <div class="vk-home-chart" role="img" aria-label="Tiempos de las últimas ${recent.length} quedadas">
+            ${recent.map((h, i) => {
+              const t = Number(h.timeSeconds) || 0;
+              const pct = maxTime > 0 ? Math.max(18, Math.round((t / maxTime) * 100)) : 18;
+              const label = String(h.date || '').slice(8, 10) + '/' + String(h.date || '').slice(5, 7);
+              return `<div class="vk-home-bar-wrap" title="${esc(fmtDate(h.date))}: ${fmtTime(t)}">
+                <span class="vk-home-bar-val">${fmtTime(t)}</span>
+                <span class="vk-home-bar${i === recent.length - 1 ? ' is-latest' : ''}${t === minTime && recent.length > 1 ? ' is-best' : ''}" style="--h:${pct}%"></span>
+                <span class="vk-home-bar-label">${esc(label)}</span>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>`
+      : '';
+    const pbValue = r.pbSeconds != null ? fmtTime(r.pbSeconds) : '—';
+    const volunteerCount = Number(r.volunteerCount) || 0;
+    const nextMilestone = r.nextMilestone ?? r.milestone ?? '—';
+    const runnerHref = r.runnerId ? `/5k-verde/parkrunner/${encodeURIComponent(r.runnerId)}/` : '/5k-verde/me/';
     host.hidden = false;
-    const hasActivity = runs > 0 || Number(r.volunteerCount) > 0;
+    const hasActivity = runs > 0 || volunteerCount > 0;
     host.innerHTML = `
-      <p class="vk-eyebrow">Tu resumen</p>
-      <h2 class="vk-home-greeting">Hola ${esc(r.displayName || r.runnerId || '')}</h2>
-      <p class="vk-help vk-home-meta">${runs} quedada${runs === 1 ? '' : 's'} en ${locs} recorrido${locs === 1 ? '' : 's'}${esc(pbText)}</p>
+      <div class="vk-home-head">
+        <div>
+          <p class="vk-eyebrow">Tu resumen</p>
+          <h2 class="vk-home-greeting">Hola ${esc(r.displayName || r.runnerId || '')}</h2>
+          <p class="vk-help vk-home-meta">${runs} quedada${runs === 1 ? '' : 's'} en ${locs} recorrido${locs === 1 ? '' : 's'}${esc(pbText)}</p>
+        </div>
+        <div class="vk-home-quick">
+          <a class="vk-btn vk-btn--sm vk-btn-primary" href="/5k-verde/qr">Mi QR</a>
+          <a class="vk-btn vk-btn--sm" href="/5k-verde/activities">Actividades</a>
+        </div>
+      </div>
+      <div class="vk-home-stats">
+        <a class="vk-home-stat" href="/5k-verde/activities"><strong>${runs}</strong><span>Quedadas</span></a>
+        <a class="vk-home-stat" href="${runnerHref}"><strong>${pbValue}</strong><span>Mejor marca</span></a>
+        <a class="vk-home-stat" href="/5k-verde/activities"><strong>${volunteerCount}</strong><span>Voluntariado</span></a>
+        <a class="vk-home-stat" href="/5k-verde/challenges"><strong>${esc(String(nextMilestone))}</strong><span>Próximo hito</span></a>
+      </div>
       ${latestHtml}
+      ${chartHtml}
       ${hasActivity
         ? `<div class="vk-progress-list">${progress.join('')}</div>`
         : '<p class="vk-home-empty">Aún no tienes quedadas. Cuando termines una, verás aquí tu resumen y tu progreso.</p>'}`;
@@ -6102,6 +6432,20 @@ function initDesktopNavExtras() {
   }
   add('/5k-verde/activities', 'Actividades');
   add('/5k-verde/challenges', 'Retos');
+  document.querySelectorAll('.vk-nav-more').forEach((menu) => {
+    menu.addEventListener('toggle', () => {
+      if (!menu.open) return;
+      document.querySelectorAll('.vk-nav-more[open]').forEach((other) => { if (other !== menu) other.open = false; });
+    });
+  });
+  document.addEventListener('click', (event) => {
+    if (event.target.closest('.vk-nav-more')) return;
+    document.querySelectorAll('.vk-nav-more[open]').forEach((menu) => { menu.open = false; });
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    document.querySelectorAll('.vk-nav-more[open]').forEach((menu) => { menu.open = false; });
+  });
   // Account-only links stay hidden until updateAccountNav() confirms login.
   nav.querySelectorAll('a').forEach((a) => {
     const href = (a.getAttribute('href') || '').replace(/\/+$/, '');
@@ -6149,16 +6493,102 @@ async function loadVolunteerRoster() {
   }
 }
 
+let adminVolunteers = [];
+let editingVolunteerId = '';
+function volunteerLabel(v) { return v.runnerId ? `@${v.runnerId}` : (v.name || 'Voluntario'); }
+function resetVolunteerForm() {
+  editingVolunteerId = '';
+  const rid = $('volunteer-runner-id'); if (rid) rid.value = '';
+  const nm = $('volunteer-name'); if (nm) nm.value = '';
+  const role = $('volunteer-role'); if (role) role.value = '';
+  const btn = $('volunteer-save'); if (btn) btn.textContent = 'Añadir al equipo';
+  const cancel = $('volunteer-cancel'); if (cancel) cancel.hidden = true;
+}
+function renderRosterDateOptions() {
+  const host = $('roster-date-options');
+  if (!host) return;
+  const dates = upcomingSaturdays(6).map(isoDate);
+  host.innerHTML = dates.map((d) => `<label class="vk-check-inline"><input type="checkbox" value="${esc(d)}"> ${esc(fmtDateWithWeekday(d))}</label>`).join('');
+}
+async function loadAdminVolunteers() {
+  const host = $('admin-volunteer-list');
+  const select = $('roster-volunteer');
+  if (!host || !select) return;
+  const token = getFieldToken();
+  host.innerHTML = '<p class="vk-help">Cargando…</p>';
+  try {
+    const res = await fetch(`/api/5k-verde/admin/volunteers?courseSlug=${encodeURIComponent(adminCourseSlug())}`, {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 || data.error === 'UNAUTHORIZED') {
+      host.innerHTML = '<p class="vk-help">Sesión caducada. Vuelve a iniciar sesión como admin.</p>';
+      select.innerHTML = '<option value="">Inicia sesión como admin</option>';
+      return;
+    }
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    adminVolunteers = Array.isArray(data.volunteers) ? data.volunteers : [];
+    select.innerHTML = !adminVolunteers.length
+      ? '<option value="">Primero añade una persona al equipo</option>'
+      : `<option value="">Selecciona una persona…</option>${adminVolunteers.map((v) => `<option value="${esc(v.id)}">${esc(volunteerLabel(v))} · ${esc(v.defaultRole || 'Voluntario')}</option>`).join('')}`;
+    if (!adminVolunteers.length) {
+      host.innerHTML = '<p class="vk-help">El equipo está vacío. Añade la primera persona arriba.</p>';
+      return;
+    }
+    const rows = adminVolunteers.map((v) => `<tr>
+      <td data-label="Voluntario">${esc(volunteerLabel(v))}</td>
+      <td data-label="Rol preferido">${esc(v.defaultRole || 'Voluntario')}</td>
+      <td data-label="Acciones"><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;"><button class="vk-btn vk-btn--sm" type="button" data-volunteer-edit="${esc(v.id)}">Editar</button><button class="vk-btn vk-btn--danger-outline vk-btn--sm" type="button" data-volunteer-delete="${esc(v.id)}">Quitar</button></div></td>
+    </tr>`).join('');
+    host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Voluntario</th><th scope="col">Rol preferido</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    host.querySelectorAll('[data-volunteer-edit]').forEach((btn) => btn.addEventListener('click', () => {
+      const person = adminVolunteers.find((v) => v.id === btn.getAttribute('data-volunteer-edit'));
+      if (!person) return;
+      editingVolunteerId = person.id;
+      const rid = $('volunteer-runner-id'); if (rid) rid.value = person.runnerId || '';
+      const nm = $('volunteer-name'); if (nm) nm.value = person.name || '';
+      const role = $('volunteer-role'); if (role) role.value = person.defaultRole || 'Voluntario';
+      const save = $('volunteer-save'); if (save) save.textContent = 'Guardar cambios';
+      const cancel = $('volunteer-cancel'); if (cancel) cancel.hidden = false;
+      const msg = $('volunteer-msg'); if (msg) msg.textContent = `Editando a ${volunteerLabel(person)}.`;
+      rid?.focus();
+      rid?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }));
+    host.querySelectorAll('[data-volunteer-delete]').forEach((btn) => btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-volunteer-delete');
+      const person = adminVolunteers.find((v) => v.id === id);
+      if (!id) return;
+      const ok = await showDialog({ title: 'Quitar del equipo', message: `${person ? volunteerLabel(person) : 'Esta persona'} dejará de estar en el equipo. Sus asignaciones a fechas se mantienen.`, confirmText: 'Quitar', danger: true });
+      if (!ok) return;
+      try {
+        btn.disabled = true;
+        const csrf = await getCsrf();
+        const delRes = await fetch(`/api/5k-verde/admin/volunteers/${encodeURIComponent(id)}`, {
+          method: 'DELETE', credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+        });
+        if (!delRes.ok) { toast('No se pudo quitar del equipo.'); return; }
+        if (editingVolunteerId === id) resetVolunteerForm();
+        await loadAdminVolunteers();
+        void loadAuditLogs();
+      } catch { toast('No se pudo quitar del equipo.'); }
+    }));
+  } catch {
+    host.innerHTML = '<p class="vk-help">No se pudo cargar el equipo voluntario.</p>';
+    select.innerHTML = '<option value="">No se pudo cargar</option>';
+  }
+}
+
 async function loadAdminRoster() {
   const host = $('admin-roster-list');
   if (!host) return;
   const token = getFieldToken();
-  if (!token) { host.innerHTML = '<p class="vk-help">Inicia sesión como admin para ver el roster.</p>'; return; }
   host.innerHTML = '<p class="vk-help">Cargando…</p>';
   try {
     const res = await fetch(`/api/5k-verde/admin/volunteer-roster?courseSlug=${encodeURIComponent(adminCourseSlug())}`, {
       credentials: 'same-origin',
-      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 || data.error === 'UNAUTHORIZED') {
@@ -6215,7 +6645,8 @@ function activateAdminTab(tab, focus = false) {
   });
   document.querySelectorAll('[data-admin-panel]').forEach((p) => { p.hidden = p.dataset.adminPanel !== next; });
   if (next === 'publish') { renderPublishSummary(); renderAdminPublishSummary(); }
-  if (next === 'roster') void loadAdminRoster();
+  if (next === 'roster') { void loadAdminVolunteers(); void loadAdminRoster(); }
+  if (next === 'status') void loadEventStatusHistory();
 }
 document.querySelectorAll('[data-admin-tab]').forEach((btn) => {
   btn.addEventListener('click', () => activateAdminTab(btn.dataset.adminTab));

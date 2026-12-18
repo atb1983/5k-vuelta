@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Modo campo · 5K La Vuelta Verde</title>
   <meta name="description" content="Cronometraje, escaneo QR y sincronización de 5K La Vuelta Verde">
   <meta name="theme-color" content="#1f7a45">
@@ -15,13 +15,23 @@
   <header class="vk-header">
     <a class="vk-brand" href="/5k-verde/" aria-label="5K La Vuelta Verde"><img class="vk-brand-mark" src="/5k-verde/img/logo.svg" alt="" width="36" height="36" aria-hidden="true"><span>La Vuelta Verde</span></a>
     <nav class="vk-nav" aria-label="Principal">
-      <a href="/5k-verde/courses">Recorridos</a>
-      <a href="/5k-verde/walk" hidden>Walk</a>
-      <a href="/5k-verde/news">Noticias</a>
-      <a href="/5k-verde/results/">Resultados</a>
-      <a href="/5k-verde/volunteer">Voluntariado</a>
-      <a href="/5k-verde/about">Sobre 5K La Vuelta Verde</a>
-      <a href="/5k-verde/me" class="vk-nav-account">Mi perfil</a>
+      <a href="/5k-verde/">Inicio</a>
+      <a href="/5k-verde/activities" hidden>Actividades</a>
+      <a href="/5k-verde/challenges" hidden>Retos</a>
+      <a href="/5k-verde/qr" hidden>QR</a>
+      <details class="vk-nav-more">
+        <summary class="vk-nav-more-btn">Más<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary>
+        <div class="vk-nav-more-panel">
+          <a href="/5k-verde/courses">Recorridos</a>
+          <a href="/5k-verde/walk" hidden>Walk</a>
+          <a href="/5k-verde/results/">Resultados</a>
+          <a href="/5k-verde/news">Noticias</a>
+          <a href="/5k-verde/volunteer">Voluntariado</a>
+          <a href="/5k-verde/about">Sobre 5K La Vuelta Verde</a>
+        </div>
+      </details>
+      <a href="/5k-verde/me/" class="vk-nav-account vk-user-only" hidden>Mi perfil</a>
+      <a href="/5k-verde/login" class="vk-nav-account vk-guest-only">Entrar</a>
     </nav>
   </header>
 
@@ -234,7 +244,7 @@
           </div>
           <div id="course-status-editor" class="vk-card vk-card--inset" hidden style="margin-top:.75rem;">
             <div class="vk-form vk-form--wide">
-              <label>Estado del recorrido<select id="news-status-state"><option value="normal">Normal (sin aviso)</option><option value="ongoing">Quedada en curso</option><option value="cancelled">Quedada cancelada</option></select></label>
+              <label>Estado del recorrido<select id="news-status-state"><option value="normal">Normal (sin aviso)</option><option value="ongoing">En curso</option><option value="warning">En curso con avisos</option><option value="cancelled">Cancelada</option></select></label>
               <label>Mensaje (opcional)<input id="news-status-message" maxlength="500" placeholder="Ej. Cancelado por lluvia fuerte"></label>
               <div class="vk-actions">
                 <button id="news-status-save" class="vk-btn vk-btn-primary" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>Guardar estado</button>
@@ -249,7 +259,7 @@
         <div class="vk-tabs vk-tabs--admin" role="tablist" aria-label="Secciones de administración">
           <button id="admin-tab-btn-publish" class="vk-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="admin-tab-publish" data-admin-tab="publish" tabindex="0">Publicación</button>
           <button id="admin-tab-btn-news" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-news" data-admin-tab="news" tabindex="-1">Noticias</button>
-          <button id="admin-tab-btn-status" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-status" data-admin-tab="status" tabindex="-1">Estado</button>
+          <button id="admin-tab-btn-status" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-status" data-admin-tab="status" tabindex="-1">Futuras quedadas</button>
           <button id="admin-tab-btn-roster" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-roster" data-admin-tab="roster" tabindex="-1">Voluntarios</button>
           <button id="admin-tab-btn-maint" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-maint" data-admin-tab="maint" tabindex="-1">Mantenimiento</button>
           <button id="admin-tab-btn-audit" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-audit" data-admin-tab="audit" tabindex="-1">Auditoría</button>
@@ -280,7 +290,7 @@
         <div id="admin-tab-status" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-status" data-admin-panel="status" hidden>
           <section class="vk-card">
             <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg></span>Estado de una quedada (fecha)</h2>
-            <p class="vk-help">Para quedadas futuras o ya creadas.</p>
+            <p class="vk-help">Para quedadas futuras o ya creadas. Elige una fecha para editar su estado actual. Cada guardado añade una nueva entrada al historial.</p>
             <div class="vk-form">
               <label>Fecha de la quedada<input id="event-status-date" type="date"></label>
               <label>Estado<select id="event-status-state"><option value="normal">Normal</option><option value="warning">Aviso</option><option value="cancelled">Cancelado</option></select></label>
@@ -290,17 +300,40 @@
             </div>
           </section>
           <section class="vk-card">
-            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg></span>Noticias publicadas</h2>
+            <div class="vk-actions vk-actions--between" style="align-items:center;">
+              <h2 class="vk-section-title" style="margin:0;"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg></span>Historial de estados</h2>
+              <button id="event-status-history-refresh" class="vk-btn vk-btn--sm" type="button">Actualizar</button>
+            </div>
+            <p class="vk-help">Últimos cambios de estado guardados para este recorrido.</p>
+            <div id="event-status-history"><p class="vk-help">Cargando…</p></div>
+          </section>
+          <section class="vk-card">
+            <div class="vk-actions vk-actions--between" style="align-items:center;">
+              <h2 class="vk-section-title" style="margin:0;"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg></span>Noticias publicadas</h2>
+              <a id="admin-news-view-link-status" class="vk-btn vk-btn--sm" href="/5k-verde/news" target="_blank" rel="noopener noreferrer">Ver noticias</a>
+            </div>
             <div id="admin-news-list-status"><p class="vk-help">Cargando…</p></div>
           </section>
         </div>
 
         <div id="admin-tab-roster" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-roster" data-admin-panel="roster" hidden>
           <section class="vk-card">
-            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Próximo equipo voluntario</h2>
-            <p class="vk-help">Asigna personas voluntarias a fechas futuras. Se muestran en la página de Voluntariado.</p>
+            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Equipo voluntario</h2>
+            <p class="vk-help">Añade personas voluntarias una vez. Después puedes asignarlas a una o varias fechas.</p>
             <div class="vk-form">
-              <label>Fecha de la quedada<input id="roster-date" type="date"></label>
+              <label>ID del voluntario (opcional)<input id="volunteer-runner-id" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="Ej. V123456"></label>
+              <label>Nombre visible (si no hay ID)<input id="volunteer-name" type="text" maxlength="120" placeholder="Ej. Ana García"></label>
+              <label>Rol preferido<input id="volunteer-role" type="text" list="roster-roles" maxlength="60" placeholder="Voluntario"></label>
+              <div class="vk-actions"><button id="volunteer-save" class="vk-btn vk-btn-primary" type="button">Añadir al equipo</button><button id="volunteer-cancel" class="vk-btn" type="button" hidden>Cancelar edición</button></div>
+              <p id="volunteer-msg" class="vk-help" role="status"></p>
+            </div>
+            <div id="admin-volunteer-list"><p class="vk-help">Cargando…</p></div>
+          </section>
+          <section class="vk-card">
+            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M8 6h13"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M3 12h.01"/><path d="M8 18h13"/><path d="M3 18h.01"/></svg></span>Asignar a fechas</h2>
+            <p class="vk-help">Elige una persona del equipo y marca las fechas. Se muestran en la página de Voluntariado.</p>
+            <div class="vk-form">
+              <label>Voluntario<select id="roster-volunteer"><option value="">Cargando…</option></select></label>
               <label>Rol<input id="roster-role" type="text" list="roster-roles" maxlength="60" placeholder="Ej. Cronometrador"></label>
               <datalist id="roster-roles">
                 <option value="Voluntario"></option>
@@ -312,15 +345,15 @@
                 <option value="Montaje"></option>
                 <option value="Cierre"></option>
               </datalist>
-              <label>ID del voluntario (opcional)<input id="roster-runner-id" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="Ej. V123456"></label>
-              <label>Nombre visible (si no hay ID)<input id="roster-name" type="text" maxlength="120" placeholder="Ej. Ana García"></label>
-              <div class="vk-actions"><button id="roster-add" class="vk-btn vk-btn-primary" type="button">Añadir al roster</button></div>
+              <fieldset style="border:0;padding:0;margin:0;"><legend class="vk-help" style="padding:0;margin-bottom:.35rem;">Próximas fechas</legend><div id="roster-date-options" class="vk-roster-date-options"></div></fieldset>
+              <label>Otra fecha (opcional)<input id="roster-date" type="date"></label>
+              <div class="vk-actions"><button id="roster-add" class="vk-btn vk-btn-primary" type="button">Asignar a fechas seleccionadas</button></div>
               <p id="roster-msg" class="vk-help" role="status"></p>
             </div>
           </section>
           <section class="vk-card">
             <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg></span>Roster futuro</h2>
-            <div id="admin-roster-list"><p class="vk-help">Cargando…</p></div>
+            <div id="admin-roster-list"><p class="vk-help">No hay voluntarios asignados a fechas futuras.</p></div>
           </section>
         </div>
 

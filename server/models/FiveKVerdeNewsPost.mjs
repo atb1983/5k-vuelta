@@ -6,6 +6,8 @@ const schema = new mongoose.Schema({
   title: { type: String, required: true, trim: true, maxlength: 200 },
   body: { type: String, default: '', trim: true, maxlength: 20000 },
   kind: { type: String, enum: ['report', 'notice'], default: 'notice' },
+  source: { type: String, enum: ['manual', 'event_status'], default: 'manual' },
+  eventDate: { type: String, default: '' },
   editionNumber: { type: Number, default: null, min: 1 },
   published: { type: Boolean, default: true },
   publishedAt: { type: Date, default: Date.now },

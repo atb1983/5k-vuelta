@@ -14,6 +14,7 @@ import { logFiveKEvent } from '../services/log.service.mjs';
 import { seedSimulatedRunners } from '../services/simulate.service.mjs';
 import { newsRepo } from '../repositories/news.repo.mjs';
 import { volunteerRosterRepo } from '../repositories/volunteer-roster.repo.mjs';
+import { volunteerRepo } from '../repositories/volunteer.repo.mjs';
 import { buildRosterDates } from '../services/volunteer-roster.service.mjs';
 import { buildResultsReadyEmail } from '../services/email.service.mjs';
 import { FiveKVerdeEventStatus } from '../models/FiveKVerdeEventStatus.mjs';
@@ -40,7 +41,7 @@ const newsPostSchema = z.object({
   published: z.boolean().optional().default(true),
 });
 const newsStatusSchema = z.object({
-  state: z.enum(['normal', 'ongoing', 'cancelled']),
+  state: z.enum(['normal', 'ongoing', 'warning', 'cancelled']),
   message: z.string().trim().max(500).optional().default(''),
   courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
 });
@@ -70,6 +71,12 @@ const rosterEntrySchema = z.object({
   name: z.string().trim().max(120).optional().default(''),
 }).refine((v) => !!(v.runnerId || v.name), { message: 'runnerId or name required' });
 const rosterIdSchema = z.string().trim().regex(/^[a-f0-9]{24}$/i);
+const volunteerEntrySchema = z.object({
+  courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
+  runnerId: z.string().trim().max(20).optional().default(''),
+  name: z.string().trim().max(120).optional().default(''),
+  defaultRole: z.string().trim().min(1).max(60).optional().default('Voluntario'),
+}).refine((v) => !!(v.runnerId || v.name), { message: 'runnerId or name required' });
 
 export function createFieldRoutes(deps = {}) {
   const router = express.Router();
@@ -296,11 +303,44 @@ export function createFieldRoutes(deps = {}) {
         return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
       }
       const eventDate = parsed.data.eventDate;
+      const nextMessage = parsed.data.state === 'normal' ? '' : (parsed.data.message || '');
+      const previous = await FiveKVerdeEventStatus.findOne({ courseSlug, eventDate }).lean().catch(() => null);
+      const prevState = previous?.state || 'normal';
+      const prevMessage = previous?.message || '';
       const status = await FiveKVerdeEventStatus.findOneAndUpdate(
         { courseSlug, eventDate },
-        { $set: { courseSlug, eventDate, editionNumber: parsed.data.editionNumber ?? null, state: parsed.data.state, message: parsed.data.state === 'normal' ? '' : (parsed.data.message || ''), updatedByRunnerId: req.fivekField?.runnerId || '' } },
+        { $set: { courseSlug, eventDate, editionNumber: parsed.data.editionNumber ?? null, state: parsed.data.state, message: nextMessage, updatedByRunnerId: req.fivekField?.runnerId || '' } },
         { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
       ).lean();
+
+      // Publish a news notice for meaningful status changes (warning, cancelled, or return to normal).
+      let newsPost = null;
+      const statusChanged = parsed.data.state !== prevState || nextMessage !== prevMessage;
+      if (statusChanged && (parsed.data.state !== 'normal' || prevState !== 'normal')) {
+        const [yyyy, mm, dd] = eventDate.split('-');
+        const dateLabel = `${dd}/${mm}/${yyyy}`;
+        const stateWord = parsed.data.state === 'cancelled' ? 'cancelada' : parsed.data.state === 'warning' ? 'con aviso' : 'en estado normal';
+        const title = `Quedada del ${dateLabel}: ${stateWord}`.slice(0, 200);
+        const body = nextMessage
+          ? `${nextMessage}\n\nQuedada del ${dateLabel}.`
+          : parsed.data.state === 'normal'
+            ? `La quedada del ${dateLabel} vuelve a su estado normal.`
+            : `La quedada del ${dateLabel} ${parsed.data.state === 'cancelled' ? 'está cancelada' : 'tiene un aviso'}.`;
+        try {
+          newsPost = await newsRepo.createPost({
+            courseSlug,
+            title,
+            body,
+            kind: 'notice',
+            source: 'event_status',
+            eventDate,
+            editionNumber: parsed.data.editionNumber ?? null,
+            published: true,
+            publishedAt: new Date(),
+            authorRunnerId: req.fivekField?.runnerId || '',
+          });
+        } catch { /* ignore news failure */ }
+      }
 
       // If a published event exists for this course+date, update it too.
       const start = new Date(eventDate + 'T00:00:00.000Z');
@@ -320,10 +360,10 @@ export function createFieldRoutes(deps = {}) {
           targetType: 'event_status',
           targetId: `${courseSlug}:${eventDate}`,
           summary: `Admin set event status ${parsed.data.state} for ${courseSlug} ${eventDate}`,
-          metadata: { courseSlug, eventDate, editionNumber: parsed.data.editionNumber ?? null, state: parsed.data.state },
+          metadata: { courseSlug, eventDate, editionNumber: parsed.data.editionNumber ?? null, state: parsed.data.state, message: parsed.data.state === 'normal' ? '' : (parsed.data.message || ''), actorLabel: req.fivekField?.runnerId || (req.fivekField?.via === 'session' ? 'Admin' : 'Admin (PIN)') },
         });
       } catch { /* ignore */ }
-      return res.json({ ok: true, status: { courseSlug, eventDate, state: status.state, message: status.message || '' } });
+      return res.json({ ok: true, status: { courseSlug, eventDate, state: status.state, message: status.message || '' }, newsPost: newsPost ? { id: String(newsPost._id), title: newsPost.title } : null });
     } catch {
       return res.status(500).json({ ok: false, error: 'EVENT_STATUS_UPDATE_FAILED' });
     }
@@ -742,6 +782,128 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  router.get('/admin/volunteers', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const courseSlug = String(req.query?.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+      const docs = await volunteerRepo.list(courseSlug);
+      return res.json({
+        ok: true,
+        courseSlug,
+        volunteers: docs.map((v) => ({
+          id: String(v._id || ''),
+          runnerId: v.runnerId || '',
+          name: v.name || '',
+          defaultRole: v.defaultRole || 'Voluntario',
+        })),
+      });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'VOLUNTEERS_FAILED' });
+    }
+  });
+
+  async function normalizeVolunteerInput(data) {
+    const courseSlug = data.courseSlug.trim().toLowerCase() || 'ciudad-real-playa-park';
+    let runnerId = String(data.runnerId || '').trim();
+    let name = String(data.name || '').trim();
+    let normalizedRunnerId = '';
+    if (runnerId) {
+      normalizedRunnerId = runnerId.toLowerCase();
+      const user = await usersRepo.findByNormalizedRunnerId(normalizedRunnerId, { runnerId: 1 });
+      if (!user) return { error: 'RUNNER_NOT_FOUND' };
+      runnerId = String(user.runnerId || runnerId);
+      normalizedRunnerId = runnerId.toLowerCase();
+      name = '';
+    } else {
+      if (!name) return { error: 'INVALID_BODY' };
+    }
+    return {
+      courseSlug,
+      runnerId,
+      normalizedRunnerId,
+      name,
+      normalizedName: name.toLowerCase(),
+      defaultRole: data.defaultRole || 'Voluntario',
+    };
+  }
+
+  router.post('/admin/volunteers', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = volunteerEntrySchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const normalized = await normalizeVolunteerInput(parsed.data);
+      if (normalized.error) return res.status(404).json({ ok: false, error: normalized.error });
+      const duplicate = await volunteerRepo.findDuplicate(normalized);
+      if (duplicate) return res.status(409).json({ ok: false, error: 'DUPLICATE_VOLUNTEER' });
+      const doc = await volunteerRepo.create({ ...normalized, createdByRunnerId: req.fivekField?.runnerId || '' });
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'volunteer.add',
+          targetType: 'volunteer',
+          targetId: String(doc._id),
+          summary: `Admin added volunteer ${doc.runnerId || doc.name} (${doc.defaultRole})`,
+          metadata: { courseSlug: normalized.courseSlug, role: doc.defaultRole },
+        });
+      } catch { /* ignore audit errors */ }
+      return res.status(201).json({ ok: true, volunteer: { id: String(doc._id), runnerId: doc.runnerId || '', name: doc.name || '', defaultRole: doc.defaultRole || 'Voluntario' } });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'VOLUNTEER_ADD_FAILED' });
+    }
+  });
+
+  router.put('/admin/volunteers/:id', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsedId = rosterIdSchema.safeParse(req.params.id);
+    if (!parsedId.success) return res.status(400).json({ ok: false, error: 'INVALID_ID' });
+    const parsed = volunteerEntrySchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const normalized = await normalizeVolunteerInput(parsed.data);
+      if (normalized.error) return res.status(404).json({ ok: false, error: normalized.error });
+      const duplicate = await volunteerRepo.findDuplicate(normalized, parsedId.data);
+      if (duplicate) return res.status(409).json({ ok: false, error: 'DUPLICATE_VOLUNTEER' });
+      const doc = await volunteerRepo.updateById(parsedId.data, normalized);
+      if (!doc) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'volunteer.update',
+          targetType: 'volunteer',
+          targetId: parsedId.data,
+          summary: `Admin updated volunteer ${doc.runnerId || doc.name}`,
+          metadata: { courseSlug: normalized.courseSlug, role: doc.defaultRole },
+        });
+      } catch { /* ignore audit errors */ }
+      return res.json({ ok: true, volunteer: { id: String(doc._id), runnerId: doc.runnerId || '', name: doc.name || '', defaultRole: doc.defaultRole || 'Voluntario' } });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'VOLUNTEER_UPDATE_FAILED' });
+    }
+  });
+
+  router.delete('/admin/volunteers/:id', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsedId = rosterIdSchema.safeParse(req.params.id);
+    if (!parsedId.success) return res.status(400).json({ ok: false, error: 'INVALID_ID' });
+    try {
+      const result = await volunteerRepo.deleteById(parsedId.data);
+      if (!result?.deletedCount) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'volunteer.remove',
+          targetType: 'volunteer',
+          targetId: parsedId.data,
+          summary: 'Admin removed a volunteer from the team list',
+          metadata: {},
+        });
+      } catch { /* ignore audit errors */ }
+      return res.json({ ok: true });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'VOLUNTEER_DELETE_FAILED' });
+    }
+  });
+
   router.get('/admin/volunteer-roster', requireAdminFieldAuth, adminLimit, async (req, res) => {
     try {
       const courseSlug = String(req.query?.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
@@ -829,7 +991,7 @@ export function createFieldRoutes(deps = {}) {
       const db = getFiveKDb();
       if (!db) return res.status(503).json({ ok: false, error: 'DB_NOT_READY' });
       // Rate-limit keys contain client IPs and are ephemeral, so they are not exported.
-      const names = ['fivek_verde_users', 'fivek_verde_events', 'fivek_verde_event_statuses', 'fivek_verde_news_posts', 'fivek_verde_site_status', 'fivek_verde_volunteer_roster', 'fivek_verde_audit_logs'];
+      const names = ['fivek_verde_users', 'fivek_verde_events', 'fivek_verde_event_statuses', 'fivek_verde_news_posts', 'fivek_verde_site_status', 'fivek_verde_volunteers', 'fivek_verde_volunteer_roster', 'fivek_verde_audit_logs'];
       const out = { exportedAt: new Date().toISOString(), app: '5k-la-vuelta-verde', collections: {} };
       for (const name of names) {
         const docs = await db.collection(name).find({}).toArray();
@@ -862,6 +1024,41 @@ export function createFieldRoutes(deps = {}) {
     } catch {
       logFiveKEvent('admin.backup_failed', { code: 'BACKUP_FAILED' });
       return res.status(500).json({ ok: false, error: 'BACKUP_FAILED' });
+    }
+  });
+
+  router.get('/admin/event-status-history', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const courseSlug = String(req.query?.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+      const limit = Math.max(1, Math.min(100, Number(req.query?.limit) || 30));
+      const logs = await auditRepo.listEventStatusHistory({ courseSlug, limit });
+      const validDate = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : null);
+      return res.json({
+        ok: true,
+        history: logs.map((log) => {
+          const eventDate = validDate(log.metadata?.eventDate);
+          const state = String(log.metadata?.state || '');
+          const [yyyy, mm, dd] = (eventDate || '').split('-');
+          const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : '';
+          const fallbackMessage = state === 'normal'
+            ? ''
+            : state === 'cancelled'
+              ? `La quedada del ${dateLabel} está cancelada.`
+              : `La quedada del ${dateLabel} tiene un aviso.`;
+          return {
+            id: String(log._id || ''),
+            createdAt: log.createdAt || null,
+            eventDate,
+            editionNumber: log.metadata?.editionNumber ?? null,
+            state,
+            message: String(log.metadata?.message || fallbackMessage || ''),
+            actorRunnerId: log.actorRunnerId || log.metadata?.actorLabel || (log.actorType === 'system' ? 'Sistema' : 'Admin (PIN)'),
+          };
+        }),
+      });
+    } catch {
+      logFiveKEvent('admin.event_status_history_failed', { code: 'EVENT_STATUS_HISTORY_FAILED' });
+      return res.status(500).json({ ok: false, error: 'EVENT_STATUS_HISTORY_FAILED' });
     }
   });
 

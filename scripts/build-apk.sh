@@ -107,6 +107,13 @@ if [[ ! -d "$SDK_DIR" ]]; then
 fi
 export ANDROID_HOME="$SDK_DIR"
 
+# --- 3. Sync web assets and build ---------------------------------------------
+if [[ ! -d "$ANDROID_DIR" ]]; then
+  echo "error: Android project not found at $ANDROID_DIR" >&2
+  echo "Run: npx cap add android  (or npm run android:add)" >&2
+  exit 1
+fi
+
 # Reconcile local.properties: write when missing, rewrite when stale.
 if [[ -f "$ANDROID_DIR/local.properties" ]] \
    && grep -q "^sdk.dir=$SDK_DIR$" "$ANDROID_DIR/local.properties"; then
@@ -114,13 +121,6 @@ if [[ -f "$ANDROID_DIR/local.properties" ]] \
 else
   echo "sdk.dir=$SDK_DIR" > "$ANDROID_DIR/local.properties"
   echo "wrote local.properties -> sdk.dir=$SDK_DIR"
-fi
-
-# --- 3. Sync web assets and build ---------------------------------------------
-if [[ ! -d "$ANDROID_DIR" ]]; then
-  echo "error: Android project not found at $ANDROID_DIR" >&2
-  echo "Run: npx cap add android" >&2
-  exit 1
 fi
 (cd "$ROOT_DIR" && npx cap sync android)
 TASK="${1:-assembleDebug}"

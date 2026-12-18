@@ -248,6 +248,8 @@ export function createPublicRoutes(deps = {}) {
           title: p.title,
           body: p.body,
           kind: p.kind || 'notice',
+          source: p.source || 'manual',
+          eventDate: p.eventDate || '',
           editionNumber: p.editionNumber ?? null,
           courseSlug: p.courseSlug || courseSlug,
           publishedAt: p.publishedAt || p.createdAt || null,

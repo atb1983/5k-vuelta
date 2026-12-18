@@ -36,6 +36,26 @@ test('buildChallenges tracks tourist and volunteer progress', () => {
   assert.equal(byId['volunteer-ratio'].value, 60);
 });
 
+test('buildChallenges tracks PR, easy pace, speed and seasonal challenges', () => {
+  const list = buildChallenges({
+    history: [
+      { date: '2025-10-28T08:00:00Z', courseSlug: 'a', timeSeconds: 1500, paceSecondsPerKm: 300, isPB: true },
+      { date: '2025-12-20T08:00:00Z', courseSlug: 'a', timeSeconds: 2100, paceSecondsPerKm: 420, isEventPB: true },
+      { date: '2026-01-03T08:00:00Z', courseSlug: 'b', timeSeconds: 2400, paceSecondsPerKm: 480 },
+      { date: '2026-07-04T08:00:00Z', courseSlug: 'b', timeSeconds: 2520, paceSecondsPerKm: 504 },
+    ],
+    totalRuns: 4,
+  });
+  const byId = Object.fromEntries(list.map((c) => [c.id, c]));
+  assert.equal(byId['pr-hunter'].value, 2);
+  assert.equal(byId['easy-pace'].value, 3);
+  assert.equal(byId['sub-30'].done, true);
+  assert.equal(byId.constant.value, 4);
+  assert.equal(byId.halloween.done, true);
+  assert.equal(byId.christmas.done, true);
+  assert.equal(byId.summer.value, 1);
+});
+
 test('buildRunnerStats computes pace, event PB and volunteer history', () => {
   const user = { _id: 'u1', runnerId: 'V1', firstName: 'Ana', lastName: 'Uno', showFullName: true, totalRuns: 2, pbSeconds: 1500 };
   const events = [

@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>El recorrido · 5K La Vuelta Verde</title>
   <meta name="description" content="Recorrido 5K La Vuelta Verde por caminos de tierra en Ciudad Real - Playa Park: mapa, seguridad y cómo llegar. Sábados a las 9:00">
   <meta name="theme-color" content="#1f7a45">
@@ -16,13 +16,23 @@
   <header class="vk-header">
     <a class="vk-brand" href="/5k-verde/" aria-label="5K La Vuelta Verde"><img class="vk-brand-mark" src="/5k-verde/img/logo.svg" alt="" width="36" height="36" aria-hidden="true"><span>La Vuelta Verde</span></a>
     <nav class="vk-nav" aria-label="Principal">
-      <a href="/5k-verde/courses" aria-current="page">Recorridos</a>
-      <a href="/5k-verde/walk" hidden>Walk</a>
-      <a href="/5k-verde/news">Noticias</a>
-      <a href="/5k-verde/results/">Resultados</a>
-      <a href="/5k-verde/volunteer">Voluntariado</a>
-      <a href="/5k-verde/about">Sobre 5K La Vuelta Verde</a>
-      <a href="/5k-verde/me" class="vk-nav-account">Mi perfil</a>
+      <a href="/5k-verde/">Inicio</a>
+      <a href="/5k-verde/activities" hidden>Actividades</a>
+      <a href="/5k-verde/challenges" hidden>Retos</a>
+      <a href="/5k-verde/qr" hidden>QR</a>
+      <details class="vk-nav-more">
+        <summary class="vk-nav-more-btn">Más<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary>
+        <div class="vk-nav-more-panel">
+          <a href="/5k-verde/courses" aria-current="page">Recorridos</a>
+          <a href="/5k-verde/walk" hidden>Walk</a>
+          <a href="/5k-verde/results/">Resultados</a>
+          <a href="/5k-verde/news">Noticias</a>
+          <a href="/5k-verde/volunteer">Voluntariado</a>
+          <a href="/5k-verde/about">Sobre 5K La Vuelta Verde</a>
+        </div>
+      </details>
+      <a href="/5k-verde/me/" class="vk-nav-account vk-user-only" hidden>Mi perfil</a>
+      <a href="/5k-verde/login" class="vk-nav-account vk-guest-only">Entrar</a>
     </nav>
   </header>
   <main class="vk-main" id="main">
@@ -47,7 +57,7 @@
         </div>
         <p class="vk-help">Ojo: puede haber coches por la zona. Puedes venir con perro (controlado y recogiendo sus residuos), hacer canicross o ir con carrito.</p>
       </div>
-      <div class="vk-card vk-card--glass vk-card--flush">
+      <div id="course-next-card" class="vk-card vk-card--glass vk-card--flush">
         <p class="vk-eyebrow"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>Próxima quedada</p>
         <p id="course-next-text" class="vk-next-event-text">Cargando…</p>
         <div class="vk-actions vk-actions--tight"><a class="vk-btn vk-btn-primary" href="/5k-verde/register"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>Registrarme</a><a class="vk-btn" href="/5k-verde/results/latest/"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg>Últimos resultados</a></div>
