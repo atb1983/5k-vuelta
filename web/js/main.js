@@ -494,11 +494,55 @@ function formatAgeGroup(code) {
   return `${labels[m[1]] || m[1]} ${m[3]}`;
 }
 
+const _fetchJsonCache = new Map();
+const _fetchJsonInflight = new Map();
+function clearFetchJsonCache(prefix = '') {
+  const p = String(prefix || '');
+  for (const key of Array.from(_fetchJsonCache.keys())) {
+    if (!p || key.includes(p)) _fetchJsonCache.delete(key);
+  }
+}
+function _fetchJsonCacheTtl(url) {
+  const u = String(url || '');
+  if (!u.startsWith('/api/5k-verde/')) return 0;
+  if (u.startsWith('/api/5k-verde/me')) return 0;
+  if (u.startsWith('/api/5k-verde/admin/')) return 0;
+  if (u.startsWith('/api/5k-verde/field/')) return 0;
+  if (u.includes('/courses') || u.includes('/course/')) return 5 * 60 * 1000;
+  if (u.includes('/results/')) return 5 * 60 * 1000; // specific event detail
+  if (u.includes('/events/')) return 5 * 60 * 1000;
+  if (u.includes('/results')) return 60 * 1000;
+  if (u.includes('/summary')) return 60 * 1000;
+  if (u.includes('/news')) return 30 * 1000;
+  if (u.includes('/event-status')) return 30 * 1000;
+  if (u.includes('/volunteer-roster')) return 60 * 1000;
+  if (u.includes('/parkrunner/')) return 60 * 1000;
+  if (u.includes('/config')) return 5 * 60 * 1000;
+  return 0;
+}
 async function fetchJson(url, opts) {
-  const res = await fetch(url, { headers: { 'Accept': 'application/json' }, ...opts });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status, data });
-  return data;
+  const method = String(opts?.method || 'GET').toUpperCase();
+  const ttl = method === 'GET' ? _fetchJsonCacheTtl(url) : 0;
+  const key = String(url || '');
+  if (ttl > 0) {
+    const cached = _fetchJsonCache.get(key);
+    if (cached && cached.exp > Date.now()) return cached.data;
+    const inflight = _fetchJsonInflight.get(key);
+    if (inflight) return inflight;
+  }
+  const req = (async () => {
+    const res = await fetch(url, { headers: { 'Accept': 'application/json' }, ...opts });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status, data });
+    if (ttl > 0) _fetchJsonCache.set(key, { exp: Date.now() + ttl, data });
+    return data;
+  })();
+  if (ttl > 0) _fetchJsonInflight.set(key, req);
+  try {
+    return await req;
+  } finally {
+    if (ttl > 0) _fetchJsonInflight.delete(key);
+  }
 }
 
 function courseStatusLabel(state) {
@@ -4987,6 +5031,8 @@ function bindField() {
         saveDraft(nd);
       }
     }
+    clearFetchJsonCache('/results');
+    clearFetchJsonCache('/summary');
     renderPublishSummary();
     renderDraft();
     void loadPendingServerEvents();

@@ -1,4 +1,4 @@
-const CACHE = '5k-verde-shell-v138';
+const CACHE = '5k-verde-shell-v139';
 const SHELL = [
   '/5k-verde/',
   '/5k-verde/css/fivek-verde.css',
@@ -34,6 +34,32 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/')) {
+    const isSafePublicGet =
+      url.pathname.startsWith('/api/5k-verde/') &&
+      !url.pathname.startsWith('/api/5k-verde/me') &&
+      !url.pathname.startsWith('/api/5k-verde/admin/') &&
+      !url.pathname.startsWith('/api/5k-verde/field/') &&
+      !url.pathname.startsWith('/api/5k-verde/volunteer-auth');
+    if (isSafePublicGet) {
+      event.respondWith((async () => {
+        const cache = await caches.open(CACHE);
+        const cached = await cache.match(req);
+        const network = fetch(req).then((res) => {
+          if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+          return res;
+        }).catch(() => null);
+        if (cached) {
+          event.waitUntil(network);
+          return cached;
+        }
+        const res = await network;
+        return res || new Response(JSON.stringify({ ok: false, error: 'offline' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      })());
+      return;
+    }
     event.respondWith(
       fetch(req).catch(async () => {
         const cached = await caches.match(req);

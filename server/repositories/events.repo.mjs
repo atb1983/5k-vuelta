@@ -6,10 +6,27 @@ const scoped = (courseSlug, extra = {}) => (courseSlug ? { courseSlug: normCours
 const PUBLIC_STATUS = { $in: ['published', 'corrected'] };
 const scopedPublic = (courseSlug, extra = {}) => scoped(courseSlug, { status: PUBLIC_STATUS, ...extra });
 
+const EVENT_LIST_PROJECTION = {
+  editionNumber: 1,
+  courseSlug: 1,
+  date: 1,
+  timezone: 1,
+  locationName: 1,
+  distanceKm: 1,
+  volunteersCount: 1,
+  publicStatus: 1,
+  publicStatusMessage: 1,
+  simulated: 1,
+  finishers: 1,
+};
+
 export function createEventsRepo(Model = FiveKVerdeEvent) {
   return {
     findLatestLean(courseSlug = '') {
       return Model.findOne(scopedPublic(courseSlug)).sort({ date: -1, editionNumber: -1 }).lean();
+    },
+    findLatestSummaryLean(courseSlug = '') {
+      return Model.findOne(scopedPublic(courseSlug), EVENT_LIST_PROJECTION).sort({ date: -1, editionNumber: -1 }).lean();
     },
     countEvents(courseSlug = '') {
       return Model.countDocuments(scopedPublic(courseSlug));
@@ -17,8 +34,45 @@ export function createEventsRepo(Model = FiveKVerdeEvent) {
     findAllTimeSeconds(courseSlug = '') {
       return Model.find(scopedPublic(courseSlug), { 'finishers.timeSeconds': 1 }).lean();
     },
+    async getSummaryStats(courseSlug = '') {
+      const [agg] = await Model.aggregate([
+        { $match: scopedPublic(courseSlug) },
+        { $project: { finishers: { $ifNull: ['$finishers', []] } } },
+        {
+          $project: {
+            finishersCount: { $size: '$finishers' },
+            recordSeconds: {
+              $min: {
+                $map: {
+                  input: {
+                    $filter: {
+                      input: '$finishers',
+                      as: 'f',
+                      cond: { $isNumber: '$$f.timeSeconds' },
+                    },
+                  },
+                  as: 'f',
+                  in: '$$f.timeSeconds',
+                },
+              },
+            },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            totalFinishes: { $sum: '$finishersCount' },
+            recordSeconds: { $min: '$recordSeconds' },
+          },
+        },
+      ]);
+      return {
+        totalFinishes: Number(agg?.totalFinishes) || 0,
+        recordSeconds: typeof agg?.recordSeconds === 'number' && Number.isFinite(agg.recordSeconds) ? agg.recordSeconds : null,
+      };
+    },
     listEventsLean(courseSlug = '') {
-      return Model.find(scopedPublic(courseSlug)).sort({ editionNumber: -1, date: -1 }).lean();
+      return Model.find(scopedPublic(courseSlug), EVENT_LIST_PROJECTION).sort({ editionNumber: -1, date: -1 }).lean();
     },
     findByDateRange(start, end, courseSlug = '') {
       return Model.findOne(scopedPublic(courseSlug, { date: { $gte: start, $lte: end } })).lean();

@@ -50,6 +50,12 @@ function listCourseConfigs() {
   return { defaultCourseSlug: norm.defaultCourseSlug, courses: Array.isArray(norm.courses) ? norm.courses : [] };
 }
 
+function setPublicCache(res, maxAgeSeconds, staleWhileRevalidateSeconds = maxAgeSeconds * 5) {
+  const maxAge = Math.max(0, Number(maxAgeSeconds) || 0);
+  const swr = Math.max(0, Number(staleWhileRevalidateSeconds) || 0);
+  res.set('Cache-Control', `public, max-age=${maxAge}, stale-while-revalidate=${swr}`);
+}
+
 function loadCourseConfig(slug = '') {
   const { defaultCourseSlug, courses } = listCourseConfigs();
   const wanted = String(slug || '').trim().toLowerCase();
@@ -186,6 +192,7 @@ export function createPublicRoutes(deps = {}) {
     // Local development with only the secret set gets the visible Cloudflare test widget;
     // server verification is skipped in that half-configured development mode.
     const turnstileSiteKey = configuredSiteKey || (!isProd && hasSecret ? '1x00000000000000000000AA' : null);
+    setPublicCache(res, 300, 3600);
     res.json({
       ok: true,
       config: {
@@ -198,19 +205,14 @@ export function createPublicRoutes(deps = {}) {
   router.get('/summary', async (req, res) => {
     try {
       const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
-      const latest = await eventsRepo.findLatestLean(courseSlug);
-      const all = await eventsRepo.findAllTimeSeconds(courseSlug);
-      const totalEvents = await eventsRepo.countEvents(courseSlug);
-      const totalRunners = await usersRepo.countUsers();
-      let totalFinishes = 0;
-      let recordSeconds = null;
-      for (const ev of all) {
-        for (const f of (ev.finishers || [])) {
-          totalFinishes++;
-          if (typeof f.timeSeconds === 'number' && (recordSeconds === null || f.timeSeconds < recordSeconds)) recordSeconds = f.timeSeconds;
-        }
-      }
-      res.json({ ok: true, latest: eventDto(latest), totals: { totalEvents, totalRunners, totalFinishes, recordSeconds } });
+      const [latest, totalEvents, totalRunners, stats] = await Promise.all([
+        eventsRepo.findLatestSummaryLean(courseSlug),
+        eventsRepo.countEvents(courseSlug),
+        usersRepo.countUsers(),
+        eventsRepo.getSummaryStats(courseSlug),
+      ]);
+      setPublicCache(res, 60, 300);
+      res.json({ ok: true, latest: eventDto(latest), totals: { totalEvents, totalRunners, totalFinishes: stats.totalFinishes, recordSeconds: stats.recordSeconds } });
     } catch (err) {
       res.status(500).json({ ok: false, error: 'SUMMARY_FAILED' });
     }
@@ -222,6 +224,7 @@ export function createPublicRoutes(deps = {}) {
       const today = new Date().toISOString().slice(0, 10);
       const entries = await volunteerRosterRepo.listFrom(courseSlug, today).catch(() => []);
       const dates = (await buildRosterDates(entries)).slice(0, 12);
+      setPublicCache(res, 60, 300);
       res.json({ ok: true, courseSlug, today, dates });
     } catch {
       res.status(500).json({ ok: false, error: 'ROSTER_FAILED' });
@@ -235,6 +238,7 @@ export function createPublicRoutes(deps = {}) {
         newsRepo.listPublished(30, courseSlug),
         newsRepo.getStatus(courseSlug),
       ]);
+      setPublicCache(res, 30, 300);
       res.json({
         ok: true,
         courseSlug,
@@ -262,6 +266,7 @@ export function createPublicRoutes(deps = {}) {
 
   router.get('/courses', (_req, res) => {
     const { defaultCourseSlug, courses } = listCourseConfigs();
+    setPublicCache(res, 3600, 86400);
     res.json({
       ok: true,
       defaultCourseSlug,
@@ -276,6 +281,7 @@ export function createPublicRoutes(deps = {}) {
   });
 
   router.get('/course', (_req, res) => {
+    setPublicCache(res, 3600, 86400);
     res.json({ ok: true, course: loadCourseConfig() });
   });
 
@@ -283,6 +289,7 @@ export function createPublicRoutes(deps = {}) {
     const slug = String(req.params.slug || '').trim().toLowerCase();
     const cfg = loadCourseConfig(slug);
     if (!cfg) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+    setPublicCache(res, 3600, 86400);
     res.json({ ok: true, course: cfg });
   });
 
@@ -290,6 +297,7 @@ export function createPublicRoutes(deps = {}) {
     try {
       const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
       const events = await eventsRepo.listEventsLean(courseSlug);
+      setPublicCache(res, 60, 600);
       res.json({ ok: true, results: events.map(eventDto) });
     } catch {
       res.status(500).json({ ok: false, error: 'RESULTS_FAILED' });
@@ -301,6 +309,7 @@ export function createPublicRoutes(deps = {}) {
       const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
       const ev = await eventWithDateStatus(await eventsRepo.findLatestLean(courseSlug));
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      setPublicCache(res, 60, 600);
       res.json({ ok: true, event: await eventDetailDto(ev) });
     } catch {
       res.status(500).json({ ok: false, error: 'RESULT_FAILED' });
@@ -316,6 +325,7 @@ export function createPublicRoutes(deps = {}) {
       const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
       const ev = await eventWithDateStatus(await eventsRepo.findByDateRange(start, end, courseSlug));
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      setPublicCache(res, 300, 86400);
       res.json({ ok: true, event: await eventDetailDto(ev) });
     } catch {
       res.status(500).json({ ok: false, error: 'RESULT_FAILED' });
@@ -335,6 +345,7 @@ export function createPublicRoutes(deps = {}) {
       const eventState = ev?.publicStatus && ev.publicStatus !== 'normal' ? ev.publicStatus : '';
       const state = eventState || record?.state || 'normal';
       const message = eventState ? (ev.publicStatusMessage || '') : (record?.state && record.state !== 'normal' ? (record.message || '') : '');
+      setPublicCache(res, 30, 300);
       res.json({ ok: true, status: { courseSlug, date, state, message: state === 'normal' ? '' : message } });
     } catch {
       res.status(500).json({ ok: false, error: 'STATUS_FAILED' });
@@ -347,7 +358,8 @@ export function createPublicRoutes(deps = {}) {
       if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
       const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
       const ev = await eventWithDateStatus(await eventsRepo.findPublishedByEditionNumberLean(editionNumber, courseSlug));
-            if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      setPublicCache(res, 300, 86400);
       res.json({ ok: true, event: await eventDetailDto(ev) });
     } catch {
       res.status(500).json({ ok: false, error: 'RESULT_FAILED' });
@@ -367,6 +379,7 @@ export function createPublicRoutes(deps = {}) {
         eventsRepo.findByVolunteerRunnerId(user.runnerId),
       ]);
       const stats = buildRunnerStats({ user, events, volunteerEvents, courses: loadCourses() });
+      setPublicCache(res, 60, 300);
       res.json({ ok: true, ...stats });
     } catch {
       res.status(500).json({ ok: false, error: 'RUNNER_FAILED' });
