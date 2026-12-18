@@ -2224,7 +2224,7 @@ async function openEmailDialog(editionNumber, courseSlug) {
   return true;
 }
 
-function showAdminActionDialog({ title, bodyHtml = '', confirmText = 'Confirmar', cancelText = 'Cancelar', wide = false, showCancel = true } = {}) {
+function showAdminActionDialog({ title, bodyHtml = '', confirmText = 'Confirmar', cancelText = 'Cancelar', wide = false, showCancel = true, danger = false, requiredText = '' } = {}) {
   return new Promise((resolve) => {
     const backdrop = document.createElement('div');
     backdrop.className = 'vk-dialog-backdrop';
@@ -2238,7 +2238,7 @@ function showAdminActionDialog({ title, bodyHtml = '', confirmText = 'Confirmar'
       <div class="vk-admin-dialog-body">${bodyHtml}</div>
       <div class="vk-actions" style="margin-top:1rem;justify-content:flex-end;">
         ${showCancel ? `<button type="button" class="vk-btn" data-role="cancel">${esc(cancelText)}</button>` : ''}
-        <button type="button" class="vk-btn vk-btn-primary" data-role="confirm">${esc(confirmText)}</button>
+        <button type="button" class="vk-btn ${danger ? 'vk-btn-danger' : 'vk-btn-primary'}" data-role="confirm">${esc(confirmText)}</button>
       </div>`;
     backdrop.appendChild(dialog);
     document.body.appendChild(backdrop);
@@ -2250,11 +2250,20 @@ function showAdminActionDialog({ title, bodyHtml = '', confirmText = 'Confirmar'
       if (!document.querySelector('.vk-dialog-backdrop')) document.body.classList.remove('vk-dialog-open');
       resolve({ ok, values });
     };
+    const confirmBtn = dialog.querySelector('[data-role="confirm"]');
+    const confirmInput = requiredText ? dialog.querySelector('[data-field="confirmation"]') : null;
+    if (requiredText && confirmInput) {
+      const expected = String(requiredText).trim().toUpperCase();
+      const syncConfirm = () => { confirmBtn.disabled = String(confirmInput.value || '').trim().toUpperCase() !== expected; };
+      confirmInput.addEventListener('input', syncConfirm);
+      syncConfirm();
+    }
     dialog.querySelector('[data-role="cancel"]')?.addEventListener('click', () => close(false));
-    dialog.querySelector('[data-role="confirm"]').addEventListener('click', () => close(true));
+    confirmBtn.addEventListener('click', () => close(true));
     backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(false); });
     dialog.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); close(false); } });
-    (dialog.querySelector('[data-role="confirm"]') || dialog).focus();
+    if (requiredText && confirmInput) confirmInput.focus();
+    else (confirmBtn || dialog).focus();
   });
 }
 
@@ -2348,6 +2357,7 @@ $('admin-published-filter')?.addEventListener('change', applyAdminPublishedFilte
 let loadPendingServerEvents = async () => {};
 let renderAdminPublishedList = async () => {};
 let _adminPendingEventsCache = [];
+let _adminDiscardedEventsCache = [];
 let _publishedEventKeys = new Set();
 let postActionKey = () => '';
 let markPostAction = () => {};
@@ -2430,7 +2440,15 @@ async function loadAdminNews() {
   const hosts = [$('admin-news-list'), $('admin-news-list-status')].filter(Boolean);
   if (!hosts.length) return;
   try {
-    const data = await fetchJson(`/api/5k-verde/news?courseSlug=${encodeURIComponent(adminCourseSlug())}`);
+    const token = getFieldToken();
+    const res = await fetch(`/api/5k-verde/admin/news?courseSlug=${encodeURIComponent(adminCourseSlug())}`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
+    if (res.status === 401) return;
+    if (!res.ok) throw new Error('NEWS_FAILED');
+    const data = await res.json().catch(() => ({}));
     const status = data.status || {};
     _adminNewsPosts = Array.isArray(data.posts) ? data.posts : [];
     const st = $('news-status-state');
@@ -2483,11 +2501,15 @@ async function loadAdminNews() {
         });
         const data = await res.json().catch(() => ({}));
         if (res.status === 401 || data.error === 'UNAUTHORIZED') { setFieldToken('', ''); void showDialog({ title: 'Sesión caducada', message: 'Vuelve a iniciar sesión como admin.', confirmText: 'Aceptar', showCancel: false }); return; }
-        if (!res.ok && res.status !== 404) { void showDialog({ title: 'No se pudo borrar', message: 'No se pudo borrar la noticia.', confirmText: 'Aceptar', showCancel: false }); return; }
+        if (!res.ok && res.status !== 404) {
+          void showDialog({ title: 'No se pudo borrar', message: `No se pudo borrar la noticia (${data.error || `HTTP ${res.status}`}).`, confirmText: 'Aceptar', showCancel: false });
+          return;
+        }
         clearFetchJsonCache('/news');
         if (editingNewsId === id) resetNewsManualForm();
         await loadAdminNews();
         void loadAuditLogs();
+        toast(res.status === 404 ? 'La noticia ya no existía.' : 'Noticia borrada.');
       } catch {
         void showDialog({ title: 'No se pudo borrar', message: 'Comprueba la conexión.', confirmText: 'Aceptar', showCancel: false });
       }
@@ -4330,25 +4352,189 @@ function renderAdminVolunteers() {
   }));
 }
 
+function draftFromServerEvent(ev, courseSlug = '') {
+  const now = new Date().toISOString();
+  const nd = makeDefaultDraft();
+  nd.draftId = String(ev.draftId || `draft_${Date.now()}`);
+  nd.editionNumber = Number(ev.editionNumber) || 1;
+  nd.courseSlug = String(ev.courseSlug || courseSlug || currentCourseSlug() || '');
+  nd.courseId = nd.courseSlug;
+  nd.date = String(ev.date || '').slice(0, 10) || nd.date;
+  nd.locationName = String(ev.locationName || '5K La Vuelta Verde');
+  nd.distanceKm = Number(ev.distanceKm) > 0 ? Number(ev.distanceKm) : 5;
+  nd.timezone = String(ev.timezone || 'Europe/Madrid');
+  nd.simulated = !!ev.simulated;
+  nd.notes = String(ev.notes || '');
+  nd.reviewerNotes = String(ev.reviewerNotes || '');
+  nd.preStartChecklist = normalizePreStartChecklist(ev.preStartChecklist || {});
+  const finishers = (Array.isArray(ev.finishers) ? ev.finishers : [])
+    .slice()
+    .sort((a, b) => Number(a.position) - Number(b.position))
+    .map((f, i) => ({
+      position: i + 1,
+      runnerId: f.isUnknown ? '' : String(f.runnerIdSnapshot || ''),
+      tokenCode: String(f.tokenCode || ''),
+      timeSeconds: Number(f.timeSeconds) || 0,
+      isUnknown: !!f.isUnknown,
+      noQr: !!f.isUnknown,
+    }));
+  const volunteers = (Array.isArray(ev.volunteers) ? ev.volunteers : []).map((v) => ({
+    runnerId: String(v?.runnerId || '').trim(),
+    name: String(v?.name || '').trim(),
+    role: String(v?.role || 'Voluntario'),
+  }));
+  nd.finishers = finishers;
+  nd.volunteers = volunteers;
+  nd.volunteersCount = Number(ev.volunteersCount || volunteers.length || 0);
+  nd.submittedByRunnerId = String(ev.recordedByRunnerId || '');
+  nd.lastSyncedAt = ev.updatedAt || now;
+  nd.submittedForReviewAt = ev.updatedAt || now;
+  nd.pendingReview = true;
+  nd.submittedSnapshot = {
+    capturedAt: ev.updatedAt || now,
+    editionNumber: nd.editionNumber,
+    courseSlug: nd.courseSlug,
+    date: nd.date,
+    locationName: nd.locationName,
+    notes: nd.notes,
+    reviewerNotes: nd.reviewerNotes,
+    volunteersCount: nd.volunteersCount,
+    volunteers: volunteers.map((v) => ({ ...v })),
+    finishers: finishers.map((f) => ({ ...f })),
+    preStartChecklist: { ...(nd.preStartChecklist || {}) },
+    source: 'server-restored',
+  };
+  nd.finishersOriginal = finishers.map((f) => ({ ...f }));
+  nd.volunteersOriginal = volunteers.map((v) => ({ ...v }));
+  return nd;
+}
+
+async function discardSubmittedDraft() {
+  const d = loadDraft();
+  const editionNumber = Number(d.editionNumber);
+  const courseSlug = String(d.courseSlug || adminCourseSlug() || '').trim().toLowerCase();
+  if (!Number.isInteger(editionNumber) || editionNumber < 1) { toast('No hay edición para descartar.'); return false; }
+  const expected = `DESCARTAR #${editionNumber}`;
+  const dlg = await showAdminActionDialog({
+    title: `Descartar envío · Edición #${editionNumber}`,
+    danger: true,
+    confirmText: 'Descartar envío',
+    cancelText: 'Cancelar',
+    requiredText: expected,
+    bodyHtml: `
+      <p style="margin-top:0;">Esto retira la quedada #${esc(editionNumber)} de pendientes. No se publicará y quedará marcada como <strong>Descartada</strong>.</p>
+      <p class="vk-help">Los datos se conservan y podrás revisarla de nuevo más tarde. Si hay un evento publicado en la misma fecha, no se permitirá restaurarla.</p>
+      <div class="vk-dialog-field">
+        <label for="discard-confirm-input">Escribe <strong>${esc(expected)}</strong> para confirmar</label>
+        <input id="discard-confirm-input" type="text" data-field="confirmation" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="${esc(expected)}">
+      </div>`,
+  });
+  if (!dlg.ok) return false;
+  const typed = String(dlg.values?.confirmation || '').trim().toUpperCase();
+  if (typed !== expected) { toast(`Escribe ${expected} para confirmar.`); return false; }
+  const csrf = await getCsrf();
+  const res = await fetch('/api/5k-verde/admin/events/discard', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+    body: JSON.stringify({ editionNumber, courseSlug, confirmation: typed }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 || data.error === 'UNAUTHORIZED') { setFieldToken('', ''); toast('Sesión caducada. Vuelve a iniciar sesión.'); return false; }
+  if (!res.ok) {
+    if (data.error === 'ALREADY_PUBLISHED') toast('Esta quedada ya está publicada. No se puede descartar.');
+    else if (data.error === 'ALREADY_DISCARDED') toast('Esta quedada ya estaba descartada.');
+    else toast(`No se pudo descartar la quedada (${data.error || `HTTP ${res.status}`}).`);
+    return false;
+  }
+  const localSame = Number(d.editionNumber) === editionNumber && String(d.courseSlug || '').trim().toLowerCase() === courseSlug;
+  if (localSame) {
+    localStorage.removeItem(DRAFT_KEY);
+    localStorage.removeItem(SW_KEY);
+    resetStopwatch();
+    renderDraft();
+    const back = $('admin-publish-back');
+    if (back && !back.hidden) back.click();
+  }
+  toast(`Quedada #${editionNumber} descartada. Puedes revisarla de nuevo en la lista.`);
+  void loadPendingServerEvents();
+  return true;
+}
+
+async function reviewDiscardedEvent(editionNumber, courseSlug) {
+  const ed = Number(editionNumber);
+  const course = String(courseSlug || adminCourseSlug() || '').trim().toLowerCase();
+  if (!Number.isInteger(ed) || ed < 1) { toast('Edición no válida.'); return false; }
+  const d = loadDraft();
+  const same = Number(d.editionNumber) === ed && String(d.courseSlug || '').trim().toLowerCase() === course;
+  const localCount = Array.isArray(d.finishers) ? d.finishers.length : 0;
+  if (!same && localCount > 0) {
+    const ok = await showDialog({
+      title: `Revisar quedada descartada #${ed}`,
+      message: `Se reemplazará el borrador local actual (${localCount} llegada(s)) por la quedada descartada #${ed}. Los resultados publicados en el servidor no cambian.`,
+      confirmText: 'Revisar de nuevo',
+      cancelText: 'Cancelar',
+      danger: true,
+    });
+    if (!ok) return false;
+  }
+  const csrf = await getCsrf();
+  const res = await fetch('/api/5k-verde/admin/events/restore', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+    body: JSON.stringify({ editionNumber: ed, courseSlug: course }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 || data.error === 'UNAUTHORIZED') { setFieldToken('', ''); toast('Sesión caducada. Vuelve a iniciar sesión.'); return false; }
+  if (!res.ok) {
+    if (data.error === 'SAME_DAY_CONFLICT') toast(`No se puede restaurar: la edición #${data.editionNumber || '—'} ya ocupa esa fecha.`);
+    else if (data.error === 'ALREADY_PUBLISHED') toast('Esta quedada ya está publicada. No hace falta restaurarla.');
+    else if (data.error === 'ALREADY_PENDING') toast('Esta quedada ya está pendiente de revisión.');
+    else toast(`No se pudo restaurar la quedada (${data.error || `HTTP ${res.status}`}).`);
+    return false;
+  }
+  if (!data.event) { toast('No se recibieron los datos de la quedada.'); return false; }
+  const nd = draftFromServerEvent(data.event, course);
+  saveDraft(nd);
+  invalidatePublishReview();
+  renderDraft();
+  const pending = (Array.isArray(_adminPendingEventsCache) ? _adminPendingEventsCache : []).filter((ev) => !(Number(ev.editionNumber) === ed && String(ev.courseSlug || '').trim().toLowerCase() === course));
+  pending.unshift({ editionNumber: ed, courseSlug: course, date: nd.date, locationName: nd.locationName, status: 'pending_review', updatedAt: nd.lastSyncedAt });
+  _adminPendingEventsCache = pending;
+  _adminDiscardedEventsCache = (Array.isArray(_adminDiscardedEventsCache) ? _adminDiscardedEventsCache : []).filter((ev) => !(Number(ev.editionNumber) === ed && String(ev.courseSlug || '').trim().toLowerCase() === course));
+  await renderAdminPublishedList(_adminPendingEventsCache, _adminDiscardedEventsCache);
+  const row = document.querySelector(`#admin-published-list tr[data-review-pending="${ed}"]`);
+  if (row) row.click();
+  else { setFieldSubTab('publish'); }
+  void loadPendingServerEvents();
+  toast(`Quedada #${ed} restaurada para revisar. No se ha publicado.`);
+  return true;
+}
+
 async function restoreSubmittedDraftSnapshot() {
   const d = loadDraft();
-  const snap = d.submittedSnapshot;
-  if (!snap || typeof snap !== 'object') { toast('No hay borrador original guardado.'); return; }
+  const snap = (d.submittedSnapshot && typeof d.submittedSnapshot === 'object') ? d.submittedSnapshot : null;
+  const origFinishers = Array.isArray(d.finishersOriginal) ? d.finishersOriginal : null;
+  const origVolunteers = Array.isArray(d.volunteersOriginal) ? d.volunteersOriginal : null;
+  if (!snap && !origFinishers && !origVolunteers) { toast('No hay envío original guardado.'); return; }
   const ok = await showDialog({
-    title: 'Revertir cambios de admin',
-    message: 'Esto reemplazará los cambios de revisión actuales por el borrador original enviado por el voluntario. El original se conserva.',
+    title: 'Revertir al original enviado',
+    message: 'Esto reemplazará las llegadas, voluntarios y notas actuales por el envío original.',
     confirmText: 'Revertir al original',
     danger: true,
   });
   if (!ok) return;
   const nd = loadDraft();
-  const s = nd.submittedSnapshot || snap;
-  nd.finishers = Array.isArray(s.finishers) ? s.finishers.map((f) => ({ position: Number(f.position), runnerId: String(f.runnerId || ''), tokenCode: String(f.tokenCode || ''), timeSeconds: Number(f.timeSeconds) || 0, isUnknown: !!f.isUnknown, noQr: !!f.noQr })) : [];
-  nd.volunteers = Array.isArray(s.volunteers) ? s.volunteers.map((v) => ({ runnerId: String(v?.runnerId||'').trim(), name: String(v?.name||'').trim(), role: String(v?.role || 'Voluntario') })) : [];
-  nd.volunteersCount = Number(s.volunteersCount || nd.volunteers.length || 0);
-  nd.notes = String(s.notes || '');
-  nd.reviewerNotes = String(s.reviewerNotes || '');
-  nd.preStartChecklist = { ...(s.preStartChecklist && typeof s.preStartChecklist === 'object' ? s.preStartChecklist : {}) };
+  const s = (nd.submittedSnapshot && typeof nd.submittedSnapshot === 'object') ? nd.submittedSnapshot : snap;
+  const finishSource = s?.finishers || origFinishers || [];
+  const volSource = s?.volunteers || origVolunteers || [];
+  nd.finishers = finishSource.map((f) => ({ position: Number(f.position), runnerId: String(f.runnerId || ''), tokenCode: String(f.tokenCode || ''), timeSeconds: Number(f.timeSeconds) || 0, isUnknown: !!f.isUnknown, noQr: !!f.noQr }));
+  nd.volunteers = volSource.map((v) => ({ runnerId: String(v?.runnerId||'').trim(), name: String(v?.name||'').trim(), role: String(v?.role || 'Voluntario') }));
+  nd.volunteersCount = Number(s?.volunteersCount || nd.volunteers.length || 0);
+  if (s) {
+    nd.notes = String(s.notes || '');
+    nd.reviewerNotes = String(s.reviewerNotes || '');
+    nd.preStartChecklist = { ...(s.preStartChecklist && typeof s.preStartChecklist === 'object' ? s.preStartChecklist : {}) };
+  }
   // Baseline for diff = original submitted snapshot.
   nd.finishersOriginal = nd.finishers.map((f) => ({ ...f }));
   nd.volunteersOriginal = nd.volunteers.map((v) => ({ ...v }));
@@ -4356,7 +4542,7 @@ async function restoreSubmittedDraftSnapshot() {
   saveDraft(nd);
   invalidatePublishReview();
   renderDraft();
-  toast('Borrador original restaurado (la revisión actual se reemplazó).');
+  toast('Envío original restaurado.');
 }
 
 function downloadTextFile(filename, text, type = 'application/json') {
@@ -4512,14 +4698,127 @@ function normalizeImportedFinisher(f, idx) {
   const timeSeconds = Number(f?.timeSeconds ?? f?.time ?? 0);
   if (!Number.isInteger(position) || position < 1) return null;
   if (!Number.isFinite(timeSeconds) || timeSeconds < 0) return null;
+  const isUnknown = !!f?.isUnknown;
+  const rawRunnerId = String(f?.runnerId || f?.runnerIdSnapshot || '').trim();
+  const runnerId = isUnknown ? '' : rawRunnerId;
   return {
     position,
-    runnerId: String(f?.runnerId || '').trim(),
+    runnerId,
     tokenCode: String(f?.tokenCode || '').trim(),
     timeSeconds: Math.floor(timeSeconds),
-    isUnknown: !!f?.isUnknown,
-    noQr: !!f?.noQr,
+    isUnknown,
+    noQr: !!f?.noQr || (isUnknown && !runnerId),
   };
+}
+
+async function importAdminDraftJsonFile(file) {
+  if (!file) return false;
+  try {
+    if (file.size > 5 * 1024 * 1024) {
+      void showDialog({ title: 'Archivo demasiado grande', message: 'El JSON supera el máximo de 5 MB. Divide los datos e inténtalo de nuevo.', confirmText: 'Aceptar', showCancel: false });
+      return false;
+    }
+    const text = await file.text();
+    let data;
+    try { data = JSON.parse(text); } catch { toast('El archivo no es un JSON válido.'); return false; }
+    const payload = (data && typeof data === 'object') ? data : null;
+    if (!payload) { toast('JSON no válido.'); return false; }
+    const nested = [payload.event, payload.submittedEvent, payload.payload].find((x) => x && typeof x === 'object' && !Array.isArray(x));
+    // Accept draft exports, published exports, raw server events, or an event wrapped under event/submittedEvent/payload.
+    const src = nested ? { ...nested, ...payload } : payload;
+    delete src.event; delete src.submittedEvent; delete src.payload;
+    const editionNumber = Number(src.editionNumber);
+    const date = String(src.date || '').slice(0, 10);
+    const courseSlug = String(src.courseSlug || currentCourseSlug() || '').trim().toLowerCase();
+    if (!Number.isInteger(editionNumber) || editionNumber < 1) { toast('JSON inválido: falta editionNumber.'); return false; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('JSON inválido: falta date (YYYY-MM-DD).'); return false; }
+    const rawFinishers = Array.isArray(src.finishers) ? src.finishers : [];
+    const rawVolunteers = Array.isArray(src.volunteers) ? src.volunteers : [];
+    const finishers = rawFinishers.map(normalizeImportedFinisher).filter(Boolean);
+    const volunteers = rawVolunteers.map(normalizeImportedVolunteer).filter(Boolean);
+    const skipped = (rawFinishers.length - finishers.length) + (rawVolunteers.length - volunteers.length);
+    const loc = String(src.locationName || (typeof courseConfig !== 'undefined' && courseConfig?.name) || '5K La Vuelta Verde');
+    const existing = loadDraft();
+    const willReplace = !!(existing && (existing.editionNumber || existing.date || (Array.isArray(existing.finishers) && existing.finishers.length) || (Array.isArray(existing.volunteers) && existing.volunteers.length)));
+    const published = _publishedEventKeys && _publishedEventKeys.has(`${courseSlug}:${editionNumber}`);
+    const ok = await showDialog({
+      title: 'Importar envío JSON',
+      message: `Archivo: ${file.name}\nEdición #${editionNumber} · ${date} · ${loc}\nLlegadas: ${finishers.length} · Voluntarios: ${volunteers.length}${skipped ? `\nSe omitirán ${skipped} elemento(s) inválido(s).` : ''}${published ? `\n\nYa existe una edición #${editionNumber} publicada en este recorrido. Al publicar de nuevo se corregirá si la revisas y publicas.` : ''}${willReplace ? '\n\nEsto reemplazará el borrador/revisión actual en este dispositivo (no publica nada).' : ''}`,
+      confirmText: 'Importar para revisar',
+      danger: willReplace,
+    });
+    if (!ok) return false;
+
+    const nd = makeDefaultDraft();
+    nd.editionNumber = editionNumber;
+    nd.date = date;
+    nd.courseSlug = courseSlug || currentCourseSlug() || '';
+    nd.courseId = nd.courseSlug;
+    nd.locationName = loc;
+    nd.distanceKm = Number(src.distanceKm) > 0 ? Number(src.distanceKm) : 5;
+    nd.timezone = String(src.timezone || 'Europe/Madrid');
+    nd.simulated = !!src.simulated;
+    nd.notes = String(src.notes || '');
+    nd.reviewerNotes = String(src.reviewerNotes || '');
+    nd.preStartChecklist = { ...(src.preStartChecklist && typeof src.preStartChecklist === 'object' ? src.preStartChecklist : {}) };
+    nd.finishers = finishers.sort((a,b)=>a.position-b.position).map((f,i)=>({ ...f, position: i+1 }));
+    nd.volunteers = volunteers;
+    nd.volunteersCount = volunteers.length;
+    nd.submittedByRunnerId = String(src.submittedByRunnerId || src.recordedByRunnerId || '');
+    nd.submittedByName = String(src.submittedByName || '');
+    nd.importedStatus = String(src.status || '');
+    // Import is a local working copy, not a server submission.
+    nd.submittedForReviewAt = '';
+    nd.importedAt = new Date().toISOString();
+    nd.importedFileName = String(file.name || '').slice(0, 200);
+    nd.importedFrom = 'json';
+    // Imported content becomes the immutable original baseline.
+    nd.submittedSnapshot = {
+      capturedAt: nd.importedAt,
+      editionNumber: nd.editionNumber,
+      courseSlug: nd.courseSlug,
+      date: nd.date,
+      locationName: nd.locationName,
+      notes: nd.notes,
+      reviewerNotes: nd.reviewerNotes,
+      volunteersCount: nd.volunteersCount,
+      volunteers: nd.volunteers.map((v) => ({ ...v })),
+      finishers: nd.finishers.map((f) => ({ ...f })),
+      preStartChecklist: { ...(nd.preStartChecklist || {}) },
+      source: 'imported-json',
+      fileName: nd.importedFileName,
+    };
+    nd.finishersOriginal = nd.finishers.map((f) => ({ ...f }));
+    nd.volunteersOriginal = nd.volunteers.map((v) => ({ ...v }));
+    nd.pendingSync = false;
+    nd.publishedAt = null;
+    nd.lastSyncedAt = null; // local import; not published/synced
+    nd.pendingReview = false;
+    delete nd.draftId;
+    saveDraft(nd);
+    invalidatePublishReview();
+    renderDraft();
+    renderAdminPublishSummary();
+    document.querySelector('[data-admin-tab="publish"]')?.click();
+    const detail = $('admin-publish-detail');
+    const nav = $('admin-publish-nav');
+    const publishedBlock = $('admin-published-block');
+    if (detail) detail.hidden = false;
+    if (nav) nav.hidden = false;
+    if (publishedBlock) publishedBlock.hidden = true;
+    setTimeout(() => detail?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    toast(`Envío importado (#${editionNumber} · ${date}). Revísalo antes de publicar.`);
+    return true;
+  } catch (err) {
+    console.warn('[5k-verde] import draft json failed', err);
+    void showDialog({
+      title: 'No se pudo importar',
+      message: `No se pudo importar el JSON: ${err?.message || 'archivo no válido'}. Comprueba el archivo e inténtalo de nuevo.`,
+      confirmText: 'Aceptar',
+      showCancel: false,
+    });
+    return false;
+  }
 }
 
 async function importAdminDraftJson() {
@@ -4532,104 +4831,43 @@ async function importAdminDraftJson() {
   document.body.appendChild(input);
   const cleanup = () => { try { input.remove(); } catch {} };
   input.addEventListener('cancel', cleanup);
-  input.onchange = async () => {
+  input.onchange = () => {
     const file = input.files && input.files[0];
-    if (!file) { cleanup(); return; }
     cleanup();
-    try {
-      if (file.size > 5 * 1024 * 1024) {
-        void showDialog({ title: 'Archivo demasiado grande', message: 'El JSON supera el máximo de 5 MB. Divide los datos e inténtalo de nuevo.', confirmText: 'Aceptar', showCancel: false });
-        return;
-      }
-      const text = await file.text();
-      let data;
-      try { data = JSON.parse(text); } catch { toast('El archivo no es un JSON válido.'); return; }
-      const src = (data && typeof data === 'object') ? data : null;
-      if (!src) { toast('JSON no válido.'); return; }
-      // Accept either exported payload or raw draft-like object
-      const editionNumber = Number(src.editionNumber);
-      const date = String(src.date || '').slice(0, 10);
-      const courseSlug = String(src.courseSlug || currentCourseSlug() || '').trim().toLowerCase();
-      if (!Number.isInteger(editionNumber) || editionNumber < 1) { toast('JSON inválido: falta editionNumber.'); return; }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('JSON inválido: falta date (YYYY-MM-DD).'); return; }
-      const rawFinishers = Array.isArray(src.finishers) ? src.finishers : [];
-      const rawVolunteers = Array.isArray(src.volunteers) ? src.volunteers : [];
-      const finishers = rawFinishers.map(normalizeImportedFinisher).filter(Boolean);
-      const volunteers = rawVolunteers.map(normalizeImportedVolunteer).filter(Boolean);
-      const skipped = (rawFinishers.length - finishers.length) + (rawVolunteers.length - volunteers.length);
-      const loc = String(src.locationName || (typeof courseConfig !== 'undefined' && courseConfig?.name) || '5K La Vuelta Verde');
-      const existing = loadDraft();
-      const willReplace = !!(existing && (existing.editionNumber || existing.date || (Array.isArray(existing.finishers) && existing.finishers.length) || (Array.isArray(existing.volunteers) && existing.volunteers.length)));
-      const ok = await showDialog({
-        title: 'Importar borrador JSON',
-        message: `Archivo: ${file.name}\nEdición #${editionNumber} · ${date} · ${loc}\nLlegadas: ${finishers.length} · Voluntarios: ${volunteers.length}${skipped ? `\nSe omitirán ${skipped} elemento(s) inválido(s).` : ''}${willReplace ? '\n\nEsto reemplazará el borrador/revisión actual en este dispositivo (no publica nada).' : ''}`,
-        confirmText: 'Importar',
-        danger: willReplace,
-      });
-      if (!ok) return;
-
-      const nd = makeDefaultDraft();
-      nd.editionNumber = editionNumber;
-      nd.date = date;
-      nd.courseSlug = courseSlug || currentCourseSlug() || '';
-      nd.courseId = nd.courseSlug;
-      nd.locationName = loc;
-      nd.distanceKm = Number(src.distanceKm) > 0 ? Number(src.distanceKm) : 5;
-      nd.timezone = String(src.timezone || 'Europe/Madrid');
-      nd.simulated = !!src.simulated;
-      nd.notes = String(src.notes || '');
-      nd.reviewerNotes = String(src.reviewerNotes || '');
-      nd.preStartChecklist = { ...(src.preStartChecklist && typeof src.preStartChecklist === 'object' ? src.preStartChecklist : {}) };
-      nd.finishers = finishers.sort((a,b)=>a.position-b.position).map((f,i)=>({ ...f, position: i+1 }));
-      nd.volunteers = volunteers;
-      nd.volunteersCount = volunteers.length;
-      nd.submittedByRunnerId = String(src.submittedByRunnerId || '');
-      nd.submittedByName = String(src.submittedByName || '');
-      // Import is a local working copy, not a server submission.
-      nd.submittedForReviewAt = '';
-      nd.importedAt = new Date().toISOString();
-      nd.importedFileName = String(file.name || '').slice(0, 200);
-      nd.importedFrom = 'json';
-      // Imported content becomes the immutable original baseline.
-      nd.submittedSnapshot = {
-        capturedAt: nd.importedAt,
-        editionNumber: nd.editionNumber,
-        courseSlug: nd.courseSlug,
-        date: nd.date,
-        locationName: nd.locationName,
-        notes: nd.notes,
-        reviewerNotes: nd.reviewerNotes,
-        volunteersCount: nd.volunteersCount,
-        volunteers: nd.volunteers.map((v) => ({ ...v })),
-        finishers: nd.finishers.map((f) => ({ ...f })),
-        preStartChecklist: { ...(nd.preStartChecklist || {}) },
-        source: 'imported-json',
-        fileName: nd.importedFileName,
-      };
-      nd.finishersOriginal = nd.finishers.map((f) => ({ ...f }));
-      nd.volunteersOriginal = nd.volunteers.map((v) => ({ ...v }));
-      nd.pendingSync = false;
-      nd.publishedAt = null;
-      nd.lastSyncedAt = null; // local import; not published/synced
-      nd.pendingReview = false;
-      delete nd.draftId;
-      saveDraft(nd);
-      invalidatePublishReview();
-      renderDraft();
-      renderAdminPublishSummary();
-      toast(`Borrador importado (#${editionNumber} · ${date}). Revisa y publica cuando quieras.`);
-    } catch (err) {
-      console.warn('[5k-verde] import draft json failed', err);
-      void showDialog({
-        title: 'No se pudo importar',
-        message: `No se pudo importar el JSON: ${err?.message || 'archivo no válido'}. Comprueba el archivo e inténtalo de nuevo.`,
-        confirmText: 'Aceptar',
-        showCancel: false,
-      });
-    }
+    if (file) void importAdminDraftJsonFile(file);
   };
   input.click();
 }
+
+document.addEventListener('click', (e) => {
+  const pick = e.target.closest('[data-admin-import-pick]');
+  if (!pick) return;
+  e.preventDefault();
+  void importAdminDraftJson();
+});
+document.addEventListener('dragover', (e) => {
+  const zone = e.target.closest?.('#admin-event-import');
+  if (!zone) return;
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+  zone.classList.add('is-dragover');
+});
+document.addEventListener('dragleave', (e) => {
+  const zone = e.target.closest?.('#admin-event-import');
+  if (!zone) return;
+  if (!zone.contains(e.relatedTarget)) zone.classList.remove('is-dragover');
+});
+document.addEventListener('drop', (e) => {
+  const zone = e.target.closest?.('#admin-event-import');
+  if (!zone) return;
+  e.preventDefault();
+  zone.classList.remove('is-dragover');
+  const file = e.dataTransfer?.files && e.dataTransfer.files[0];
+  if (!file) { toast('Suelta un archivo JSON.'); return; }
+  const name = String(file.name || '').toLowerCase();
+  if (name && !name.endsWith('.json')) { toast('Suelta un archivo .json.'); return; }
+  void importAdminDraftJsonFile(file);
+});
 
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-admin-draft-action]');
@@ -4641,6 +4879,7 @@ document.addEventListener('click', (e) => {
   if (action === 'export-pdf') { exportAdminDraftPdf(); return; }
   if (action === 'import-json') { void importAdminDraftJson(); return; }
   if (action === 'restore-original') { void restoreSubmittedDraftSnapshot(); return; }
+  if (action === 'discard') { void discardSubmittedDraft(); return; }
 });
 
 function renderAdminPublishSummary() {
@@ -4690,14 +4929,18 @@ function renderAdminPublishSummary() {
         const who = (!d.publishedAt && by) ? ` por ${esc(by)}` : '';
         parts.push(`<strong>${d.publishedAt ? 'Publicado' : 'Enviado'}:</strong> ${esc(fmtDateTime(d.publishedAt || d.lastSyncedAt))}${who}`);
       }
-      const hasSnap = !d.publishedAt && d.submittedSnapshot && typeof d.submittedSnapshot === 'object';
+      const hasOriginalData = !!(d.submittedSnapshot || Array.isArray(d.finishersOriginal) || Array.isArray(d.volunteersOriginal));
+      const isSavedVersion = !!(d.submittedSnapshot || d.publishedAt || d.lastSyncedAt || d.submittedForReviewAt || d.importedFrom);
+      const hasSnap = hasOriginalData && isSavedVersion;
+      const canDiscard = !d.publishedAt && !d.importedFrom && !!(d.lastSyncedAt || d.submittedForReviewAt || d.pendingReview);
       const menu = `<details class="vk-draft-menu" id="admin-draft-actions-menu">
         <summary class="vk-btn vk-btn--sm" aria-label="Más acciones" title="Más acciones">⋯</summary>
         <div class="vk-draft-menu-popover">
           <button type="button" class="vk-btn vk-btn--sm" data-admin-draft-action="export-json">Exportar JSON</button>
           <button type="button" class="vk-btn vk-btn--sm" data-admin-draft-action="export-pdf">Exportar PDF</button>
           <button type="button" class="vk-btn vk-btn--sm" data-admin-draft-action="import-json">Importar JSON</button>
-          ${hasSnap ? '<button type="button" class="vk-btn vk-btn--sm vk-btn--danger-outline" data-admin-draft-action="restore-original">Revertir cambios admin (original)</button>' : ''}
+          ${hasSnap ? '<button type="button" class="vk-btn vk-btn--sm vk-btn--danger-outline" data-admin-draft-action="restore-original">Revertir al original enviado</button>' : ''}
+          ${canDiscard ? '<button type="button" class="vk-btn vk-btn--sm vk-btn--danger-outline" data-admin-draft-action="discard">Descartar envío</button>' : ''}
         </div>
       </details>`;
       parts.push(menu);
@@ -6639,7 +6882,7 @@ function bindField() {
     return $('admin-published-list');
   }
   _adminPendingEventsCache = [];
-  renderAdminPublishedList = async (pendingOverride) => {
+  renderAdminPublishedList = async (pendingOverride, discardedOverride) => {
     const host = ensureAdminPublishedList();
     if (!host) return;
     host.innerHTML = '<p class="vk-help">Cargando…</p>';
@@ -6647,6 +6890,7 @@ function bindField() {
       const course = adminCourseSlug() || '';
       const pubData = await fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(course)}`);
       const pendingEvents = Array.isArray(pendingOverride) ? pendingOverride : (Array.isArray(_adminPendingEventsCache) ? _adminPendingEventsCache : []);
+      const discardedEvents = Array.isArray(discardedOverride) ? discardedOverride : (Array.isArray(_adminDiscardedEventsCache) ? _adminDiscardedEventsCache : []);
       const events = Array.isArray(pubData.results) ? pubData.results : [];
       _publishedEventKeys = new Set(events.map((ev) => `${String(ev.courseSlug || course || '').toLowerCase()}:${Number(ev.editionNumber) || 0}`));
       // Keep post-publish edition selector in sync with server-published events.
@@ -6676,12 +6920,15 @@ function bindField() {
 
       const rows = [];
       pendingEvents.forEach((ev) => rows.push({ kind: 'pending', ev }));
+      discardedEvents.forEach((ev) => rows.push({ kind: 'discarded', ev }));
       events.forEach((ev) => rows.push({ kind: 'published', ev }));
       if (!rows.length) { host.innerHTML = '<p class="vk-help">No hay quedadas todavía.</p>'; return; }
 
-      const statusCell = (kind) => kind === 'pending'
+      const statusCell = (kind, ev) => kind === 'pending'
         ? '<span class="vk-recap-pill is-warn">Pendiente</span>'
-        : '<span class="vk-recap-pill is-ok">Publicada</span>';
+        : (kind === 'discarded'
+          ? `<span class="vk-recap-pill is-danger" title="${esc(fmtDateTime(ev.discardedAt))}">Descartada</span>`
+          : '<span class="vk-recap-pill is-ok">Publicada</span>');
       const markCell = (kind, ev, action, label) => {
         if (kind !== 'published') return '<span class="vk-help">—</span>';
         const at = getPostAction(ev.courseSlug || course, ev.editionNumber, action);
@@ -6694,18 +6941,25 @@ function bindField() {
         const reportDone = kind === 'published' && !!getPostAction(evCourse, ev.editionNumber, 'report');
         const actions = kind === 'pending'
           ? `<div class="vk-actions" style="gap:.4rem;"><button class="vk-btn vk-btn--sm vk-btn-primary" type="button" data-review-pending="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}">Revisar</button></div>`
-          : `<div class="vk-actions" style="gap:.4rem;flex-wrap:wrap;">
+          : kind === 'discarded'
+          ? `<div class="vk-actions" style="gap:.4rem;flex-wrap:wrap;align-items:center;"><button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-review-discarded="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}">Revisar de nuevo</button></div>`
+          : `<div class="vk-actions" style="gap:.4rem;flex-wrap:wrap;align-items:center;">
               <button class="vk-btn vk-btn--sm" type="button" data-generate-report="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">${reportDone ? 'Editar informe' : 'Crear informe'}</button>
               <button class="vk-btn vk-btn--sm" type="button" data-send-emails="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">Emails</button>
-              <button class="vk-btn vk-btn--sm" type="button" data-export-published="pdf" data-edition="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}" title="Exportar resultados en PDF" aria-label="Exportar edición #${esc(ev.editionNumber)} en PDF">PDF</button>
-              <button class="vk-btn vk-btn--sm" type="button" data-export-published="json" data-edition="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}" title="Exportar resultados en JSON" aria-label="Exportar edición #${esc(ev.editionNumber)} en JSON">JSON</button>
               <a class="vk-btn vk-btn--sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ver</a>
+              <details class="vk-draft-menu vk-row-menu">
+                <summary class="vk-btn vk-btn--sm" aria-label="Más acciones edición #${esc(ev.editionNumber)}" title="Más acciones">⋯</summary>
+                <div class="vk-draft-menu-popover">
+                  <button type="button" class="vk-btn vk-btn--sm" data-export-published="pdf" data-edition="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}" title="Exportar resultados en PDF" aria-label="Exportar edición #${esc(ev.editionNumber)} en PDF">Exportar PDF</button>
+                  <button type="button" class="vk-btn vk-btn--sm" data-export-published="json" data-edition="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}" title="Exportar resultados en JSON" aria-label="Exportar edición #${esc(ev.editionNumber)} en JSON">Exportar JSON</button>
+                </div>
+              </details>
             </div>`;
         const isoDate = String(ev.date || '').slice(0, 10);
         const rowAttrs = kind === 'pending'
           ? ` class="vk-row-select" tabindex="0" role="button" data-review-pending="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}" aria-label="Seleccionar quedada #${esc(ev.editionNumber)} para revisar"`
           : '';
-        return `<tr${rowAttrs} data-kind="${esc(kind)}" data-edition="${esc(ev.editionNumber)}" data-date="${esc(isoDate)}"><td data-label="Edición">#${esc(ev.editionNumber)}</td><td data-label="Fecha">${esc(fmtDate(ev.date))}</td><td data-label="Estado">${statusCell(kind)}</td><td data-label="Informe">${markCell(kind, ev, 'report', 'Informe')}</td><td data-label="Emails">${markCell(kind, ev, 'emails', 'Emails')}</td><td data-label="">${actions}</td></tr>`;
+        return `<tr${rowAttrs} data-kind="${esc(kind)}" data-edition="${esc(ev.editionNumber)}" data-date="${esc(isoDate)}"><td data-label="Edición">#${esc(ev.editionNumber)}</td><td data-label="Fecha">${esc(fmtDate(ev.date))}</td><td data-label="Estado">${statusCell(kind, ev)}</td><td data-label="Informe">${markCell(kind, ev, 'report', 'Informe')}</td><td data-label="Emails">${markCell(kind, ev, 'emails', 'Emails')}</td><td data-label="">${actions}</td></tr>`;
       }).join('')}</tbody></table></div><p class="vk-help" id="admin-published-empty" hidden>No hay quedadas que coincidan con el filtro.</p>`;
       applyAdminPublishedFilters();
 
@@ -6748,11 +7002,21 @@ function bindField() {
         finally { btn.disabled = false; }
       }));
 
+      host.querySelectorAll('[data-review-discarded]').forEach((btn) => btn.addEventListener('click', async () => {
+        const editionNumber = Number(btn.getAttribute('data-review-discarded'));
+        const courseSlug = btn.getAttribute('data-review-course') || adminCourseSlug() || '';
+        btn.disabled = true;
+        try { await reviewDiscardedEvent(editionNumber, courseSlug); }
+        catch (err) { toast(`No se pudo reabrir la quedada #${editionNumber} (${err?.message || 'error'}).`); }
+        finally { btn.disabled = false; }
+      }));
+
       host.querySelectorAll('[data-export-published]').forEach((btn) => btn.addEventListener('click', async () => {
         const kind = btn.getAttribute('data-export-published');
         const editionNumber = Number(btn.getAttribute('data-edition'));
         const courseSlug = btn.getAttribute('data-course') || adminCourseSlug() || '';
         const originalLabel = btn.textContent;
+        btn.closest('details')?.removeAttribute('open');
         btn.disabled = true;
         btn.textContent = '…';
         try {
@@ -6796,7 +7060,9 @@ function bindField() {
       }
       if (!res.ok) throw new Error(data.error || 'PENDING_EVENTS_FAILED');
       const events = Array.isArray(data.events) ? data.events : [];
+      const discardedEvents = Array.isArray(data.discarded) ? data.discarded : [];
       _adminPendingEventsCache = events;
+      _adminDiscardedEventsCache = discardedEvents;
       setAdminTabCount('publish', events.length);
       const count = $('admin-pending-count');
       if (count) { count.textContent = events.length ? String(events.length) : ''; count.style.display = events.length ? '' : 'none'; }
@@ -6811,7 +7077,7 @@ function bindField() {
       // Unified list is rendered by renderAdminPublishedList(); keep inline block hidden to avoid duplicate lists.
       if (inline) { inline.hidden = true; inline.innerHTML = ''; inline.dataset.hasPending = events.length ? '1' : '0'; }
       if (host) host.innerHTML = '';
-      void renderAdminPublishedList(events);
+      void renderAdminPublishedList(events, discardedEvents);
     } catch (err) {
       _adminPendingEventsCache = _adminPendingEventsCache || [];
       if (msg) msg.textContent = `No se pudieron cargar pendientes: ${err?.message || 'error'}`;

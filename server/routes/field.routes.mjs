@@ -457,6 +457,39 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  router.get('/admin/news', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const courseSlug = String(req.query?.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+      const [posts, status] = await Promise.all([
+        newsRepo.listPublished(100, courseSlug),
+        newsRepo.getStatus(courseSlug),
+      ]);
+      res.set('Cache-Control', 'no-store');
+      return res.json({
+        ok: true,
+        courseSlug,
+        status: {
+          state: status?.state || 'normal',
+          message: status?.message || '',
+          updatedAt: status?.updatedAt || null,
+        },
+        posts: (posts || []).map((p) => ({
+          id: String(p._id),
+          title: p.title,
+          body: p.body,
+          kind: p.kind || 'notice',
+          source: p.source || 'manual',
+          eventDate: p.eventDate || '',
+          editionNumber: p.editionNumber ?? null,
+          courseSlug: p.courseSlug || courseSlug,
+          publishedAt: p.publishedAt || p.createdAt || null,
+        })),
+      });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'NEWS_FAILED' });
+    }
+  });
+
   router.post('/admin/news', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
     const parsed = newsPostSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
@@ -562,28 +595,118 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  const pendingEventDto = (ev) => ({
+    editionNumber: ev.editionNumber,
+    courseSlug: ev.courseSlug || 'ciudad-real-playa-park',
+    date: ev.date,
+    locationName: ev.locationName || '',
+    volunteersCount: ev.volunteersCount || 0,
+    finishersCount: Array.isArray(ev.finishers) ? ev.finishers.length : 0,
+    recordedByRunnerId: ev.recordedByRunnerId || '',
+    simulated: !!ev.simulated,
+    status: ev.status,
+    notes: ev.notes || '',
+    reviewerNotes: ev.reviewerNotes || '',
+    preStartChecklist: ev.preStartChecklist || {},
+    discardedAt: ev.discardedAt || null,
+    discardedByRunnerId: ev.discardedByRunnerId || '',
+    updatedAt: ev.updatedAt || ev.createdAt || null,
+  });
+
   router.get('/admin/events/pending', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
     try {
       const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
-      const events = await eventsRepo.listPendingLean(courseSlug);
-      res.json({ ok: true, events: (events || []).map((ev) => ({
-        editionNumber: ev.editionNumber,
-        courseSlug: ev.courseSlug || 'ciudad-real-playa-park',
-        date: ev.date,
-        locationName: ev.locationName || '',
-        volunteersCount: ev.volunteersCount || 0,
-        finishersCount: Array.isArray(ev.finishers) ? ev.finishers.length : 0,
-        recordedByRunnerId: ev.recordedByRunnerId || '',
-        simulated: !!ev.simulated,
-        status: ev.status,
-        notes: ev.notes || '',
-        reviewerNotes: ev.reviewerNotes || '',
-        preStartChecklist: ev.preStartChecklist || {},
-        updatedAt: ev.updatedAt || ev.createdAt || null,
-      })) });
+      const [events, discarded] = await Promise.all([
+        eventsRepo.listPendingLean(courseSlug),
+        eventsRepo.listDiscardedLean(courseSlug),
+      ]);
+      res.json({
+        ok: true,
+        events: (events || []).map(pendingEventDto),
+        discarded: (discarded || []).map(pendingEventDto),
+      });
     } catch (err) {
       console.warn('[5k-verde] admin.events.pending failed', err?.message || err);
       res.status(500).json({ ok: false, error: 'PENDING_EVENTS_FAILED' });
+    }
+  });
+
+  router.post('/admin/events/discard', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const editionNumber = Number(req.body?.editionNumber);
+      const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
+      if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
+      if (!courseSlug) return res.status(400).json({ ok: false, error: 'COURSE_REQUIRED' });
+      const expected = `DESCARTAR #${editionNumber}`;
+      const typed = String(req.body?.confirmation || '').trim().toUpperCase();
+      if (typed !== expected) return res.status(400).json({ ok: false, error: 'CONFIRMATION_REQUIRED', expected });
+      const ev = await eventsRepo.findPendingByEditionNumber(editionNumber, courseSlug);
+      if (!ev) {
+        const existing = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
+        if (existing?.status === 'discarded') return res.status(409).json({ ok: false, error: 'ALREADY_DISCARDED' });
+        if (existing && (existing.status === 'published' || existing.status === 'corrected')) return res.status(409).json({ ok: false, error: 'ALREADY_PUBLISHED' });
+        return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      }
+      ev.status = 'discarded';
+      ev.discardedAt = new Date();
+      ev.discardedByRunnerId = req.fivekField?.runnerId || '';
+      await eventsRepo.saveEvent(ev);
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'event.discard',
+          targetType: 'event',
+          targetId: String(editionNumber),
+          summary: `Admin discarded event #${editionNumber}`,
+          metadata: { courseSlug, editionNumber, finishers: Array.isArray(ev.finishers) ? ev.finishers.length : 0 },
+        });
+      } catch {}
+      res.json({ ok: true, editionNumber, courseSlug, status: 'discarded' });
+    } catch (err) {
+      console.warn('[5k-verde] admin.events.discard failed', err?.message || err);
+      res.status(500).json({ ok: false, error: 'DISCARD_FAILED' });
+    }
+  });
+
+  router.post('/admin/events/restore', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const editionNumber = Number(req.body?.editionNumber);
+      const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
+      if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
+      if (!courseSlug) return res.status(400).json({ ok: false, error: 'COURSE_REQUIRED' });
+      const ev = await eventsRepo.findByEditionNumber(editionNumber, courseSlug);
+      if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      if (ev.status === 'published' || ev.status === 'corrected') return res.status(409).json({ ok: false, error: 'ALREADY_PUBLISHED' });
+      if (ev.status !== 'discarded') return res.status(409).json({ ok: false, error: 'ALREADY_PENDING' });
+      const d = new Date(ev.date);
+      if (!Number.isNaN(d.getTime())) {
+        const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0));
+        const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 59, 59, 999));
+        const sameDay = await eventsRepo.findAnyByDateRange(start, end, courseSlug);
+        if (sameDay && Number(sameDay.editionNumber) !== editionNumber) {
+          return res.status(409).json({ ok: false, error: 'SAME_DAY_CONFLICT', editionNumber: sameDay.editionNumber });
+        }
+      }
+      ev.status = 'pending_review';
+      ev.discardedAt = null;
+      ev.discardedByRunnerId = '';
+      await eventsRepo.saveEvent(ev);
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'event.restore_pending',
+          targetType: 'event',
+          targetId: String(editionNumber),
+          summary: `Admin restored discarded event #${editionNumber} to pending review`,
+          metadata: { courseSlug, editionNumber, finishers: Array.isArray(ev.finishers) ? ev.finishers.length : 0 },
+        });
+      } catch {}
+      res.json({ ok: true, editionNumber, courseSlug, status: 'pending_review', event: ev.toObject() });
+    } catch (err) {
+      console.warn('[5k-verde] admin.events.restore failed', err?.message || err);
+      res.status(500).json({ ok: false, error: 'RESTORE_FAILED' });
     }
   });
 

@@ -50,7 +50,9 @@ const schema = new mongoose.Schema({
   },
   simulated: { type: Boolean, default: false },
   finishers: [finisherSchema],
-  status: { type: String, enum: ['pending_review', 'published', 'corrected'], default: 'published' },
+  status: { type: String, enum: ['pending_review', 'published', 'corrected', 'discarded'], default: 'published' },
+  discardedAt: { type: Date, default: null },
+  discardedByRunnerId: { type: String, default: '' },
   publicStatus: { type: String, enum: ['normal', 'warning', 'cancelled'], default: 'normal' },
   publicStatusMessage: { type: String, default: '', trim: true, maxlength: 500 },
 }, { timestamps: true });

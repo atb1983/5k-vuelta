@@ -471,9 +471,16 @@
                 </div>
               </div>
               <p class="vk-help" data-status-note="1" style="margin:.35rem 0 .7rem;">Pendientes de aprobación y quedadas publicadas. El informe/emails marcan lo realizado desde este dispositivo.</p>
+              <div class="vk-import-drop" id="admin-event-import">
+                <div>
+                  <strong>Importar envío recibido por email</strong>
+                  <p class="vk-help">Arrastra aquí el archivo JSON o selecciónalo. Se cargará como borrador local para revisar; no se publica.</p>
+                </div>
+                <button class="vk-btn vk-btn--sm" type="button" data-admin-import-pick="1">Seleccionar JSON</button>
+              </div>
               <div class="vk-admin-list-filters">
                 <label>Buscar<input id="admin-published-search" type="search" placeholder="Edición o fecha (ej. #12, 2026-06)" autocomplete="off"></label>
-                <label>Estado<select id="admin-published-filter"><option value="">Todas</option><option value="pending">Pendientes</option><option value="published">Publicadas</option></select></label>
+                <label>Estado<select id="admin-published-filter"><option value="">Todas</option><option value="pending">Pendientes</option><option value="discarded">Descartadas</option><option value="published">Publicadas</option></select></label>
               </div>
               <div id="admin-published-list" class="vk-publish-results" style="margin-top:.75rem;"><p class="vk-help">Cargando…</p></div>
             </div>

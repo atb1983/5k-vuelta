@@ -2467,6 +2467,12 @@ body:not(.vk-dialog-open) { overflow-y: auto; overflow-x: clip; }
     scrollbar-width: none;
   }
   .vk-nav::-webkit-scrollbar { display: none; }
+  /* Guest navigation keeps secondary links visible instead of hiding them in a scroll area. */
+  html:not([data-auth="user"]) .vk-nav {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    overscroll-behavior-x: auto;
+  }
   .vk-nav a {
     flex: 0 0 auto;
     padding: 0.42rem 0.48rem;
@@ -3755,3 +3761,66 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
   #admin-publish-detail > .vk-publish-summary { padding: .65rem .7rem; }
   .vk-publish-grid { gap: .45rem; }
 }
+
+/* Published event row actions menu */
+#admin-published-list .vk-table-wrap { max-height: none; overflow: visible; }
+#admin-published-list .vk-row-menu { margin-left: 0; }
+#admin-published-list .vk-row-menu > summary { min-height: 32px; width: 32px; padding: 0; display: inline-grid; place-items: center; }
+#admin-published-list .vk-row-menu .vk-draft-menu-popover { min-width: 165px; padding: .4rem; gap: .25rem; }
+#admin-published-list tr:has(.vk-row-menu[open]) { position: relative; z-index: 170; }
+@media (max-width: 700px) {
+  #admin-published-list .vk-row-menu { width: 100%; }
+  #admin-published-list .vk-row-menu > summary { width: 100%; }
+  #admin-published-list .vk-row-menu .vk-draft-menu-popover { left: 0; right: 0; min-width: 0; }
+}
+
+/* Discarded events */
+.vk-recap-pill.is-danger { background: var(--danger-soft); border-color: var(--danger-line); color: var(--danger); }
+
+/* Admin JSON import drop area */
+.vk-import-drop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .7rem;
+  margin: 0 0 .7rem;
+  padding: .65rem .75rem;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  transition: border-color .15s ease, background .15s ease;
+}
+.vk-import-drop strong { display: block; font-size: .88rem; }
+.vk-import-drop .vk-help { margin: .15rem 0 0; font-size: .78rem; }
+.vk-import-drop.is-dragover { border-color: var(--brand); background: var(--brand-soft); }
+@media (max-width: 600px) {
+  .vk-import-drop { align-items: stretch; flex-direction: column; }
+  .vk-import-drop .vk-btn { width: 100%; }
+}
+
+/* About page: how-it-works step illustrations */
+.vk-faq > div { display: flex; flex-direction: column; gap: .15rem; }
+.vk-step-art { display: block; width: 100%; max-width: 340px; height: auto; margin: 0 auto .55rem; flex: 0 0 auto; }
+.vk-step-art .a-frame { fill: var(--surface); stroke: var(--line); stroke-width: 2; }
+.vk-step-art .a-soft { fill: var(--brand-soft); }
+.vk-step-art .a-sky-soft { fill: var(--sky-soft); }
+.vk-step-art .a-device { fill: var(--surface-2); stroke: var(--line-strong); stroke-width: 2.5; }
+.vk-step-art .a-screen { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+.vk-step-art .a-screen-fill { fill: var(--surface); }
+.vk-step-art .a-brand-fill { fill: var(--brand); }
+.vk-step-art .a-sky-fill { fill: var(--sky); }
+.vk-step-art .a-sun-fill { fill: var(--sun); }
+.vk-step-art .a-ink-fill { fill: var(--text); }
+.vk-step-art .a-muted-fill { fill: var(--line-strong); }
+.vk-step-art .a-onbrand-fill { fill: var(--on-brand); }
+.vk-step-art .a-onbrand-line { fill: none; stroke: var(--on-brand); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.vk-step-art .a-brand-stroke { fill: none; stroke: var(--brand); stroke-width: 5.5; stroke-linecap: round; stroke-linejoin: round; }
+.vk-step-art .a-ink-line { fill: none; stroke: var(--text); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.vk-step-art .a-muted-line { fill: none; stroke: var(--line-strong); stroke-width: 3; stroke-linecap: round; }
+.vk-step-art .a-road { fill: none; stroke: var(--surface-3); stroke-width: 18; stroke-linecap: round; }
+.vk-step-art .a-dash-road { fill: none; stroke: var(--line-strong); stroke-width: 2; stroke-dasharray: 7 9; stroke-linecap: round; }
+.vk-step-art .a-dash-line { fill: none; stroke: var(--line-strong); stroke-width: 2.5; stroke-dasharray: 4 6; stroke-linecap: round; }
+.vk-step-art .a-beam { fill: var(--sky); opacity: .2; }
+.vk-step-art .a-scan-line { fill: none; stroke: var(--sky); stroke-width: 2.5; stroke-dasharray: 4 4; stroke-linecap: round; }
+.vk-step-art text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-weight: 800; fill: var(--text); }
+.vk-step-art text.a-onbrand-text { fill: var(--on-brand); }

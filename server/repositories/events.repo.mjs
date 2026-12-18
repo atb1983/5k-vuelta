@@ -106,6 +106,9 @@ export function createEventsRepo(Model = FiveKVerdeEvent) {
     listPendingLean(courseSlug = '') {
       return Model.find(scoped(courseSlug, { status: 'pending_review' })).sort({ updatedAt: -1, date: -1 }).lean();
     },
+    listDiscardedLean(courseSlug = '') {
+      return Model.find(scoped(courseSlug, { status: 'discarded' })).sort({ date: -1, editionNumber: -1 }).lean();
+    },
     findByDraftId(draftId) {
       return Model.findOne({ draftId });
     },
