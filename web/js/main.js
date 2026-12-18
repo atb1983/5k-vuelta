@@ -107,7 +107,7 @@ function initMobileBottomNav() {
       { key: 'publish', label: 'Publicar', icon: '<path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9z"/>' },
       { key: 'news', label: 'Noticias', icon: '<path d="M4 4h13v16H7a3 3 0 0 1-3-3V4Z"/><path d="M17 8h3v9a3 3 0 0 1-3 3"/><path d="M8 8h5M8 12h5"/>' },
       { key: 'status', label: 'Estado', icon: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>' },
-      { key: 'roster', label: 'Voluntarios', icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/>' },
+      { key: 'roster', label: 'Equipo', icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/>' },
     ];
 
     const isFieldMode = () => {
@@ -567,7 +567,7 @@ function renderHomeUpdates(host, posts, status, slug) {
         ? (status?.message || 'La quedada está en curso con avisos activos.')
         : 'No hay avisos activos. El recorrido está en estado normal.';
   const statusUpdated = status?.updatedAt ? `Actualizado ${fmtDate(status.updatedAt)}` : '';
-  const latestPosts = posts.slice(0, 2);
+  const latestPosts = posts.slice(0, 1);
   const postsHtml = latestPosts.length ? latestPosts.map((p) => {
     const date = p.publishedAt ? fmtDate(p.publishedAt) : '';
     const isReport = p.kind === 'report';
@@ -1643,15 +1643,19 @@ function applyAuthUi(authed) {
   const nav = document.querySelector('.vk-nav');
   if (nav) {
     let adminLink = nav.querySelector('a[data-admin-link]');
+    const morePanel = nav.querySelector('.vk-nav-more-panel');
     if (authed && currentUser?.isAdmin === true) {
       if (!adminLink) {
         adminLink = document.createElement('a');
         adminLink.href = '/5k-verde/admin';
-        adminLink.textContent = 'Admin';
+        adminLink.textContent = 'Panel de equipo';
         adminLink.dataset.adminLink = '1';
         if (location.pathname.startsWith('/5k-verde/admin')) adminLink.setAttribute('aria-current', 'page');
-        const account = nav.querySelector('.vk-nav-account');
-        if (account) nav.insertBefore(adminLink, account); else nav.appendChild(adminLink);
+        if (morePanel) morePanel.appendChild(adminLink);
+        else {
+          const account = nav.querySelector('.vk-nav-account');
+          if (account) nav.insertBefore(adminLink, account); else nav.appendChild(adminLink);
+        }
       }
     } else if (adminLink) {
       adminLink.remove();
@@ -1913,6 +1917,24 @@ const CHECKLIST_MAP = [
   ['check-timer-assigned', 'timerAssignedAt'],
   ['check-scanner-ready', 'scannerReadyAt'],
 ];
+const CHECKLIST_ITEMS = [
+  ['routeReviewedAt', 'Recorrido revisado'],
+  ['volunteersAssignedAt', 'Voluntarios asignados'],
+  ['timerAssignedAt', 'Responsable del tiempo'],
+  ['scannerReadyAt', 'Escáner/QR listo'],
+];
+function checklistSummaryHtml(d = loadDraft()) {
+  const c = normalizePreStartChecklist(d.preStartChecklist);
+  const done = CHECKLIST_ITEMS.filter(([key]) => Boolean(c[key])).length;
+  const rows = CHECKLIST_ITEMS.map(([key, label]) => {
+    const at = c[key];
+    return `<li class="vk-checklist-item${at ? ' is-done' : ''}"><span class="vk-checklist-mark" aria-hidden="true">${at ? svgIcon('check') : ''}</span><span class="vk-checklist-label">${esc(label)}</span>${at ? `<time class="vk-checklist-time" datetime="${esc(at)}">${esc(fmtDateTime(at))}</time>` : '<span class="vk-checklist-time is-pending">Pendiente</span>'}</li>`;
+  }).join('');
+  return `<div class="vk-checklist-summary">
+    <div class="vk-checklist-summary-head"><strong>Antes de empezar</strong><span class="vk-badge ${done === CHECKLIST_ITEMS.length ? 'is-ok' : 'is-warn'}">${done}/${CHECKLIST_ITEMS.length}</span></div>
+    <ul class="vk-checklist-list">${rows}</ul>
+  </div>`;
+}
 function hydratePreStartChecklist(d = loadDraft()) {
   const c = normalizePreStartChecklist(d.preStartChecklist);
   for (const [id, key] of CHECKLIST_MAP) {
@@ -1932,9 +1954,30 @@ function persistPreStartChecklist() {
   saveDraft(d);
   const recap = document.querySelector('#event-summary-text .vk-event-recap');
   if (recap) recap.outerHTML = renderEventRecapHtml(d);
+  if (typeof invalidatePublishReview === 'function') invalidatePublishReview();
+  if (typeof renderPublishSummary === 'function') renderPublishSummary();
+  if (typeof renderAdminPublishSummary === 'function') renderAdminPublishSummary();
+}
+function makeDefaultDraft() {
+  return {
+    draftId: `draft_${Date.now()}`,
+    editionNumber: 1,
+    date: nextSaturdayIso(),
+    courseSlug: currentCourseSlug(),
+    courseId: '',
+    locationName: '5K La Vuelta Verde',
+    distanceKm: 5,
+    timezone: 'Europe/Madrid',
+    volunteersCount: 0,
+    volunteers: [],
+    notes: '',
+    reviewerNotes: '',
+    preStartChecklist: defaultPreStartChecklist(),
+    finishers: [],
+  };
 }
 function loadDraft() {
-  const empty = { draftId: `draft_${Date.now()}`, editionNumber: 1, date: nextSaturdayIso(), courseSlug: currentCourseSlug(), courseId: '', locationName: '5K La Vuelta Verde', distanceKm: 5, volunteersCount: 0, volunteers: [], notes: '', reviewerNotes: '', preStartChecklist: defaultPreStartChecklist(), finishers: [] };
+  const empty = makeDefaultDraft();
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
     if (!raw) return empty;
@@ -2252,9 +2295,60 @@ function updateAdminNewsLink() {
   if (c) c.href = `${courseBase(slug)}/`;
 }
 
+let editingNewsId = '';
+let newsFormDirty = false;
+let _adminNewsPosts = [];
+let _auditLogsCache = [];
+let _adminPublishedRows = [];
+let _adminPublishedEvents = [];
+let _eventStatusEdition = null;
+function resetNewsManualForm() {
+  editingNewsId = '';
+  const title = $('news-manual-title'); if (title) title.value = '';
+  const body = $('news-manual-body'); if (body) body.value = '';
+  const btn = $('news-manual-publish'); if (btn) btn.textContent = 'Publicar';
+  const cancel = $('news-manual-cancel'); if (cancel) cancel.hidden = true;
+  newsFormDirty = false;
+}
+function setAdminTabCount(tab, count) {
+  const btn = document.querySelector(`[data-admin-tab="${tab}"]`);
+  if (!btn) return;
+  let badge = btn.querySelector('.vk-tab-count');
+  if (!count) { if (badge) badge.remove(); return; }
+  if (!badge) {
+    badge = document.createElement('span');
+    badge.className = 'vk-tab-count';
+    btn.appendChild(badge);
+  }
+  badge.textContent = String(count);
+}
+function adminRetryHtml(message, action, label = 'Reintentar') {
+  return `<p class="vk-help">${esc(message)} <button class="vk-btn vk-btn--sm" type="button" data-admin-retry="${esc(action)}">${esc(label)}</button></p>`;
+}
+function applyAdminPublishedFilters() {
+  const host = $('admin-published-list');
+  if (!host) return;
+  const query = ($('admin-published-search')?.value || '').trim().toLowerCase();
+  const kind = $('admin-published-filter')?.value || '';
+  const rows = Array.from(host.querySelectorAll('tbody tr'));
+  let shown = 0;
+  rows.forEach((tr) => {
+    const matchKind = !kind || tr.dataset.kind === kind;
+    const matchText = !query || [tr.dataset.edition || '', tr.dataset.date || '', tr.textContent || ''].join(' ').toLowerCase().includes(query);
+    const ok = matchKind && matchText;
+    tr.hidden = !ok;
+    if (ok) shown += 1;
+  });
+  const empty = $('admin-published-empty');
+  if (empty) empty.hidden = !rows.length || shown > 0;
+}
+$('admin-published-search')?.addEventListener('input', applyAdminPublishedFilters);
+$('admin-published-filter')?.addEventListener('change', applyAdminPublishedFilters);
+
 let loadPendingServerEvents = async () => {};
 let renderAdminPublishedList = async () => {};
 let _adminPendingEventsCache = [];
+let _publishedEventKeys = new Set();
 let postActionKey = () => '';
 let markPostAction = () => {};
 let getPostAction = () => null;
@@ -2276,7 +2370,7 @@ async function loadAdminCourses() {
     if (!sel.options.length) sel.innerHTML = `<option value="${esc(DEFAULT_COURSE_SLUG)}">Ciudad Real - Playa Park</option>`;
   }
   updateAdminNewsLink();
-  sel.onchange = () => { updateAdminNewsLink(); void loadAdminNews(); void loadAdminSimEvents(); void loadPendingServerEvents(); void loadAdminVolunteers(); void loadAdminRoster(); void loadEventStatusHistory(); };
+  sel.onchange = () => { updateAdminNewsLink(); void loadAdminNews(); void loadAdminSimEvents(); void loadPendingServerEvents(); void loadAdminVolunteers(); void loadAdminRoster(); void loadEventStatusHistory(); void loadEventStatusChoices(); };
 }
 
 let _adminPendingFetch = { key: '', at: 0, promise: null };
@@ -2338,6 +2432,7 @@ async function loadAdminNews() {
   try {
     const data = await fetchJson(`/api/5k-verde/news?courseSlug=${encodeURIComponent(adminCourseSlug())}`);
     const status = data.status || {};
+    _adminNewsPosts = Array.isArray(data.posts) ? data.posts : [];
     const st = $('news-status-state');
     const msgInput = $('news-status-message');
     if (st) st.value = ['normal', 'ongoing', 'warning', 'cancelled'].includes(status.state) ? status.state : 'normal';
@@ -2355,12 +2450,26 @@ async function loadAdminNews() {
     const renderNewsTable = (list, emptyText, showEventDate = false) => (!list.length
       ? `<p class="vk-help">${emptyText}</p>`
       : `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr>${showEventDate ? '<th scope="col">Quedada</th>' : ''}<th scope="col">Fecha</th><th scope="col">Título</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${
-        list.map((p) => `<tr>${showEventDate ? `<td data-label="Quedada">${esc(p.eventDate ? fmtDate(p.eventDate) : '—')}</td>` : ''}<td data-label="Fecha">${esc(fmtDate(p.publishedAt))}</td><td data-label="Título">${esc(p.title)}</td><td><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;"><a class="vk-btn vk-btn--sm" href="${newsHref}" target="_blank" rel="noopener noreferrer">Ver</a><button class="vk-btn vk-btn--danger-outline" type="button" data-news-delete="${esc(p.id)}" aria-label="Borrar noticia">${svgIcon('trash')}Borrar</button></div></td></tr>`).join('')
+        list.map((p) => `<tr>${showEventDate ? `<td data-label="Quedada">${esc(p.eventDate ? fmtDate(p.eventDate) : '—')}</td>` : ''}<td data-label="Fecha">${esc(fmtDate(p.publishedAt))}</td><td data-label="Título">${esc(p.title)}</td><td><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;"><a class="vk-btn vk-btn--sm" href="${newsHref}" target="_blank" rel="noopener noreferrer">Ver</a><button class="vk-btn vk-btn--sm" type="button" data-news-edit="${esc(p.id)}">Editar</button><button class="vk-btn vk-btn--danger-outline" type="button" data-news-delete="${esc(p.id)}" aria-label="Borrar noticia">${svgIcon('trash')}Borrar</button></div></td></tr>`).join('')
       }</tbody></table></div>`);
     hosts.forEach((host) => {
       const isStatusHost = host.id === 'admin-news-list-status';
       const list = isStatusHost ? allPosts.filter((p) => p.source === 'event_status') : allPosts;
       host.innerHTML = renderNewsTable(list, isStatusHost ? 'No hay noticias de estado publicadas.' : 'No hay noticias.', isStatusHost);
+      host.querySelectorAll('[data-news-edit]').forEach((btn) => btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-news-edit');
+        const post = _adminNewsPosts.find((p) => p.id === id);
+        if (!post) return;
+        editingNewsId = id;
+        const titleEl = $('news-manual-title'); if (titleEl) titleEl.value = post.title || '';
+        const bodyEl = $('news-manual-body'); if (bodyEl) bodyEl.value = post.body || '';
+        const publishBtn = $('news-manual-publish'); if (publishBtn) publishBtn.textContent = 'Guardar cambios';
+        const cancelBtn = $('news-manual-cancel'); if (cancelBtn) cancelBtn.hidden = false;
+        const msg = $('news-manual-msg'); if (msg) msg.textContent = `Editando noticia: ${post.title || ''}`;
+        newsFormDirty = !!(post.title || post.body);
+        titleEl?.focus();
+        titleEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }));
       host.querySelectorAll('[data-news-delete]').forEach((btn) => btn.addEventListener('click', async () => {
       const id = btn.getAttribute('data-news-delete');
       if (!id) return;
@@ -2376,6 +2485,7 @@ async function loadAdminNews() {
         if (res.status === 401 || data.error === 'UNAUTHORIZED') { setFieldToken('', ''); void showDialog({ title: 'Sesión caducada', message: 'Vuelve a iniciar sesión como admin.', confirmText: 'Aceptar', showCancel: false }); return; }
         if (!res.ok && res.status !== 404) { void showDialog({ title: 'No se pudo borrar', message: 'No se pudo borrar la noticia.', confirmText: 'Aceptar', showCancel: false }); return; }
         clearFetchJsonCache('/news');
+        if (editingNewsId === id) resetNewsManualForm();
         await loadAdminNews();
         void loadAuditLogs();
       } catch {
@@ -2384,8 +2494,61 @@ async function loadAdminNews() {
       }));
     });
   } catch {
-    hosts.forEach((host) => { host.innerHTML = '<p class="vk-help">No se pudieron cargar las noticias.</p>'; });
+    hosts.forEach((host) => { host.innerHTML = adminRetryHtml('No se pudieron cargar las noticias.', 'news'); });
   }
+}
+
+async function loadEventStatusChoices() {
+  if (!(isAdminField() || isRaceDirectorField())) return;
+  const sel = $('event-status-pick');
+  if (!sel) return;
+  const course = adminCourseSlug();
+  const map = new Map();
+  upcomingSaturdays(8).forEach((d) => {
+    const iso = isoDate(d);
+    map.set(iso, { edition: null, label: fmtDateWithWeekday(iso) });
+  });
+  try {
+    const [pubData, pendingRes] = await Promise.all([
+      fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(course)}`),
+      fetchAdminPending(course),
+    ]);
+    const events = Array.isArray(pubData.results) ? pubData.results : [];
+    const pending = (pendingRes.status >= 200 && pendingRes.status < 300) ? (pendingRes.data.events || []) : [];
+    const add = (ev, isPending) => {
+      if (!ev || String(ev.courseSlug || course) !== String(course)) return;
+      const iso = String(ev.date || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
+      const n = Number(ev.editionNumber) || 0;
+      map.set(iso, { edition: n || null, label: `${fmtDateWithWeekday(iso)}${n ? ` · #${n}` : ''}${isPending ? ' · pendiente' : ''}` });
+    };
+    pending.forEach((ev) => add(ev, true));
+    events.forEach((ev) => add(ev, false));
+  } catch { /* keep the upcoming dates */ }
+  const entries = [...map.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-40);
+  const current = sel.value;
+  sel.innerHTML = '<option value="">Elegir de la lista…</option>' + entries.map(([date, info]) => `<option value="${esc(date)}" data-edition="${esc(info.edition || '')}">${esc(info.label)}</option>`).join('');
+  if (current && map.has(current)) sel.value = current;
+}
+
+async function loadEventStatusForDate(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  const pick = $('event-status-pick');
+  const picked = Array.from(pick?.options || []).find((o) => o.value === date);
+  _eventStatusEdition = Number(picked?.dataset.edition) || null;
+  try {
+    const res = await fetch(`/api/5k-verde/event-status?date=${encodeURIComponent(date)}&courseSlug=${encodeURIComponent(adminCourseSlug())}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.status) return;
+    const stateInput = $('event-status-state');
+    const messageInput = $('event-status-message');
+    const statusMsg = $('event-status-msg');
+    const state = ['normal', 'warning', 'cancelled'].includes(data.status.state) ? data.status.state : 'normal';
+    if (stateInput) stateInput.value = state;
+    if (messageInput) messageInput.value = data.status.message || '';
+    const label = state === 'cancelled' ? 'Cancelada' : state === 'warning' ? 'Aviso' : 'Normal';
+    if (statusMsg) statusMsg.textContent = `Estado actual de la quedada ${date}${_eventStatusEdition ? ` (#${_eventStatusEdition})` : ''}: ${label}.`;
+  } catch { /* keep manual form values */ }
 }
 
 async function loadEventStatusHistory() {
@@ -2409,6 +2572,7 @@ async function loadEventStatusHistory() {
     }
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     const history = Array.isArray(data.history) ? data.history : [];
+    setAdminTabCount('status', history.length || 0);
     if (!history.length) {
       host.innerHTML = '<p class="vk-help">Todavía no hay cambios de estado guardados.</p>';
       return;
@@ -2423,7 +2587,7 @@ async function loadEventStatusHistory() {
         <td data-label="Estado"><span class="vk-badge${stateClass}">${esc(stateLabel)}</span></td>
         <td data-label="Mensaje">${esc(h.message || '—')}</td>
         <td data-label="Actor">${esc(h.actorRunnerId || 'Admin (PIN)')}</td>
-        <td data-label="Acciones"><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;"><button class="vk-btn vk-btn--sm" type="button" data-history-edit="${esc(h.eventDate || '')}" data-history-state="${esc(h.state || 'normal')}" data-history-message="${esc(h.message || '')}">Editar</button>${canDeleteHistory && h.id ? `<button class="vk-btn vk-btn--danger-outline vk-btn--sm" type="button" data-history-delete="${esc(h.id)}" aria-label="Borrar entrada de historial">${svgIcon('trash')}Borrar</button>` : ''}</div></td>
+        <td data-label="Acciones"><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;"><button class="vk-btn vk-btn--sm" type="button" data-history-edit="${esc(h.eventDate || '')}" data-history-state="${esc(h.state || 'normal')}" data-history-message="${esc(h.message || '')}" data-history-edition="${esc(h.editionNumber || '')}">Cargar datos</button>${canDeleteHistory && h.id ? `<button class="vk-btn vk-btn--danger-outline vk-btn--sm" type="button" data-history-delete="${esc(h.id)}" aria-label="Borrar entrada de historial">${svgIcon('trash')}Borrar</button>` : ''}</div></td>
       </tr>`;
     }).join('');
     host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Quedada</th><th scope="col">Registrado</th><th scope="col">Estado</th><th scope="col">Mensaje</th><th scope="col">Actor</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -2436,7 +2600,10 @@ async function loadEventStatusHistory() {
       if (dateInput) dateInput.value = date;
       if (stateInput) stateInput.value = btn.getAttribute('data-history-state') || 'normal';
       if (messageInput) messageInput.value = btn.getAttribute('data-history-message') || '';
-      if (statusMsg) statusMsg.textContent = `Editando el estado de la quedada ${date || ''}. Cambia el estado o el mensaje y guarda.`;
+      _eventStatusEdition = Number(btn.getAttribute('data-history-edition')) || null;
+      const pick = $('event-status-pick');
+      if (pick) { const opt = Array.from(pick.options).find((o) => o.value === date); if (opt) pick.value = opt.value; }
+      if (statusMsg) statusMsg.textContent = `Datos cargados para la quedada ${date || ''}. Guarda para crear una nueva entrada en el historial.`;
       stateInput?.focus();
       dateInput?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }));
@@ -2462,7 +2629,7 @@ async function loadEventStatusHistory() {
       } finally { btn.disabled = false; }
     }));
   } catch {
-    host.innerHTML = '<p class="vk-help">No se pudo cargar el historial de estados.</p>';
+    host.innerHTML = adminRetryHtml('No se pudo cargar el historial de estados.', 'history');
   }
 }
 
@@ -2475,6 +2642,7 @@ const AUDIT_ACTION_LABELS = {
   'course.status_change': 'Estado del recorrido',
   'news.create': 'Noticia publicada',
   'news.delete': 'Noticia borrada',
+  'news.update': 'Noticia actualizada',
   'news.generate_report': 'Informe generado',
   'news.update_report': 'Informe actualizado',
   'roster.add': 'Voluntario añadido al roster',
@@ -2484,6 +2652,45 @@ const AUDIT_ACTION_LABELS = {
   'admin.audit_pruned': 'Auditoría depurada',
   'admin.simulate_runners': 'Corredores simulados creados',
 };
+
+function renderAuditLogsList(logs) {
+  const host = $('audit-logs');
+  if (!host) return;
+  const actionSel = $('audit-action-filter');
+  const currentAction = actionSel?.value || '';
+  if (actionSel) {
+    const actions = [...new Set(logs.map((l) => l.action).filter(Boolean))];
+    actionSel.innerHTML = '<option value="">Todas</option>' + actions.map((a) => `<option value="${esc(a)}">${esc(AUDIT_ACTION_LABELS[a] || a)}</option>`).join('');
+    actionSel.value = actions.includes(currentAction) ? currentAction : '';
+  }
+  const query = ($('audit-search')?.value || '').trim().toLowerCase();
+  const actionFilter = actionSel?.value || '';
+  const filtered = logs.filter((log) => {
+    if (actionFilter && log.action !== actionFilter) return false;
+    if (!query) return true;
+    return [fmtDateTime(log.createdAt), AUDIT_ACTION_LABELS[log.action] || log.action || '', log.summary || '', log.targetId || ''].join(' ').toLowerCase().includes(query);
+  });
+  const countEl = $('audit-count');
+  if (countEl) countEl.textContent = filtered.length === logs.length
+    ? `${logs.length} ${logs.length === 1 ? 'registro' : 'registros'}`
+    : `${filtered.length} de ${logs.length}`;
+  if (!logs.length) { host.innerHTML = '<p class="vk-help">Sin registros de auditoría.</p>'; return; }
+  if (!filtered.length) { host.innerHTML = '<p class="vk-help">No hay registros que coincidan con el filtro.</p>'; return; }
+  const rows = filtered.map((log) => {
+    const url = typeof log.url === 'string' && /^\/5k-verde\/results\/\d{4}-\d{2}-\d{2}\/$/.test(log.url) ? log.url : '';
+    const summary = esc(log.summary || log.targetId || '—');
+    const summaryCell = url ? `<a href="${esc(url)}">${summary}</a>` : summary;
+    const actionLabel = AUDIT_ACTION_LABELS[log.action] || log.action || '—';
+    return `<tr${url ? ` class="vk-row-link" data-audit-url="${esc(url)}"` : ''}><td data-label="Fecha">${esc(fmtDateTime(log.createdAt))}</td><td data-label="Acción"><span class="vk-badge vk-audit-action">${esc(actionLabel)}</span></td><td data-label="Resumen">${summaryCell}</td></tr>`;
+  }).join('');
+  host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Fecha</th><th scope="col">Acción</th><th scope="col">Resumen</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  host.querySelectorAll('tr[data-audit-url]').forEach((row) => {
+    row.addEventListener('click', (event) => {
+      if (event.target.closest('a, button')) return;
+      row.querySelector('a')?.click();
+    });
+  });
+}
 
 async function loadAuditLogs() {
   if (!isAdminField()) return;
@@ -2512,36 +2719,23 @@ async function loadAuditLogs() {
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     if (requestId !== auditRequest) return;
     const logs = Array.isArray(data.logs) ? data.logs : [];
-    const countEl = $('audit-count');
-    if (countEl) countEl.textContent = `${logs.length} ${logs.length === 1 ? 'registro' : 'registros'}`;
-    if (!logs.length) {
-      host.innerHTML = '<p class="vk-help">Sin registros de auditoría.</p>';
-      return;
-    }
-    const rows = logs.map((log) => {
-      const url = typeof log.url === 'string' && /^\/5k-verde\/results\/\d{4}-\d{2}-\d{2}\/$/.test(log.url) ? log.url : '';
-      const summary = esc(log.summary || log.targetId || '—');
-      const summaryCell = url ? `<a href="${esc(url)}">${summary}</a>` : summary;
-      const actionLabel = AUDIT_ACTION_LABELS[log.action] || log.action || '—';
-      return `<tr${url ? ` class="vk-row-link" data-audit-url="${esc(url)}"` : ''}><td data-label="Fecha">${esc(fmtDateTime(log.createdAt))}</td><td data-label="Acción"><span class="vk-badge vk-audit-action">${esc(actionLabel)}</span></td><td data-label="Resumen">${summaryCell}</td></tr>`;
-    }).join('');
-    host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Fecha</th><th scope="col">Acción</th><th scope="col">Resumen</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-    host.querySelectorAll('tr[data-audit-url]').forEach((row) => {
-      row.addEventListener('click', (event) => {
-        if (event.target.closest('a, button')) return;
-        row.querySelector('a')?.click();
-      });
-    });
+    _auditLogsCache = logs;
+    renderAuditLogsList(logs);
   } catch {
-    if (requestId === auditRequest) host.innerHTML = '<p class="vk-help">No se pudo cargar la auditoría.</p>';
+    if (requestId === auditRequest) host.innerHTML = adminRetryHtml('No se pudo cargar la auditoría.', 'audit');
   }
 }
+$('audit-search')?.addEventListener('input', () => renderAuditLogsList(_auditLogsCache));
+$('audit-action-filter')?.addEventListener('change', () => renderAuditLogsList(_auditLogsCache));
 
 const FIELD_MODE_KEY = 'fkv_field_mode';
 function applyAdminRoleUi() {
   const directorModeActive = $('tab-director')?.getAttribute('aria-selected') === 'true';
   const director = (isRaceDirectorField() && !isAdminField()) || (isAdminField() && directorModeActive);
   const allowed = new Set(['publish', 'news', 'status', 'roster']);
+  document.querySelectorAll('[data-admin-tab]').forEach((btn) => {
+    btn.hidden = false;
+  });
   document.querySelectorAll('[data-admin-tab]').forEach((btn) => {
     const tab = btn.dataset.adminTab || '';
     const ok = !director || allowed.has(tab);
@@ -3413,6 +3607,14 @@ function invalidatePublishReview() {
   if (adminMsg && !/(publicados correctamente|subidos correctamente|publicando)/.test(adminMsg.textContent || '')) adminMsg.textContent = 'Valida los datos antes de publicar.';
 }
 
+function isBlockingPublishWarning(w) {
+  return w === 'Falta recorrido.'
+    || w === 'Edición inválida.'
+    || w === 'Fecha inválida.'
+    || w === 'No hay llegadas.'
+    || String(w || '').startsWith('Tiempo no monotónico');
+}
+
 function buildPublishPackage() {
   const d = loadDraft();
   const finishers = Array.isArray(d.finishers) ? d.finishers : [];
@@ -3424,24 +3626,35 @@ function buildPublishPackage() {
   if (!Number.isInteger(editionNumber) || editionNumber < 1) warnings.push('Edición inválida.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) warnings.push('Fecha inválida.');
   if (!finishers.length) warnings.push('No hay llegadas.');
-  const pending = finishers.filter((f) => !String(f.runnerId || '').trim() && !f.noQr).length;
+  const pendingPositions = finishers
+    .filter((f) => !String(f.runnerId || '').trim() && !f.noQr)
+    .map((f) => Number(f.position));
   const unknown = finishers.filter((f) => !!f.noQr || (!!f.isUnknown && !String(f.runnerId || '').trim())).length;
-  if (pending > 0) warnings.push(`${pending} llegada(s) pendiente(s) de asignar.`);
-  const seenRunner = new Set();
+  if (pendingPositions.length > 0) {
+    warnings.push(`${pendingPositions.length} llegada(s) pendiente(s) de asignar (${pendingPositions.map((p) => `#${p}`).join(', ')}).`);
+  }
+  const seenRunner = new Map();
   const seenPos = new Set();
   let prevTime = -1;
+  let prevTimePos = null;
   for (const f of finishers) {
     const pos = Number(f.position);
-    if (seenPos.has(pos)) warnings.push(`Posición duplicada: ${pos}.`);
+    if (seenPos.has(pos)) warnings.push(`Posición duplicada: #${pos}.`);
     seenPos.add(pos);
-    const rid = String(f.runnerId || '').trim().toLowerCase();
+    const rawRid = String(f.runnerId || '').trim();
+    const rid = rawRid.toLowerCase();
     if (rid) {
-      if (seenRunner.has(rid)) warnings.push(`Runner duplicado: ${f.runnerId}.`);
-      seenRunner.add(rid);
+      if (seenRunner.has(rid)) warnings.push(`ID duplicado: ${rawRid} en llegadas #${seenRunner.get(rid)} y #${pos}.`);
+      else seenRunner.set(rid, pos);
     }
     const t = Number(f.timeSeconds);
-    if (Number.isFinite(t) && t < prevTime) warnings.push(`Tiempo no monotónico en posición ${pos}.`);
-    if (Number.isFinite(t)) prevTime = t;
+    if (Number.isFinite(t) && t < prevTime) {
+      warnings.push(`Tiempo no monotónico en llegada #${pos}: ${fmtTime(t)} es anterior a #${prevTimePos} (${fmtTime(prevTime)}).`);
+    }
+    if (Number.isFinite(t)) {
+      prevTime = t;
+      prevTimePos = pos;
+    }
   }
   const vols = mergeOperatorVolunteer(d.volunteers);
   const seenVol = new Set();
@@ -3496,9 +3709,11 @@ function renderPublishReview(pkg) {
     for (const box of boxes) { box.hidden = true; box.innerHTML = ''; }
     return;
   }
+  const errors = pkg.warnings.filter(isBlockingPublishWarning);
+  const warnings = pkg.warnings.filter((w) => !isBlockingPublishWarning(w));
   const html = `
-    <p style="margin:0 0 .5rem;"><strong>${pkg.warnings.length} aviso(s)</strong></p>
-    <ul class="vk-warning-list">${pkg.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>
+    ${errors.length ? `<p style="margin:0 0 .35rem;"><strong>${errors.length} error(es) que bloquean el envío</strong></p><ul class="vk-warning-list vk-error-list">${errors.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+    ${warnings.length ? `<p style="margin:${errors.length ? '.6rem' : '0'} 0 .35rem;"><strong>${warnings.length} aviso(s)</strong></p><ul class="vk-warning-list">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
   `;
   for (const box of boxes) { box.hidden = false; box.innerHTML = html; }
 }
@@ -3548,15 +3763,121 @@ function renderAdminPendingApproval() {
   setAdminPendingBadge(pending ? 1 : 0);
 }
 
+function repairFinishersBaselineFromSnapshot() {
+  const d = loadDraft();
+  const snap = Array.isArray(d.submittedSnapshot?.finishers) ? d.submittedSnapshot.finishers : null;
+  if (!snap || (!d.lastSyncedAt && !d.submittedForReviewAt)) return;
+  const normalized = snap.map((f) => ({ position: Number(f.position), runnerId: String(f.runnerId || ''), tokenCode: String(f.tokenCode || ''), timeSeconds: Number(f.timeSeconds) || 0, isUnknown: !!f.isUnknown, noQr: !!f.noQr }));
+  if (JSON.stringify(d.finishersOriginal) === JSON.stringify(normalized)) return;
+  const nd = loadDraft();
+  nd.finishersOriginal = normalized;
+  saveDraft(nd);
+}
+
+function repairVolunteersBaselineFromSnapshot() {
+  const d = loadDraft();
+  const snap = Array.isArray(d.submittedSnapshot?.volunteers) ? d.submittedSnapshot.volunteers : null;
+  if (!snap || (!d.lastSyncedAt && !d.submittedForReviewAt)) return;
+  const normalized = snap.map((v) => ({ runnerId: String(v?.runnerId || '').trim(), name: String(v?.name || '').trim(), role: String(v?.role || 'Voluntario') }));
+  if (JSON.stringify(d.volunteersOriginal) === JSON.stringify(normalized)) return;
+  const nd = loadDraft();
+  nd.volunteersOriginal = normalized;
+  saveDraft(nd);
+}
+
+function arrivalSignature(f) {
+  const rid = String(f?.runnerId || '').trim().toLowerCase();
+  const kind = rid ? 'id' : ((f?.noQr || f?.isUnknown) ? 'unknown' : 'pending');
+  return `${kind}|${rid}|${Number(f?.timeSeconds) || 0}`;
+}
+
+function arrivalLabel(f) {
+  return String(f?.runnerId || '').trim() || ((f?.noQr || f?.isUnknown) ? 'Sin QR / desconocido' : 'Pendiente');
+}
+
+function arrivalChangeSummary(currentList, originalList) {
+  const a = Array.isArray(originalList) ? originalList : [];
+  const b = Array.isArray(currentList) ? currentList : [];
+  const n = a.length;
+  const m = b.length;
+  const matchedA = new Set();
+  const matchedB = new Set();
+  if (n && m && n * m <= 250000) {
+    const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        dp[i][j] = arrivalSignature(a[i]) === arrivalSignature(b[j])
+          ? dp[i + 1][j + 1] + 1
+          : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (arrivalSignature(a[i]) === arrivalSignature(b[j])) {
+        matchedA.add(i);
+        matchedB.add(j);
+        i++; j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+      else j++;
+    }
+  }
+  const removed = [];
+  const added = [];
+  for (let i = 0; i < n; i++) if (!matchedA.has(i)) removed.push(a[i]);
+  for (let j = 0; j < m; j++) if (!matchedB.has(j)) added.push(b[j]);
+  const details = [];
+  let modifiedCount = 0;
+  const pairCount = Math.min(removed.length, added.length);
+  for (let k = 0; k < pairCount; k++) {
+    const orig = removed[k];
+    const curr = added[k];
+    const pos = Number(curr.position) || (k + 1);
+    const changes = [];
+    const origRunner = String(orig.runnerId || '').trim();
+    const currRunner = String(curr.runnerId || '').trim();
+    if (origRunner.toLowerCase() !== currRunner.toLowerCase()) {
+      changes.push(`ID: ${origRunner || arrivalLabel(orig)} → ${currRunner || arrivalLabel(curr)}`);
+    }
+    const origTime = Number(orig.timeSeconds) || 0;
+    const currTime = Number(curr.timeSeconds) || 0;
+    if (origTime !== currTime) changes.push(`tiempo: ${fmtTime(origTime)} → ${fmtTime(currTime)}`);
+    if (!changes.length) changes.push('tipo de llegada');
+    modifiedCount++;
+    details.push({ pos, text: `Modificada #${pos}: ${changes.join(' · ')}` });
+  }
+  for (let k = pairCount; k < removed.length; k++) {
+    const orig = removed[k];
+    const pos = Number(orig.position) || (k + 1);
+    details.push({ pos, text: `Quitada #${pos}: ${arrivalLabel(orig)} · ${fmtTime(Number(orig.timeSeconds) || 0)}` });
+  }
+  for (let k = pairCount; k < added.length; k++) {
+    const curr = added[k];
+    const pos = Number(curr.position) || (k + 1);
+    details.push({ pos, text: `Añadida #${pos}: ${arrivalLabel(curr)} · ${fmtTime(Number(curr.timeSeconds) || 0)}` });
+  }
+  details.sort((x, y) => x.pos - y.pos);
+  const removedCount = removed.length - pairCount;
+  const addedCount = added.length - pairCount;
+  const parts = [];
+  if (modifiedCount) parts.push(`${modifiedCount} modificada${modifiedCount === 1 ? '' : 's'}`);
+  if (addedCount) parts.push(`${addedCount} añadida${addedCount === 1 ? '' : 's'}`);
+  if (removedCount) parts.push(`${removedCount} quitada${removedCount === 1 ? '' : 's'}`);
+  return { changed: parts.length > 0, summary: parts.join(' · '), details: details.map((d) => d.text) };
+}
+
 function renderAdminPublishResults() {
   const host = $('admin-publish-results');
   if (!host) return;
+  repairFinishersBaselineFromSnapshot();
   const d = loadDraft();
   const finishers = Array.isArray(d.finishers) ? d.finishers : [];
   const canEdit = !d.publishedAt && (!isDraftLockedForVolunteer(d) || isAdminField());
   if (!Array.isArray(d.finishersOriginal) && (d.lastSyncedAt || d.submittedForReviewAt || d.pendingSync || isAdminField())) {
     const nd = loadDraft();
-    nd.finishersOriginal = (Array.isArray(nd.finishers) ? nd.finishers : []).map((f) => ({ position: Number(f.position), runnerId: String(f.runnerId || ''), tokenCode: String(f.tokenCode || ''), timeSeconds: Number(f.timeSeconds) || 0, isUnknown: !!f.isUnknown, noQr: !!f.noQr }));
+    const snapFinishers = Array.isArray(nd.submittedSnapshot?.finishers) ? nd.submittedSnapshot.finishers : null;
+    const baseline = snapFinishers || (Array.isArray(nd.finishers) ? nd.finishers : []);
+    nd.finishersOriginal = baseline.map((f) => ({ position: Number(f.position), runnerId: String(f.runnerId || ''), tokenCode: String(f.tokenCode || ''), timeSeconds: Number(f.timeSeconds) || 0, isUnknown: !!f.isUnknown, noQr: !!f.noQr }));
     saveDraft(nd);
   }
   const original = Array.isArray(loadDraft().finishersOriginal) ? loadDraft().finishersOriginal : null;
@@ -3570,33 +3891,58 @@ function renderAdminPublishResults() {
     seenRunner.add(rid);
   }
   let prevTime = -1;
-  const timeIssuePos = new Set();
+  let prevTimePos = null;
+  const timeIssuePos = new Map();
   for (const f of finishers) {
     const t = Number(f.timeSeconds);
-    if (Number.isFinite(t) && t < prevTime) timeIssuePos.add(Number(f.position));
-    if (Number.isFinite(t)) prevTime = t;
+    const pos = Number(f.position);
+    if (Number.isFinite(t) && t < prevTime) timeIssuePos.set(pos, { prevPos: prevTimePos, prevTime });
+    if (Number.isFinite(t)) {
+      prevTime = t;
+      prevTimePos = pos;
+    }
+  }
+  const firstRunnerPos = new Map();
+  for (const f of finishers) {
+    const rid = String(f.runnerId || '').trim().toLowerCase();
+    if (!rid) continue;
+    if (!firstRunnerPos.has(rid)) firstRunnerPos.set(rid, Number(f.position));
   }
   const rows = finishers.map((f, index) => {
     const runner = String(f.runnerId || '').trim();
     const rid = runner.toLowerCase();
-    const orig = originalByPos.get(Number(f.position));
-    const modified = !!(orig && (String(orig.runnerId || '') !== String(f.runnerId || '') || Number(orig.timeSeconds || 0) !== Number(f.timeSeconds || 0) || !!orig.noQr !== !!f.noQr));
-    const pendingAssign = !runner && !f.noQr;
+    const pos = Number(f.position);
+    const orig = originalByPos.get(pos);
+    const origBlankUnknown = !!(orig && !String(orig.runnerId || '').trim() && (!!orig.noQr || !!orig.isUnknown));
+    const existsInOriginal = !!original && original.some((o) => arrivalSignature(o) === arrivalSignature(f));
+    const modified = !!(orig && !existsInOriginal && (String(orig.runnerId || '') !== String(f.runnerId || '') || Number(orig.timeSeconds || 0) !== Number(f.timeSeconds || 0) || (!origBlankUnknown && !!orig.noQr !== !!f.noQr)));
+    const pendingAssign = !runner && !f.noQr && !origBlankUnknown;
     const dup = !!rid && dupRunner.has(rid);
-    const timeIssue = timeIssuePos.has(Number(f.position));
+    const dupFirstPos = dup ? firstRunnerPos.get(rid) : null;
+    const timeIssue = timeIssuePos.get(pos);
     const warn = pendingAssign || dup || timeIssue;
+    const rowErrors = [];
+    if (pendingAssign) rowErrors.push('Falta ID o nombre. Escribe un participante o usa “Sin QR”.');
+    if (dup) rowErrors.push(dupFirstPos && dupFirstPos !== pos ? `ID duplicado. Ya aparece en la llegada #${dupFirstPos}.` : 'ID duplicado en el borrador.');
+    if (timeIssue) rowErrors.push(`Tiempo anterior a la llegada #${timeIssue.prevPos} (${fmtTime(timeIssue.prevTime)}).`);
+    const runnerError = pendingAssign || dup;
+    const timeError = !!timeIssue;
     const runnerCell = canEdit
-      ? `<input class="vk-cell-input ${modified ? 'is-modified' : ''} ${warn && (pendingAssign || dup) ? 'is-warning' : ''}" type="text" list="known-runners" value="${esc(runner)}" placeholder="ID o nombre" data-admin-edit-field="runnerId" data-admin-index="${index}" aria-label="Participante llegada ${index + 1}">`
+      ? `<input class="vk-cell-input ${modified ? 'is-modified' : ''} ${runnerError ? 'is-warning' : ''}" type="text" list="known-runners" value="${esc(runner)}" placeholder="${origBlankUnknown ? 'Sin QR / desconocido' : 'ID o nombre'}" data-admin-edit-field="runnerId" data-admin-index="${index}" aria-label="Participante llegada ${index + 1}" aria-invalid="${runnerError ? 'true' : 'false'}"${runnerError ? ` title="${esc(rowErrors.filter(Boolean).join(' '))}"` : ''}>${pendingAssign || dup ? `<span class="vk-field-error vk-cell-error" role="alert">${esc(pendingAssign ? 'Falta ID o nombre. Escribe un participante o usa “Sin QR”.' : (dupFirstPos && dupFirstPos !== pos ? `ID duplicado. Ya aparece en la llegada #${dupFirstPos}.` : 'ID duplicado en el borrador.'))}</span>` : ''}`
       : (runner
         ? `<a href="/5k-verde/parkrunner/${encodeURIComponent(runner)}/" target="_blank" rel="noopener noreferrer">${esc(runner)}</a>`
         : esc((f.noQr || f.isUnknown) ? 'Sin QR / desconocido' : 'Pendiente'));
     const timeCell = canEdit
-      ? `<input class="vk-cell-input vk-cell-input--time ${modified ? 'is-modified' : ''} ${timeIssue ? 'is-warning' : ''}" type="text" inputmode="numeric" value="${esc(fmtTime(Number(f.timeSeconds) || 0))}" data-admin-edit-field="timeSeconds" data-admin-index="${index}" aria-label="Tiempo llegada ${index + 1}">`
+      ? `<input class="vk-cell-input vk-cell-input--time ${modified ? 'is-modified' : ''} ${timeError ? 'is-error' : ''}" type="text" inputmode="numeric" value="${esc(fmtTime(Number(f.timeSeconds) || 0))}" data-admin-edit-field="timeSeconds" data-admin-index="${index}" aria-label="Tiempo llegada ${index + 1}" aria-invalid="${timeError ? 'true' : 'false'}"${timeError ? ` title="${esc(`Error: tiempo anterior a la llegada #${timeIssue.prevPos} (${fmtTime(timeIssue.prevTime)}).`)}"` : ''}>${timeError ? `<span class="vk-field-error vk-cell-error" role="alert">Error: tiempo anterior a la llegada #${esc(timeIssue.prevPos)} (${esc(fmtTime(timeIssue.prevTime))}). Ordena las llegadas o corrige el tiempo.</span>` : ''}`
       : esc(fmtTime(Number(f.timeSeconds) || 0));
     const actionCell = canEdit ? `<td data-label=""><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;">${modified && orig ? `<button class="vk-btn vk-btn--sm" type="button" data-admin-undo-pos="${esc(f.position)}">Deshacer</button>` : ''}<button class="vk-btn" type="button" data-admin-remove-pos="${esc(f.position)}">Quitar</button></div></td>` : '';
-    return `<tr class="${modified ? 'is-modified' : ''} ${warn ? 'is-warning' : ''}"><td data-label="Pos">${esc(f.position)}${modified ? ' <span class="vk-badge is-warn" style="margin-left:.25rem;">Mod.</span>' : ''}</td><td data-label="Tiempo">${timeCell}</td><td data-label="ID / nombre">${runnerCell}</td>${actionCell}</tr>`;
+    return `<tr class="${modified ? 'is-modified' : ''} ${warn ? 'is-warning' : ''} ${timeIssue ? 'is-error' : ''}"><td data-label="Pos">${esc(f.position)}${modified ? ' <span class="vk-badge is-warn" style="margin-left:.25rem;">Mod.</span>' : ''}</td><td data-label="Tiempo">${timeCell}</td><td data-label="ID / nombre">${runnerCell}</td>${actionCell}</tr>`;
   }).join('');
-  const hasAnyChanges = original && JSON.stringify(finishers.map((f)=>({position:f.position,runnerId:String(f.runnerId||''),timeSeconds:Number(f.timeSeconds)||0,noQr:!!f.noQr}))) !== JSON.stringify(original.map((f)=>({position:Number(f.position),runnerId:String(f.runnerId||''),timeSeconds:Number(f.timeSeconds)||0,noQr:!!f.noQr})));
+  const changeInfo = original ? arrivalChangeSummary(finishers, original) : { changed: false, summary: '', details: [] };
+  const hasAnyChanges = changeInfo.changed;
+  const changeNote = canEdit && hasAnyChanges
+    ? `<div class="vk-admin-change-note" role="status"><strong>Cambios detectados:</strong> ${esc(changeInfo.summary)}.${changeInfo.details.length ? `<ul>${changeInfo.details.slice(0, 4).map((line) => `<li>${esc(line)}</li>`).join('')}${changeInfo.details.length > 4 ? `<li>… y ${changeInfo.details.length - 4} cambio(s) más.</li>` : ''}</ul>` : ''}</div>`
+    : '';
   host.innerHTML = `
     <div class="vk-admin-results-head${canEdit ? '' : ' vk-admin-results-head--plain'}">
       <div class="vk-admin-results-title">
@@ -3608,6 +3954,7 @@ function renderAdminPublishResults() {
         ${canEdit ? `<button id="admin-add-arrival" class="vk-btn vk-btn--sm" type="button" aria-label="Añadir llegada manual ${finishers.length + 1} con tiempo ${fmtTime(Number(finishers[finishers.length - 1]?.timeSeconds) || 0)}">+ Añadir llegada manual</button>` : ''}
       </div>
     </div>
+    ${changeNote}
     <div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Pos</th><th>Tiempo</th><th>ID / nombre</th>${canEdit ? '<th></th>' : ''}</tr></thead><tbody>${rows || `<tr><td data-label="" colspan="${canEdit ? 4 : 3}">No hay llegadas en el borrador.</td></tr>`}</tbody></table></div>`;
 
   if (!canEdit) return;
@@ -3673,12 +4020,26 @@ function renderAdminPublishResults() {
     saveDraft(nd);
     renderDraft();
   }));
-  host.querySelector('#admin-undo-all-arrivals')?.addEventListener('click', () => {
+  host.querySelector('#admin-undo-all-arrivals')?.addEventListener('click', async () => {
     const nd = loadDraft();
     const originalList = Array.isArray(nd.finishersOriginal) ? nd.finishersOriginal : null;
     if (!originalList) return;
-    nd.finishers = originalList.map((f, i) => ({ ...f, position: i + 1 }));
-    saveDraft(nd);
+    const currentList = Array.isArray(nd.finishers) ? nd.finishers : [];
+    const changeInfo = arrivalChangeSummary(currentList, originalList);
+    const details = changeInfo.details;
+    const summary = `Se restaurarán las llegadas del borrador enviado (${originalList.length} llegada${originalList.length === 1 ? '' : 's'}).`;
+    const ok = await showDialog({
+      title: 'Deshacer cambios en llegadas',
+      message: summary,
+      details,
+      confirmText: 'Deshacer cambios',
+      cancelText: 'Cancelar',
+      danger: true,
+    });
+    if (!ok) return;
+    const fresh = loadDraft();
+    fresh.finishers = originalList.map((f, i) => ({ ...f, position: i + 1 }));
+    saveDraft(fresh);
     renderDraft();
   });
 }
@@ -3686,6 +4047,7 @@ function renderAdminPublishResults() {
 function renderAdminVolunteers() {
   const host = $('admin-volunteers-list');
   if (!host) return;
+  repairVolunteersBaselineFromSnapshot();
   const d = loadDraft();
   const help = document.querySelector('#admin-volunteers-block .vk-help');
   if (d.publishedAt) {
@@ -3739,7 +4101,9 @@ function renderAdminVolunteers() {
   // snapshot original once (for undo/modified indicator)
   if (!Array.isArray(d.volunteersOriginal) && (d.lastSyncedAt || d.submittedForReviewAt || d.pendingSync || isAdminField())) {
     const nd = loadDraft();
-    nd.volunteersOriginal = mergeOperatorVolunteer(nd.volunteers).map((v) => ({ runnerId: v.runnerId || '', name: v.name || '', role: v.role || 'Voluntario' }));
+    const snapVols = Array.isArray(nd.submittedSnapshot?.volunteers) ? nd.submittedSnapshot.volunteers : null;
+    const baseline = snapVols || mergeOperatorVolunteer(nd.volunteers);
+    nd.volunteersOriginal = baseline.map((v) => ({ runnerId: String(v?.runnerId || '').trim(), name: String(v?.name || '').trim(), role: String(v?.role || 'Voluntario') }));
     saveDraft(nd);
   } else if (Array.isArray(d.volunteersOriginal) && d.volunteersOriginal.some((o) => o && !('name' in o))) {
     // migrate old snapshot shape (pre name-only support). Keep existing entries and add any
@@ -4010,12 +4374,15 @@ function exportAdminDraftJson() {
     exportedAt: new Date().toISOString(),
     courseSlug: d.courseSlug || '',
     editionNumber: d.editionNumber || null,
-    date: d.date || '',
+    date: String(d.date || '').slice(0, 10),
     locationName: d.locationName || '',
+    distanceKm: Number(d.distanceKm || 5),
+    timezone: d.timezone || 'Europe/Madrid',
     status: d.publishedAt ? 'published' : (d.lastSyncedAt ? 'pending_review' : 'draft'),
     submittedByRunnerId: d.submittedByRunnerId || '',
     submittedByName: d.submittedByName || '',
     submittedAt: d.submittedForReviewAt || d.lastSyncedAt || '',
+    simulated: !!d.simulated,
     notes: d.notes || '',
     reviewerNotes: d.reviewerNotes || '',
     preStartChecklist: d.preStartChecklist || {},
@@ -4028,6 +4395,26 @@ function exportAdminDraftJson() {
   toast('JSON exportado.');
 }
 
+function openPrintDocument(html) {
+  const w = window.open('', '_blank');
+  if (w) {
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    return true;
+  }
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;';
+  document.body.appendChild(frame);
+  const doc = frame.contentWindow?.document;
+  if (!doc) { frame.remove(); return false; }
+  doc.open();
+  doc.write(html);
+  doc.close();
+  return true;
+}
+
 function exportAdminDraftPdf() {
   const d = loadDraft();
   const escH = (v) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -4035,6 +4422,8 @@ function exportAdminDraftPdf() {
   const title = `5K La Vuelta Verde — Edición #${d.editionNumber || '—'} (${date || 'sin fecha'})`;
   const vols = (Array.isArray(d.volunteers) ? d.volunteers : []).map((v) => `<tr><td>${escH(v.runnerId || v.name || '')}</td><td>${escH(v.name || '')}</td><td>${escH(v.role || '')}</td></tr>`).join('') || '<tr><td colspan="3">Sin voluntarios</td></tr>';
   const fins = (Array.isArray(d.finishers) ? d.finishers : []).map((f) => `<tr><td>${escH(f.position ?? '')}</td><td>${escH(f.timeSeconds != null ? (typeof fmtTime === 'function' ? fmtTime(f.timeSeconds) : f.timeSeconds) : '')}</td><td>${escH(f.runnerId || (f.isUnknown ? 'Desconocido' : ''))}</td><td>${escH(f.tokenCode || '')}</td></tr>`).join('') || '<tr><td colspan="4">Sin llegadas</td></tr>';
+  const checklist = normalizePreStartChecklist(d.preStartChecklist);
+  const checklistRows = CHECKLIST_ITEMS.map(([key, label]) => `<tr><td>${escH(label)}</td><td>${checklist[key] ? 'Hecho' : 'Pendiente'}</td><td>${escH(checklist[key] || '')}</td></tr>`).join('');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escH(title)}</title>
   <style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:24px;color:#111}h1{font-size:20px;margin:0 0 4px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:10px 0 18px}th,td{border:1px solid #ccc;padding:6px 8px;font-size:12px;text-align:left;vertical-align:top}th{background:#f5f5f5}.muted{color:#555;font-size:12px}@media print{body{margin:0}}</style>
   </head><body>
@@ -4043,16 +4432,72 @@ function exportAdminDraftPdf() {
   <p class="muted">Enviado por: ${escH(String(d.submittedByName || '') + (d.submittedByRunnerId ? ` (${d.submittedByRunnerId})` : ''))} · ${escH(String(d.submittedForReviewAt || d.lastSyncedAt || ''))}</p>
   ${String(d.notes||'').trim() ? `<p><strong>Notas:</strong> ${escH(d.notes)}</p>` : ''}
   ${String(d.reviewerNotes||'').trim() ? `<p><strong>Nota revisor:</strong> ${escH(d.reviewerNotes)}</p>` : ''}
+  <h2 style="font-size:15px;margin:16px 0 6px">Antes de empezar</h2>
+  <table><thead><tr><th>Tarea</th><th>Estado</th><th>Fecha</th></tr></thead><tbody>${checklistRows}</tbody></table>
   <h2 style="font-size:15px;margin:16px 0 6px">Voluntarios</h2>
   <table><thead><tr><th>ID</th><th>Nombre</th><th>Rol</th></tr></thead><tbody>${vols}</tbody></table>
   <h2 style="font-size:15px;margin:16px 0 6px">Llegadas</h2>
   <table><thead><tr><th>Pos</th><th>Tiempo</th><th>ID / nombre</th><th>Token</th></tr></thead><tbody>${fins}</tbody></table>
   <p class="muted">Exportado: ${escH(new Date().toLocaleString('es-ES'))}</p>
-  <script>window.onload=()=>{window.print();};</script>
+  <script>window.onload=()=>{window.print();};window.onafterprint=()=>{if(window!==window.top){try{window.frameElement?.remove();}catch{}}};</script>
   </body></html>`;
-  const w = window.open('', '_blank');
-  if (!w) { toast('No se pudo abrir la ventana de impresión/PDF.'); return; }
-  w.document.open(); w.document.write(html); w.document.close();
+  if (!openPrintDocument(html)) toast('No se pudo abrir la vista de impresión/PDF. Permite ventanas emergentes.');
+}
+
+async function fetchPublishedEventForExport(editionNumber, courseSlug) {
+  const data = await fetchJson(`/api/5k-verde/events/${encodeURIComponent(editionNumber)}?courseSlug=${encodeURIComponent(courseSlug || '')}`);
+  if (!data?.event) throw new Error('No se encontró la edición publicada');
+  return data.event;
+}
+
+function exportPublishedEventJson(ev, courseSlug) {
+  const date = String(ev?.date || '').slice(0, 10);
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    courseSlug: ev?.courseSlug || courseSlug || '',
+    editionNumber: ev?.editionNumber ?? null,
+    date,
+    locationName: ev?.locationName || '',
+    notes: ev?.notes || '',
+    finishers: Array.isArray(ev?.finishers) ? ev.finishers : [],
+    volunteers: Array.isArray(ev?.volunteers) ? ev.volunteers : [],
+    event: ev,
+  };
+  const filename = `5k-verde-resultados-${payload.courseSlug || 'quedada'}-ed${payload.editionNumber ?? 'x'}-${date || 'sin-fecha'}.json`;
+  downloadTextFile(filename, JSON.stringify(payload, null, 2), 'application/json');
+  toast(`JSON exportado: Edición #${payload.editionNumber ?? '—'}.`);
+}
+
+function exportPublishedEventPdf(ev, courseSlug) {
+  const escH = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const edition = ev?.editionNumber ?? '—';
+  const date = String(ev?.date || '').slice(0, 10);
+  const title = `5K La Vuelta Verde — Resultados Edición #${edition} (${date || 'sin fecha'})`;
+  const finishers = Array.isArray(ev?.finishers) ? ev.finishers.slice().sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0)) : [];
+  const vols = Array.isArray(ev?.volunteers) ? ev.volunteers : [];
+  const finsRows = finishers.map((f) => {
+    const id = String(f.runnerId || '').trim();
+    const name = String(f.displayName || '').trim();
+    const who = id && name && name.toLowerCase() !== `@${id}`.toLowerCase() ? `${name} (${id})` : (name || id || 'Desconocido');
+    const time = typeof fmtTime === 'function' ? fmtTime(Number(f.timeSeconds) || 0) : String(f.timeSeconds ?? '');
+    return `<tr><td>${escH(f.position ?? '')}</td><td>${escH(time)}</td><td>${escH(who)}</td><td>${escH(f.gender || '')}</td><td>${escH(f.ageGroup || '')}</td><td>${escH(f.club || '')}</td></tr>`;
+  }).join('') || '<tr><td colspan="6">Sin llegadas</td></tr>';
+  const volRows = vols.map((v) => `<tr><td>${escH(v.runnerId || '')}</td><td>${escH(v.displayName || v.name || '')}</td><td>${escH(v.role || '')}</td></tr>`).join('') || '<tr><td colspan="3">Sin voluntarios</td></tr>';
+  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escH(title)}</title>
+  <style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:24px;color:#111}h1{font-size:20px;margin:0 0 4px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:10px 0 18px}th,td{border:1px solid #ccc;padding:6px 8px;font-size:12px;text-align:left;vertical-align:top}th{background:#f5f5f5}.muted{color:#555;font-size:12px}@media print{body{margin:0}thead{display:table-header-group}tr{break-inside:avoid}}</style>
+  </head><body>
+  <h1>${escH(title)}</h1>
+  <p class="muted">${escH(String(ev?.locationName || courseSlug || '5K La Vuelta Verde'))} · Publicada</p>
+  <p class="muted">Llegadas: ${finishers.length} · Voluntarios: ${vols.length}</p>
+  ${String(ev?.notes || '').trim() ? `<p><strong>Notas:</strong> ${escH(ev.notes)}</p>` : ''}
+  <h2 style="font-size:15px;margin:16px 0 6px">Llegadas</h2>
+  <table><thead><tr><th>Pos</th><th>Tiempo</th><th>Participante</th><th>Género</th><th>Categoría</th><th>Club</th></tr></thead><tbody>${finsRows}</tbody></table>
+  <h2 style="font-size:15px;margin:16px 0 6px">Voluntarios</h2>
+  <table><thead><tr><th>ID</th><th>Nombre</th><th>Rol</th></tr></thead><tbody>${volRows}</tbody></table>
+  <p class="muted">Exportado: ${escH(new Date().toLocaleString('es-ES'))}</p>
+  <script>window.onload=()=>{window.print();};window.onafterprint=()=>{if(window!==window.top){try{window.frameElement?.remove();}catch{}}};</script>
+  </body></html>`;
+  if (!openPrintDocument(html)) toast('No se pudo abrir la vista de impresión/PDF. Permite ventanas emergentes.');
 }
 
 function normalizeImportedVolunteer(v) {
@@ -4081,10 +4526,21 @@ async function importAdminDraftJson() {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = '.json,application/json';
+  input.style.position = 'fixed';
+  input.style.left = '-9999px';
+  input.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(input);
+  const cleanup = () => { try { input.remove(); } catch {} };
+  input.addEventListener('cancel', cleanup);
   input.onchange = async () => {
     const file = input.files && input.files[0];
-    if (!file) return;
+    if (!file) { cleanup(); return; }
+    cleanup();
     try {
+      if (file.size > 5 * 1024 * 1024) {
+        void showDialog({ title: 'Archivo demasiado grande', message: 'El JSON supera el máximo de 5 MB. Divide los datos e inténtalo de nuevo.', confirmText: 'Aceptar', showCancel: false });
+        return;
+      }
       const text = await file.text();
       let data;
       try { data = JSON.parse(text); } catch { toast('El archivo no es un JSON válido.'); return; }
@@ -4096,14 +4552,17 @@ async function importAdminDraftJson() {
       const courseSlug = String(src.courseSlug || currentCourseSlug() || '').trim().toLowerCase();
       if (!Number.isInteger(editionNumber) || editionNumber < 1) { toast('JSON inválido: falta editionNumber.'); return; }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('JSON inválido: falta date (YYYY-MM-DD).'); return; }
-      const finishers = Array.isArray(src.finishers) ? src.finishers.map(normalizeImportedFinisher).filter(Boolean) : [];
-      const volunteers = Array.isArray(src.volunteers) ? src.volunteers.map(normalizeImportedVolunteer).filter(Boolean) : [];
-      const loc = String(src.locationName || courseConfig?.name || '5K La Vuelta Verde');
+      const rawFinishers = Array.isArray(src.finishers) ? src.finishers : [];
+      const rawVolunteers = Array.isArray(src.volunteers) ? src.volunteers : [];
+      const finishers = rawFinishers.map(normalizeImportedFinisher).filter(Boolean);
+      const volunteers = rawVolunteers.map(normalizeImportedVolunteer).filter(Boolean);
+      const skipped = (rawFinishers.length - finishers.length) + (rawVolunteers.length - volunteers.length);
+      const loc = String(src.locationName || (typeof courseConfig !== 'undefined' && courseConfig?.name) || '5K La Vuelta Verde');
       const existing = loadDraft();
       const willReplace = !!(existing && (existing.editionNumber || existing.date || (Array.isArray(existing.finishers) && existing.finishers.length) || (Array.isArray(existing.volunteers) && existing.volunteers.length)));
       const ok = await showDialog({
         title: 'Importar borrador JSON',
-        message: `Archivo: ${file.name}\nEdición #${editionNumber} · ${date} · ${loc}\nLlegadas: ${finishers.length} · Voluntarios: ${volunteers.length}${willReplace ? '\n\nEsto reemplazará el borrador/revisión actual en este dispositivo (no publica nada).' : ''}`,
+        message: `Archivo: ${file.name}\nEdición #${editionNumber} · ${date} · ${loc}\nLlegadas: ${finishers.length} · Voluntarios: ${volunteers.length}${skipped ? `\nSe omitirán ${skipped} elemento(s) inválido(s).` : ''}${willReplace ? '\n\nEsto reemplazará el borrador/revisión actual en este dispositivo (no publica nada).' : ''}`,
         confirmText: 'Importar',
         danger: willReplace,
       });
@@ -4115,6 +4574,9 @@ async function importAdminDraftJson() {
       nd.courseSlug = courseSlug || currentCourseSlug() || '';
       nd.courseId = nd.courseSlug;
       nd.locationName = loc;
+      nd.distanceKm = Number(src.distanceKm) > 0 ? Number(src.distanceKm) : 5;
+      nd.timezone = String(src.timezone || 'Europe/Madrid');
+      nd.simulated = !!src.simulated;
       nd.notes = String(src.notes || '');
       nd.reviewerNotes = String(src.reviewerNotes || '');
       nd.preStartChecklist = { ...(src.preStartChecklist && typeof src.preStartChecklist === 'object' ? src.preStartChecklist : {}) };
@@ -4123,7 +4585,8 @@ async function importAdminDraftJson() {
       nd.volunteersCount = volunteers.length;
       nd.submittedByRunnerId = String(src.submittedByRunnerId || '');
       nd.submittedByName = String(src.submittedByName || '');
-      nd.submittedForReviewAt = String(src.submittedAt || src.submittedForReviewAt || new Date().toISOString());
+      // Import is a local working copy, not a server submission.
+      nd.submittedForReviewAt = '';
       nd.importedAt = new Date().toISOString();
       nd.importedFileName = String(file.name || '').slice(0, 200);
       nd.importedFrom = 'json';
@@ -4148,16 +4611,21 @@ async function importAdminDraftJson() {
       nd.pendingSync = false;
       nd.publishedAt = null;
       nd.lastSyncedAt = null; // local import; not published/synced
-      nd.pendingReview = true;
+      nd.pendingReview = false;
       delete nd.draftId;
       saveDraft(nd);
       invalidatePublishReview();
       renderDraft();
-      renderAdminCourseStatus();
-      toast(`Borrador importado (#${editionNumber} · ${date}). Revisa antes de aprobar/publicar.`);
+      renderAdminPublishSummary();
+      toast(`Borrador importado (#${editionNumber} · ${date}). Revisa y publica cuando quieras.`);
     } catch (err) {
       console.warn('[5k-verde] import draft json failed', err);
-      toast('No se pudo importar el JSON.');
+      void showDialog({
+        title: 'No se pudo importar',
+        message: `No se pudo importar el JSON: ${err?.message || 'archivo no válido'}. Comprueba el archivo e inténtalo de nuevo.`,
+        confirmText: 'Aceptar',
+        showCancel: false,
+      });
     }
   };
   input.click();
@@ -4210,6 +4678,7 @@ function renderAdminPublishSummary() {
       ${noQr > 0 ? `<div class="vk-publish-stat"><span>Sin QR</span><strong>${noQr}</strong></div>` : ''}
       <div class="vk-publish-stat"><span>Voluntarios</span><strong>${esc(volunteerCountFor(d))}</strong></div>
     </div>
+    ${checklistSummaryHtml(d)}
     ${(() => {
       const parts = [];
       if (d.publishedAt) parts.push('<strong>Validación:</strong> publicada');
@@ -4248,6 +4717,8 @@ function renderAdminPublishSummary() {
     postActions.classList.toggle('is-locked', lockedPost);
     postActions.querySelectorAll('button, select, input, textarea').forEach((el) => {
       el.disabled = lockedPost;
+      if (lockedPost && el.tagName === 'BUTTON') el.title = 'Publica la edición primero';
+      else if (!lockedPost && el.title === 'Publica la edición primero') el.title = '';
     });
     postActions.querySelectorAll('[data-publish-lock-note]').forEach((n) => n.remove());
   }
@@ -4597,6 +5068,7 @@ function renderPublishSummary() {
       <div class="vk-publish-stat"><span>Sin asignar</span><strong>${pending}</strong></div>
       ${noQr > 0 ? `<div class="vk-publish-stat"><span>Sin QR</span><strong>${noQr}</strong></div>` : ''}
     </div>
+    ${checklistSummaryHtml(d)}
     <p class="vk-help vk-publish-note">${esc(note)}</p>
   `;
   const view = $('publish-view-results');
@@ -5251,8 +5723,52 @@ async function scanEventQrForPublish() {
 }
 async function exportResultsShare() {
   const msg = $('publish-event-qr-msg');
+  const publishMsg = $('publish-msg');
   const pkg = buildPublishPackage();
+  const blocking = pkg.warnings.filter(isBlockingPublishWarning);
+  renderPublishSummary();
+  if (blocking.length) {
+    lastPublishPackage = null;
+    renderPublishReview(null);
+    if (publishMsg) {
+      publishMsg.hidden = false;
+      publishMsg.className = 'vk-publish-status is-warn';
+      publishMsg.innerHTML = `<span class="vk-recap-pill is-warn">${svgIcon('xCircle')} No se puede exportar</span> ${esc(blocking.join(' '))}`;
+    }
+    if (msg) msg.textContent = `No se puede exportar: ${blocking.join(' ')}`;
+    playBeep('scanErr');
+    return;
+  }
+  if (pkg.warnings.length) {
+    const ok = await showDialog({
+      title: 'Revisar antes de exportar',
+      message: `La validación encontró ${pkg.warnings.length} aviso(s). ¿Quieres exportar de todas formas?`,
+      details: pkg.warnings,
+      confirmText: 'Exportar igualmente',
+      cancelText: 'Revisar',
+      danger: false,
+    });
+    if (!ok) {
+      lastPublishPackage = null;
+      renderPublishReview(pkg);
+      if (publishMsg) {
+        publishMsg.hidden = false;
+        publishMsg.className = 'vk-publish-status is-warn';
+        publishMsg.innerHTML = `<span class="vk-recap-pill is-warn">${svgIcon('alert')} ${pkg.warnings.length} aviso(s)</span> Revisa antes de exportar.`;
+      }
+      if (msg) msg.textContent = 'Exportación cancelada. Revisa los avisos.';
+      return;
+    }
+  }
   lastPublishPackage = pkg;
+  renderPublishReview(pkg);
+  if (publishMsg) {
+    publishMsg.hidden = false;
+    publishMsg.className = pkg.warnings.length ? 'vk-publish-status is-warn' : 'vk-publish-status is-ok';
+    publishMsg.innerHTML = pkg.warnings.length
+      ? `<span class="vk-recap-pill is-warn">${svgIcon('alert')} ${pkg.warnings.length} aviso(s)</span> Exportando con avisos.`
+      : `<span class="vk-recap-pill is-ok">${svgIcon('checkCircle')} Todo validado</span> Listo para exportar.`;
+  }
   const d = loadDraft();
   const payload = {
     exportedAt: new Date().toISOString(),
@@ -5310,14 +5826,20 @@ async function syncDraft({ silent = false, _retried = false } = {}) {
   const d = loadDraft();
   const token = getFieldToken();
   const msg = $('draft-msg');
-  if (!token) { if (!silent && msg) msg.textContent = 'Primero autentica con PIN.'; return { ok: false, reason: 'auth' }; }
+  const sessionAuthed = !!(currentUser && (currentUser.isAdmin === true || currentUser.isRaceDirector === true || currentUser.isVolunteer === true));
+  if (!token && !sessionAuthed) {
+    if (!silent && msg) msg.textContent = 'Inicia sesión para enviar el borrador.';
+    return { ok: false, reason: 'auth', message: 'Inicia sesión para enviar el borrador.' };
+  }
   if (!navigator.onLine) { if (!silent && msg) msg.textContent = 'Sin conexión. Se reintentará al volver online.'; d.pendingSync = true; saveDraft(d); try { const reg = await navigator.serviceWorker?.ready; await reg?.sync?.register('5k-verde-sync'); } catch {} return { ok: false, reason: 'offline' }; }
   const csrf = await getCsrf();
+  const headers = { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf };
+  if (token && token !== 'session') headers.Authorization = `Bearer ${token}`;
   try {
     const res = await fetch('/api/5k-verde/field/events/sync', {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${token}` },
+      headers,
       body: JSON.stringify({
         draftId: d.draftId,
         editionNumber: Number(d.editionNumber),
@@ -5346,10 +5868,9 @@ async function syncDraft({ silent = false, _retried = false } = {}) {
         return await syncDraft({ silent, _retried: true });
       }
       if (res.status === 401 || data.error === 'UNAUTHORIZED') {
-        setFieldToken('', '');
-        const hasSession = !!(currentUser && (currentUser.isAdmin || currentUser.isRaceDirector || currentUser.isVolunteer));
-        return { ok: false, reason: 'auth', message: hasSession
-          ? 'Sesión caducada. Vuelve a iniciar sesión.'
+        if (token !== 'session') setFieldToken('', '');
+        return { ok: false, reason: 'auth', message: sessionAuthed
+          ? 'Tu sesión no tiene permiso para enviar. Vuelve a iniciar sesión.'
           : 'Sesión caducada. Vuelve a iniciar sesión con PIN.' };
       }
       if (data.error === 'SAME_DAY_CONFLICT') {
@@ -5366,7 +5887,8 @@ async function syncDraft({ silent = false, _retried = false } = {}) {
     if (submitterId) d.submittedByRunnerId = submitterId;
     if (submitterName) d.submittedByName = submitterName;
     // Immutable snapshot of the draft as sent by the volunteer (for revision/restore).
-    if (!d.submittedSnapshot || typeof d.submittedSnapshot !== 'object') {
+    const snapshotCreated = !d.submittedSnapshot || typeof d.submittedSnapshot !== 'object';
+    if (snapshotCreated) {
       d.submittedSnapshot = {
         capturedAt: d.submittedForReviewAt,
         editionNumber: Number(d.editionNumber) || null,
@@ -5381,9 +5903,16 @@ async function syncDraft({ silent = false, _retried = false } = {}) {
         preStartChecklist: { ...(d.preStartChecklist && typeof d.preStartChecklist === 'object' ? d.preStartChecklist : {}) },
       };
     }
-    // Snapshot submitted state as baseline for admin/director review diffs.
-    if (!Array.isArray(d.finishersOriginal)) d.finishersOriginal = ((d.submittedSnapshot && d.submittedSnapshot.finishers) || (Array.isArray(d.finishers) ? d.finishers : [])).map((f) => ({ position: Number(f.position), runnerId: String(f.runnerId || ''), tokenCode: String(f.tokenCode || ''), timeSeconds: Number(f.timeSeconds) || 0, isUnknown: !!f.isUnknown, noQr: !!f.noQr }));
-    if (!Array.isArray(d.volunteersOriginal)) d.volunteersOriginal = ((d.submittedSnapshot && d.submittedSnapshot.volunteers) || mergeOperatorVolunteer(d.volunteers)).map((v) => ({ runnerId: String(v?.runnerId || '').trim(), name: String(v?.name || '').trim(), role: String(v?.role || 'Voluntario') }));
+    // Use the submitted snapshot as the review baseline. Rebuild it on first submit
+    // so earlier local admin edits do not make submitted rows look new/modified.
+    if (snapshotCreated || !Array.isArray(d.finishersOriginal)) {
+      const snapFinishers = Array.isArray(d.submittedSnapshot?.finishers) ? d.submittedSnapshot.finishers : (Array.isArray(d.finishers) ? d.finishers : []);
+      d.finishersOriginal = snapFinishers.map((f) => ({ position: Number(f.position), runnerId: String(f.runnerId || ''), tokenCode: String(f.tokenCode || ''), timeSeconds: Number(f.timeSeconds) || 0, isUnknown: !!f.isUnknown, noQr: !!f.noQr }));
+    }
+    if (snapshotCreated || !Array.isArray(d.volunteersOriginal)) {
+      const snapVols = Array.isArray(d.submittedSnapshot?.volunteers) ? d.submittedSnapshot.volunteers : mergeOperatorVolunteer(d.volunteers);
+      d.volunteersOriginal = snapVols.map((v) => ({ runnerId: String(v?.runnerId || '').trim(), name: String(v?.name || '').trim(), role: String(v?.role || 'Voluntario') }));
+    }
     d.pendingReview = !!data.pendingReview;
     if (data.pendingReview) {
       delete d.publishedAt;
@@ -5419,7 +5948,9 @@ async function refreshFieldSessionAccess({ silent = false } = {}) {
   const msg = $('field-auth-msg');
   const loginLink = $('field-login-link');
   try {
-    const me = await getMe({ force: true });
+    mePromise = null;
+    const meData = await fetchCurrentUser();
+    const me = meData?.user || null;
     if (!me) {
       setFieldToken('');
       if (loginLink) loginLink.hidden = false;
@@ -5472,7 +6003,8 @@ function bindField() {
     resetStopwatch();
     try { await fetch('/api/5k-verde/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-CSRF-Token': await getCsrf() } }); } catch {}
     setFieldToken('');
-    setCurrentUser(null);
+    currentUser = null;
+    applyAuthUi(false);
     updateFieldTools();
     const msg = $('field-auth-msg');
     const loginLink = $('field-login-link');
@@ -5570,7 +6102,6 @@ function bindField() {
     renderDraft();
     showFieldStatus(`Llegada #${f.position} marcada sin QR.`);
   });
-  $('export-wa')?.addEventListener('click', () => { exportWhatsApp(); const d=loadDraft(); markPostAction(d.courseSlug||adminCourseSlug(), Number($('admin-publish-edition')?.value||d.editionNumber||0), 'whatsapp'); refreshPostActionState(); });
   $('admin-publish-edition')?.addEventListener('change', () => { refreshPostActionState(); renderAdminEventQr(); });
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-clear-draft]');
@@ -5713,7 +6244,15 @@ function bindField() {
   $('admin-event-qr-download')?.addEventListener('click', downloadEventQrPng);
   $('admin-event-qr-print')?.addEventListener('click', printEventQr);
   $('publish-scan-event')?.addEventListener('click', () => { void scanEventQrForPublish(); });
-  $('publish-export')?.addEventListener('click', () => { void exportResultsShare(); });
+  $('publish-export')?.addEventListener('click', async () => {
+    const btn = $('publish-export');
+    if (!btn || btn.disabled) return;
+    const oldLabel = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Validando…';
+    try { await exportResultsShare(); }
+    finally { btn.disabled = false; btn.textContent = oldLabel; }
+  });
   $('publish-add-volunteer-qr')?.addEventListener('click', () => { void addVolunteerByQr(); });
   $('volunteer-add-toggle')?.addEventListener('click', () => {
     const form = $('volunteer-add-form');
@@ -5849,7 +6388,7 @@ function bindField() {
     lastPublishPackage = pkg;
     renderPublishSummary();
     renderAdminPublishSummary();
-    const blocking = pkg.warnings.filter((w) => w === 'Falta recorrido.' || w === 'Edición inválida.' || w === 'Fecha inválida.' || w === 'No hay llegadas.');
+    const blocking = pkg.warnings.filter(isBlockingPublishWarning);
     if (blocking.length) {
       lastPublishPackage = null;
       renderPublishReview(null);
@@ -5872,7 +6411,7 @@ function bindField() {
     lastPublishPackage = pkg;
     renderPublishReview(pkg);
     renderPublishSummary();
-    const blocking = pkg.warnings.filter((w) => w === 'Falta recorrido.' || w === 'Edición inválida.' || w === 'Fecha inválida.' || w === 'No hay llegadas.');
+    const blocking = pkg.warnings.filter(isBlockingPublishWarning);
     if (blocking.length) {
       lastPublishPackage = null;
       renderPublishReview(null);
@@ -5923,7 +6462,7 @@ function bindField() {
     renderPublishReview(pkg);
     renderPublishSummary();
     renderAdminPublishSummary();
-    const blockingNow = pkg.warnings.filter((w) => w === 'Falta recorrido.' || w === 'Edición inválida.' || w === 'Fecha inválida.' || w === 'No hay llegadas.');
+    const blockingNow = pkg.warnings.filter(isBlockingPublishWarning);
     if (blockingNow.length) {
       lastPublishPackage = null;
       renderPublishReview(null);
@@ -6055,10 +6594,15 @@ function bindField() {
     const d = loadDraft();
     const course = d.courseSlug || adminCourseSlug() || '';
     const edition = Number($('admin-publish-edition')?.value || d.editionNumber || 0);
-    [['export-wa','whatsapp','WhatsApp exportado','Exportar WhatsApp'],['publish-generate-report','report','Informe generado','Generar informe'],['publish-send-emails','emails','Emails enviados','Enviar emails a finishers']].forEach(([id, action, label, idleLabel]) => {
+    const draftPublished = !!d.publishedAt
+      && Number(d.editionNumber || 0) === edition
+      && (!d.courseSlug || !course || String(d.courseSlug).toLowerCase() === String(course).toLowerCase());
+    const inPublishedList = _publishedEventKeys.has(`${String(course || '').toLowerCase()}:${edition}`);
+    const isPublished = draftPublished || inPublishedList;
+    [['publish-generate-report','report','Informe generado','Generar informe'],['publish-send-emails','emails','Emails enviados','Enviar emails a finishers']].forEach(([id, action, label, idleLabel]) => {
       const btn = $(id); if (!btn) return;
-      const at = getPostAction(course, edition, action);
-      btn.title = at ? `${label} (${fmtDateTime(at)})` : '';
+      const at = isPublished ? getPostAction(course, edition, action) : null;
+      btn.title = at ? `${label} (${fmtDateTime(at)})` : (btn.disabled ? 'Publica la edición primero' : '');
       const textEl = btn.querySelector('.vk-btn-label');
       if (textEl) textEl.textContent = action === 'report' ? (at ? 'Editar informe' : 'Generar informe') : idleLabel;
       let badge = btn.querySelector('.vk-btn-done');
@@ -6104,6 +6648,7 @@ function bindField() {
       const pubData = await fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(course)}`);
       const pendingEvents = Array.isArray(pendingOverride) ? pendingOverride : (Array.isArray(_adminPendingEventsCache) ? _adminPendingEventsCache : []);
       const events = Array.isArray(pubData.results) ? pubData.results : [];
+      _publishedEventKeys = new Set(events.map((ev) => `${String(ev.courseSlug || course || '').toLowerCase()}:${Number(ev.editionNumber) || 0}`));
       // Keep post-publish edition selector in sync with server-published events.
       const sel = $('admin-publish-edition');
       if (sel && sel.tagName === 'SELECT') {
@@ -6152,13 +6697,17 @@ function bindField() {
           : `<div class="vk-actions" style="gap:.4rem;flex-wrap:wrap;">
               <button class="vk-btn vk-btn--sm" type="button" data-generate-report="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">${reportDone ? 'Editar informe' : 'Crear informe'}</button>
               <button class="vk-btn vk-btn--sm" type="button" data-send-emails="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">Emails</button>
+              <button class="vk-btn vk-btn--sm" type="button" data-export-published="pdf" data-edition="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}" title="Exportar resultados en PDF" aria-label="Exportar edición #${esc(ev.editionNumber)} en PDF">PDF</button>
+              <button class="vk-btn vk-btn--sm" type="button" data-export-published="json" data-edition="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}" title="Exportar resultados en JSON" aria-label="Exportar edición #${esc(ev.editionNumber)} en JSON">JSON</button>
               <a class="vk-btn vk-btn--sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ver</a>
             </div>`;
+        const isoDate = String(ev.date || '').slice(0, 10);
         const rowAttrs = kind === 'pending'
           ? ` class="vk-row-select" tabindex="0" role="button" data-review-pending="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}" aria-label="Seleccionar quedada #${esc(ev.editionNumber)} para revisar"`
           : '';
-        return `<tr${rowAttrs}><td data-label="Edición">#${esc(ev.editionNumber)}</td><td data-label="Fecha">${esc(fmtDate(ev.date))}</td><td data-label="Estado">${statusCell(kind)}</td><td data-label="Informe">${markCell(kind, ev, 'report', 'Informe')}</td><td data-label="Emails">${markCell(kind, ev, 'emails', 'Emails')}</td><td data-label="">${actions}</td></tr>`;
-      }).join('')}</tbody></table></div>`;
+        return `<tr${rowAttrs} data-kind="${esc(kind)}" data-edition="${esc(ev.editionNumber)}" data-date="${esc(isoDate)}"><td data-label="Edición">#${esc(ev.editionNumber)}</td><td data-label="Fecha">${esc(fmtDate(ev.date))}</td><td data-label="Estado">${statusCell(kind)}</td><td data-label="Informe">${markCell(kind, ev, 'report', 'Informe')}</td><td data-label="Emails">${markCell(kind, ev, 'emails', 'Emails')}</td><td data-label="">${actions}</td></tr>`;
+      }).join('')}</tbody></table></div><p class="vk-help" id="admin-published-empty" hidden>No hay quedadas que coincidan con el filtro.</p>`;
+      applyAdminPublishedFilters();
 
       // Select a pending row (or its Revisar button) to open it for review.
       const openPendingReview = (row) => {
@@ -6199,8 +6748,27 @@ function bindField() {
         finally { btn.disabled = false; }
       }));
 
+      host.querySelectorAll('[data-export-published]').forEach((btn) => btn.addEventListener('click', async () => {
+        const kind = btn.getAttribute('data-export-published');
+        const editionNumber = Number(btn.getAttribute('data-edition'));
+        const courseSlug = btn.getAttribute('data-course') || adminCourseSlug() || '';
+        const originalLabel = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '…';
+        try {
+          const ev = await fetchPublishedEventForExport(editionNumber, courseSlug);
+          if (kind === 'json') exportPublishedEventJson(ev, courseSlug);
+          else exportPublishedEventPdf(ev, courseSlug);
+        } catch (err) {
+          toast(`No se pudo exportar la edición #${editionNumber}: ${err?.message || 'error'}.`);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = originalLabel;
+        }
+      }));
+
       refreshPostActionState();
-    } catch { host.innerHTML = '<p class="vk-help">No se pudieron cargar.</p>'; }
+    } catch { host.innerHTML = adminRetryHtml('No se pudieron cargar las quedadas.', 'published'); }
   }
 
   loadPendingServerEvents = async () => {
@@ -6229,6 +6797,7 @@ function bindField() {
       if (!res.ok) throw new Error(data.error || 'PENDING_EVENTS_FAILED');
       const events = Array.isArray(data.events) ? data.events : [];
       _adminPendingEventsCache = events;
+      setAdminTabCount('publish', events.length);
       const count = $('admin-pending-count');
       if (count) { count.textContent = events.length ? String(events.length) : ''; count.style.display = events.length ? '' : 'none'; }
       const approvalEl = $('admin-pending-approval');
@@ -6289,7 +6858,7 @@ function bindField() {
     lastPublishPackage = pkg;
     renderPublishReview(pkg);
     renderPublishSummary();
-    const blocking = pkg.warnings.filter((w) => w === 'Falta recorrido.' || w === 'Edición inválida.' || w === 'Fecha inválida.' || w === 'No hay llegadas.');
+    const blocking = pkg.warnings.filter(isBlockingPublishWarning);
     if (blocking.length) {
       lastPublishPackage = null;
       renderPublishReview(null);
@@ -6310,7 +6879,7 @@ function bindField() {
     const d = loadDraft();
     if (isDraftCaptureBlocked(d)) { if (msg) msg.textContent = 'Este borrador ya está enviado/publicado.'; return; }
     const pkg = buildPublishPackage();
-    const blocking = pkg.warnings.filter((w) => w === 'Falta recorrido.' || w === 'Edición inválida.' || w === 'Fecha inválida.' || w === 'No hay llegadas.');
+    const blocking = pkg.warnings.filter(isBlockingPublishWarning);
     if (blocking.length) {
       lastPublishPackage = null;
       renderPublishReview(null);
@@ -6344,7 +6913,7 @@ function bindField() {
     }
     if (!result?.ok && result?.reason === 'auth') {
       if (currentUser) {
-        toast('Sesión caducada. Vuelve a iniciar sesión.');
+        toast(result.message || 'Vuelve a iniciar sesión.');
       } else {
         const pin = document.getElementById('field-pin') || document.querySelector('[name="pin"]');
         if (pin && typeof pin.focus === 'function') pin.focus();
@@ -6541,34 +7110,32 @@ function bindField() {
   }
 
   $('event-status-history-refresh')?.addEventListener('click', () => { void loadEventStatusHistory(); });
-  $('event-status-date')?.addEventListener('change', async () => {
-    const dateInput = $('event-status-date');
-    const date = dateInput?.value || '';
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
-    try {
-      const res = await fetch(`/api/5k-verde/event-status?date=${encodeURIComponent(date)}&courseSlug=${encodeURIComponent(adminCourseSlug())}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.status) return;
-      const stateInput = $('event-status-state');
-      const messageInput = $('event-status-message');
-      const statusMsg = $('event-status-msg');
-      const state = ['normal', 'warning', 'cancelled'].includes(data.status.state) ? data.status.state : 'normal';
-      if (stateInput) stateInput.value = state;
-      if (messageInput) messageInput.value = data.status.message || '';
-      if (statusMsg) statusMsg.textContent = `Estado actual de la quedada ${date}: ${state === 'cancelled' ? 'Cancelada' : state === 'warning' ? 'Aviso' : 'Normal'}.`;
-    } catch { /* keep manual form values */ }
+  $('event-status-pick')?.addEventListener('change', () => {
+    const date = $('event-status-pick')?.value || '';
+    if (!date) return;
+    const dateInput = $('event-status-date'); if (dateInput) dateInput.value = date;
+    void loadEventStatusForDate(date);
+  });
+  $('event-status-date')?.addEventListener('change', () => {
+    const date = $('event-status-date')?.value || '';
+    const pick = $('event-status-pick');
+    if (pick && Array.from(pick.options).some((o) => o.value === date)) pick.value = date;
+    else if (pick) pick.value = '';
+    void loadEventStatusForDate(date);
   });
   const eventStatusSave = $('event-status-save');
   if (eventStatusSave) {
     eventStatusSave.addEventListener('click', async () => {
       const msg = $('event-status-msg');
       const eventDate = $('event-status-date')?.value || '';
-      const editionNumber = null;
+      const picked = Array.from($('event-status-pick')?.options || []).find((o) => o.value === eventDate);
+      const editionNumber = Number(picked?.dataset.edition) || _eventStatusEdition || null;
       const state = $('event-status-state')?.value || 'normal';
       const message = $('event-status-message')?.value || '';
       if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) { if (msg) msg.textContent = 'Selecciona la fecha de la quedada.'; return; }
       try {
         eventStatusSave.disabled = true;
+        eventStatusSave.textContent = 'Guardando…';
         const csrf = await getCsrf();
         const res = await fetch('/api/5k-verde/admin/event-status', {
           method: 'PUT',
@@ -6590,6 +7157,7 @@ function bindField() {
         if (msg) msg.textContent = 'No se pudo guardar el estado de la quedada.';
       } finally {
         eventStatusSave.disabled = false;
+        eventStatusSave.textContent = 'Guardar estado de la quedada';
       }
     });
   }
@@ -6699,8 +7267,10 @@ function bindField() {
       if (extraDate) selectedDates.add(extraDate);
       if (!person) { if (msg) msg.textContent = 'Selecciona una persona del equipo.'; return; }
       if (!role) { if (msg) msg.textContent = 'Elige un rol.'; return; }
+      const rosterOldLabel = rosterAddBtn.textContent;
       try {
         rosterAddBtn.disabled = true;
+        rosterAddBtn.textContent = 'Guardando…';
         const csrf = await getCsrf();
         let addCount = 0; let delCount = 0; let lastError = '';
         // remove unchecked existing assignments
@@ -6755,6 +7325,7 @@ function bindField() {
         if (msg) msg.textContent = 'No se pudo actualizar las fechas.';
       } finally {
         rosterAddBtn.disabled = false;
+        rosterAddBtn.textContent = rosterOldLabel;
       }
     });
   }
@@ -6768,7 +7339,20 @@ function bindField() {
     const endpoint = isRaceDirector ? 'race-director-access' : 'volunteer-access';
     const body = isRaceDirector ? { isRaceDirector: !!grant } : { isVolunteer: !!grant };
     const roleLabel = isRaceDirector ? 'director de carrera' : 'voluntario (modo campo)';
+    if (!grant) {
+      const ok = await showDialog({
+        title: 'Quitar acceso',
+        message: `Se quitará el acceso de ${roleLabel} a ${runnerId}. Esta persona no perderá su cuenta ni sus datos.`,
+        confirmText: 'Quitar acceso',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    const grantBtn = $('field-access-grant');
+    const revokeBtn = $('field-access-revoke');
     try {
+      if (grantBtn) grantBtn.disabled = true;
+      if (revokeBtn) revokeBtn.disabled = true;
       const csrf = await getCsrf();
       const res = await fetch(`/api/5k-verde/admin/users/${encodeURIComponent(runnerId)}/${endpoint}`, {
         method: 'PUT',
@@ -6784,6 +7368,9 @@ function bindField() {
       toast(grant ? 'Acceso activado.' : 'Acceso quitado.');
     } catch (err) {
       if (msg) msg.textContent = err?.message === 'NOT_FOUND' ? 'Usuario no encontrado.' : 'No se pudo actualizar el acceso.';
+    } finally {
+      if (grantBtn) grantBtn.disabled = false;
+      if (revokeBtn) revokeBtn.disabled = false;
     }
   }
   $('field-access-grant')?.addEventListener('click', () => { void setUserAccess(true); });
@@ -6858,35 +7445,64 @@ function bindField() {
   }
 
   const newsManualPublish = $('news-manual-publish');
+  const markNewsDirty = () => { newsFormDirty = true; };
+  $('news-manual-title')?.addEventListener('input', markNewsDirty);
+  $('news-manual-body')?.addEventListener('input', markNewsDirty);
+  $('news-manual-cancel')?.addEventListener('click', () => {
+    resetNewsManualForm();
+    const msg = $('news-manual-msg'); if (msg) msg.textContent = '';
+  });
+  window.addEventListener('beforeunload', (event) => {
+    if (!newsFormDirty) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
   if (newsManualPublish) {
     newsManualPublish.addEventListener('click', async () => {
       const msg = $('news-manual-msg');
       const title = ($('news-manual-title')?.value || '').trim();
       const body = ($('news-manual-body')?.value || '').trim();
       if (!title) { if (msg) msg.textContent = 'Escribe un título.'; return; }
+      const wasEditing = editingNewsId;
+      const oldLabel = newsManualPublish.textContent;
       try {
         newsManualPublish.disabled = true;
+        newsManualPublish.textContent = 'Guardando…';
         const csrf = await getCsrf();
-        const res = await fetch('/api/5k-verde/admin/news', {
-          method: 'POST',
+        const res = await fetch(wasEditing ? `/api/5k-verde/admin/news/${encodeURIComponent(wasEditing)}` : '/api/5k-verde/admin/news', {
+          method: wasEditing ? 'PUT' : 'POST',
           credentials: 'same-origin',
           headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
           body: JSON.stringify({ title, body, kind: 'notice', courseSlug: adminCourseSlug(), published: true }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) { if (msg) msg.textContent = 'No se pudo publicar la noticia.'; return; }
-        const t = $('news-manual-title'); if (t) t.value = '';
-        const b = $('news-manual-body'); if (b) b.value = '';
-        if (msg) msg.textContent = 'Noticia publicada.';
+        if (!res.ok) { if (msg) msg.textContent = wasEditing ? 'No se pudo actualizar la noticia.' : 'No se pudo publicar la noticia.'; return; }
+        resetNewsManualForm();
+        if (msg) msg.textContent = wasEditing ? 'Noticia actualizada.' : 'Noticia publicada.';
         clearFetchJsonCache('/news');
         await loadAdminNews();
+        void loadAuditLogs();
       } catch {
-        if (msg) msg.textContent = 'No se pudo publicar la noticia.';
+        if (msg) msg.textContent = wasEditing ? 'No se pudo actualizar la noticia.' : 'No se pudo publicar la noticia.';
       } finally {
         newsManualPublish.disabled = false;
+        newsManualPublish.textContent = wasEditing ? 'Guardar cambios' : 'Publicar';
+        if (!wasEditing || editingNewsId) newsManualPublish.textContent = oldLabel.startsWith('Guardando') ? (wasEditing ? 'Guardar cambios' : 'Publicar') : oldLabel;
       }
     });
   }
+
+  document.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-admin-retry]');
+    if (!btn) return;
+    const action = btn.getAttribute('data-admin-retry');
+    if (action === 'news') void loadAdminNews();
+    else if (action === 'team') void loadAdminVolunteers();
+    else if (action === 'roster') void loadAdminRoster();
+    else if (action === 'published') void loadPendingServerEvents();
+    else if (action === 'audit') void loadAuditLogs();
+    else if (action === 'history') void loadEventStatusHistory();
+  });
 
 
   updateFieldTools();
@@ -7206,11 +7822,7 @@ function initPlanner() {
     const nextNews = state.newsPosts[0];
     const nextNewsIsListedStatus = nextNews && nextNews.eventDate && allChips.includes(nextNews.eventDate) && effectiveStatus(nextNews.eventDate).state !== 'normal';
     const plannerNewsHref = `${courseBase(state.courseSlug)}/news/`;
-    const nextAlertHtml = nextIso && nextSt.state !== 'normal'
-      ? `<p class="vk-planner-alert${isBlockedState(nextSt) ? ' is-cancelled' : ' is-warning'}"><strong>Próxima quedada (${esc(fmtChipDate(nextIso))}):</strong> ${esc(statusLabel(nextSt) || 'Aviso')}${nextSt.message ? ` — ${esc(nextSt.message)}` : '.'} <a href="${plannerNewsHref}">Ver novedades</a></p>`
-      : nextNews && !nextNewsIsListedStatus
-        ? `<p class="vk-planner-alert vk-planner-alert--news"><strong>Novedades:</strong> ${esc(nextNews.title)} <a href="${plannerNewsHref}">Ver noticias</a></p>`
-        : '';
+    const nextAlertHtml = '';
     host.innerHTML = `
       <div class="vk-planner-head">
         <div class="vk-planner-heading">
@@ -7218,7 +7830,7 @@ function initPlanner() {
           <h2 id="planner-title" class="vk-section-title">Próximas quedadas</h2>
         </div>
         <div class="vk-planner-head-actions">
-          <span class="vk-badge vk-planner-count">${planCount ? `${planCount} en tu plan` : 'Sin fechas guardadas'}</span>
+          ${planCount ? `<span class="vk-badge vk-planner-count">${planCount} en tu plan</span>` : ''}
           <button type="button" class="vk-btn vk-btn--sm vk-btn--subtle" data-planner-add ${shownCount >= 8 ? 'disabled' : ''}>${shownCount >= 8 ? 'Máximo 8 fechas' : 'Ver más fechas'}</button>
         </div>
       </div>
@@ -7229,7 +7841,7 @@ function initPlanner() {
         </label>`}
         <a class="vk-help vk-planner-course-link" href="${courseBase(state.courseSlug)}/">Ver recorrido</a>
       </div>
-      <p class="vk-help vk-planner-hint">Toca un sábado para añadirlo o quitarlo de tu plan. Se guarda en este dispositivo.</p>
+      <p class="vk-help vk-planner-hint">Toca un sábado para añadirlo o quitarlo de tu plan.</p>
       ${nextAlertHtml}
       <div class="vk-planner-strip" role="group" aria-label="Próximos sábados">${chips}</div>
       ${alerts ? `<div class="vk-planner-alerts">${alerts}</div>` : ''}
@@ -7238,7 +7850,7 @@ function initPlanner() {
         <ul class="vk-planner-plan-list">${planRows}</ul>
       </div>` : `<div class="vk-planner-plan vk-planner-plan--empty">
         <h3 class="vk-planner-plan-title">Tu plan</h3>
-        <p class="vk-help">Aún no has añadido fechas. Toca un sábado para empezar.</p>
+        <p class="vk-help">Toca una fecha para añadirla a tu plan.</p>
       </div>`}`;
   };
   const load = async () => {
@@ -7388,6 +8000,8 @@ async function loadPersonalHome() {
     const pbValue = r.pbSeconds != null ? fmtTime(r.pbSeconds) : '—';
     const volunteerCount = Number(r.volunteerCount) || 0;
     const nextMilestone = r.nextMilestone ?? r.milestone ?? '—';
+    const nextGoalValue = r.runsUntilNextMilestone != null ? String(r.runsUntilNextMilestone) : (r.milestone ? 'Hecho' : '—');
+    const nextGoalLabel = r.nextMilestone ? `para hito ${r.nextMilestone}` : 'Próximo hito';
     const runnerHref = r.runnerId ? `/5k-verde/parkrunner/${encodeURIComponent(r.runnerId)}/` : '/5k-verde/me/';
     host.hidden = false;
     const hasActivity = runs > 0 || volunteerCount > 0;
@@ -7407,12 +8021,12 @@ async function loadPersonalHome() {
         <a class="vk-home-stat" href="/5k-verde/activities"><strong>${runs}</strong><span>Quedadas</span></a>
         <a class="vk-home-stat" href="${runnerHref}"><strong>${pbValue}</strong><span>Mejor marca</span></a>
         <a class="vk-home-stat" href="/5k-verde/activities"><strong>${volunteerCount}</strong><span>Voluntariado</span></a>
-        <a class="vk-home-stat" href="/5k-verde/challenges"><strong>${esc(String(nextMilestone))}</strong><span>Próximo hito</span></a>
+        <a class="vk-home-stat" href="/5k-verde/challenges"><strong>${esc(nextGoalValue)}</strong><span>${esc(nextGoalLabel)}</span></a>
       </div>
       ${latestHtml}
       ${chartHtml}
       ${hasActivity
-        ? `<div class="vk-progress-list">${progress.join('')}</div>`
+        ? `<details class="vk-home-progress"><summary>Progreso y hitos</summary><div class="vk-progress-list">${progress.join('')}</div></details>`
         : '<p class="vk-home-empty">Aún no tienes quedadas. Cuando termines una, verás aquí tu resumen y tu progreso.</p>'}`;
   } catch {
     host.hidden = true;
@@ -7678,13 +8292,14 @@ async function loadAdminVolunteers() {
     });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 || data.error === 'UNAUTHORIZED') {
-      host.innerHTML = '<p class="vk-help">Sesión caducada. Vuelve a iniciar sesión como admin.</p>';
+      host.innerHTML = adminRetryHtml('Sesión caducada. Vuelve a iniciar sesión como admin.', 'team');
       select.innerHTML = '<option value="">Inicia sesión como admin</option>';
       if (accessSelect) accessSelect.innerHTML = '<option value="">Inicia sesión como admin</option>';
       return;
     }
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     adminVolunteers = Array.isArray(data.volunteers) ? data.volunteers : [];
+    setAdminTabCount('roster', adminVolunteers.length);
     select.innerHTML = !adminVolunteers.length
       ? '<option value="">Primero añade una persona al equipo</option>'
       : `<option value="">Selecciona una persona…</option>${adminVolunteers.map((v) => `<option value="${esc(v.id)}">${esc(volunteerLabel(v))} · ${esc(v.defaultRole || 'Voluntario')}</option>`).join('')}`;
@@ -7737,7 +8352,7 @@ async function loadAdminVolunteers() {
       } catch { toast('No se pudo quitar del equipo.'); }
     }));
   } catch {
-    host.innerHTML = '<p class="vk-help">No se pudo cargar el equipo voluntario.</p>';
+    host.innerHTML = adminRetryHtml('No se pudo cargar el equipo voluntario.', 'team');
     select.innerHTML = '<option value="">No se pudo cargar</option>';
   }
 }
@@ -7795,7 +8410,7 @@ async function loadAdminRoster() {
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 || data.error === 'UNAUTHORIZED') {
       setFieldToken('', '');
-      host.innerHTML = '<p class="vk-help">Sesión caducada. Vuelve a iniciar sesión como admin.</p>';
+      host.innerHTML = adminRetryHtml('Sesión caducada. Vuelve a iniciar sesión como admin.', 'roster');
       adminRosterDates = [];
       renderSelectedVolunteerAssignments();
       return;
@@ -7844,12 +8459,13 @@ async function loadAdminRoster() {
       } catch { toast('No se pudo quitar del roster.'); }
     }));
   } catch {
-    host.innerHTML = '<p class="vk-help">No se pudo cargar el roster.</p>';
+    host.innerHTML = adminRetryHtml('No se pudo cargar el roster.', 'roster');
   }
 }
 
 function activateAdminTab(tab, focus = false, persist = true) {
-  const buttons = Array.from(document.querySelectorAll('[data-admin-tab]'));
+  const allButtons = Array.from(document.querySelectorAll('[data-admin-tab]'));
+  const buttons = allButtons.filter((b) => !b.hidden);
   if (!buttons.length) return;
   const next = buttons.some((b) => b.dataset.adminTab === tab) ? tab : buttons[0].dataset.adminTab;
   if (persist) try { localStorage.setItem('fkv_admin_tab', next); } catch {}
@@ -7863,14 +8479,14 @@ function activateAdminTab(tab, focus = false, persist = true) {
   document.querySelectorAll('[data-admin-panel]').forEach((p) => { p.hidden = p.dataset.adminPanel !== next; });
   if (next === 'publish') { renderPublishSummary(); renderAdminPublishSummary(); }
   if (next === 'roster') { void loadAdminVolunteers(); void loadAdminRoster(); }
-  if (next === 'status') void loadEventStatusHistory();
+  if (next === 'status') { void loadEventStatusChoices(); void loadEventStatusHistory(); }
 }
 document.querySelectorAll('[data-admin-tab]').forEach((btn) => {
   btn.addEventListener('click', () => activateAdminTab(btn.dataset.adminTab));
   btn.addEventListener('keydown', (event) => {
     if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
-    const buttons = Array.from(document.querySelectorAll('[data-admin-tab]'));
+    const buttons = Array.from(document.querySelectorAll('[data-admin-tab]:not([hidden])'));
     const index = buttons.indexOf(btn);
     let nextIndex = index;
     if (event.key === 'ArrowRight') nextIndex = (index + 1) % buttons.length;

@@ -483,6 +483,35 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  router.put('/admin/news/:id', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
+    const id = String(req.params.id || '').trim();
+    if (!/^[a-fA-F0-9]{24}$/.test(id)) return res.status(400).json({ ok: false, error: 'INVALID_ID' });
+    const parsed = newsPostSchema.safeParse({ ...(req.body || {}), kind: req.body?.kind || 'notice', published: true });
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const post = await newsRepo.updatePost(id, {
+        title: parsed.data.title,
+        body: parsed.data.body || '',
+        updatedByRunnerId: req.fivekField?.runnerId || '',
+      });
+      if (!post) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'news.update',
+          targetType: 'news_post',
+          targetId: id,
+          summary: `Admin updated news: ${post.title || ''}`.slice(0, 200),
+          metadata: { courseSlug: post.courseSlug || '' },
+        });
+      } catch { /* ignore */ }
+      return res.json({ ok: true, post: { id: String(post._id), title: post.title, body: post.body || '' } });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'NEWS_UPDATE_FAILED' });
+    }
+  });
+
   router.delete('/admin/news/:id', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
     const id = String(req.params.id || '').trim();
     if (!/^[a-fA-F0-9]{24}$/.test(id)) return res.status(400).json({ ok: false, error: 'INVALID_ID' });
