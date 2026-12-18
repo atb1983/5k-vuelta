@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Modo campo · 5K La Vuelta Verde</title>
+  <meta name="description" content="Cronometraje, escaneo QR y sincronización de 5K La Vuelta Verde">
+  <meta name="theme-color" content="#1f7a45">
+  <link rel="icon" href="/5k-verde/img/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/5k-verde/css/fivek-verde.css">
+  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t='dark';}document.documentElement.dataset.theme=t;}catch(e){}})();</script>
+</head>
+<body>
+  <a class="vk-skip" href="#main">Saltar al contenido</a>
+  <header class="vk-header">
+    <a class="vk-brand" href="/5k-verde/" aria-label="5K La Vuelta Verde"><img class="vk-brand-mark" src="/5k-verde/img/logo.svg" alt="" width="36" height="36" aria-hidden="true"><span>La Vuelta Verde</span></a>
+    <nav class="vk-nav" aria-label="Principal">
+      <a href="/5k-verde/courses">Recorridos</a>
+      <a href="/5k-verde/walk" hidden>Walk</a>
+      <a href="/5k-verde/news">Noticias</a>
+      <a href="/5k-verde/results/">Resultados</a>
+      <a href="/5k-verde/volunteer">Voluntariado</a>
+      <a href="/5k-verde/about">Sobre 5K La Vuelta Verde</a>
+      <a href="/5k-verde/me" class="vk-nav-account">Mi perfil</a>
+    </nav>
+  </header>
+
+  <main class="vk-main" id="main">
+    <div class="vk-page-head vk-page-head--compact">
+      <div>
+        <p class="vk-eyebrow">Operaciones</p>
+        <h1>Panel de campo</h1>
+      </div>
+      <p class="vk-help vk-page-head-note">El borrador se guarda en este dispositivo.</p>
+    </div>
+
+    <section class="vk-card vk-auth-card" id="field-auth-card">
+      <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>Acceso</h2>
+      <p class="vk-help">PIN de voluntariado o administración.</p>
+      <form id="field-auth-form" class="vk-form" method="post" action="">
+        <label>PIN<input name="pin" type="password" autocomplete="current-password" required></label>
+        <label>ID operador (opcional)<input name="operatorRunnerId" autocomplete="off"></label>
+        <button class="vk-btn vk-btn-primary" type="submit"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>Entrar</button>
+      </form>
+    </section>
+
+    <div id="field-tools" class="vk-admin-shell" hidden>
+      <div class="vk-session-bar vk-session-bar--compact">
+        <div class="vk-session-info">
+          <p class="vk-help vk-session-role" id="field-session-role" role="status"></p>
+          <p class="vk-help" id="runners-cache-status" role="status"></p>
+          <p class="vk-help vk-vol-identity" id="vol-identity" role="status"></p>
+        </div>
+        <div class="vk-session-bar-actions">
+          <div class="vk-tabs vk-tabs--mode" role="tablist" aria-label="Modo">
+            <button id="tab-field" class="vk-tab" type="button" role="tab" aria-selected="true" aria-controls="field-panel" tabindex="0">Campo</button>
+            <button id="tab-admin" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-panel" hidden tabindex="-1">Admin</button>
+          </div>
+          <button id="field-logout" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>Cerrar sesión</button>
+        </div>
+      </div>
+
+      <div id="field-panel" class="vk-admin-panel" role="tabpanel" aria-labelledby="tab-field" tabindex="0">
+        <div class="vk-stepper" aria-label="Pasos de campo">
+          <button class="vk-step is-current" data-step="1" type="button"><span class="vk-step-num">1</span><span class="vk-step-title">Datos</span><small>Recorrido y edición</small></button>
+          <button class="vk-step" data-step="2" type="button"><span class="vk-step-num">2</span><span class="vk-step-title">Voluntarios</span><small>Créditos con QR o ID</small></button>
+          <button class="vk-step" data-step="3" type="button"><span class="vk-step-num">3</span><span class="vk-step-title">Cronómetro</span><small>Marca llegadas</small></button>
+          <button class="vk-step" data-step="4" type="button"><span class="vk-step-num">4</span><span class="vk-step-title">Asignar</span><small>QR o ID</small></button>
+          <button class="vk-step" data-step="5" type="button"><span class="vk-step-num">5</span><span class="vk-step-title">Publicar</span><small>Revisar y subir</small></button>
+        </div>
+
+        <section class="vk-card" id="event-setup-card">
+          <div id="event-setup-summary" hidden>
+            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg></span>Quedada</h2>
+            <p class="vk-help" id="event-summary-text" role="status"></p>
+            <div class="vk-actions">
+              <button id="event-edit" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Editar quedada</button>
+              <button id="event-new" class="vk-btn vk-btn-primary" type="button" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>Crear nueva quedada</button>
+              <a id="event-results-link" class="vk-btn" href="#" target="_blank" rel="noopener noreferrer" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg>Ver resultados</a>
+              <button class="vk-btn vk-btn--danger-outline" type="button" data-clear-draft><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>Borrar borrador</button>
+            </div>
+          </div>
+          <div id="event-setup-form-wrap">
+            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg></span>Datos de la quedada</h2>
+            <p class="vk-help">Revisa recorrido, edición y fecha. Después añade los voluntarios antes de cronometrar.</p>
+            <div id="event-setup-fields"></div>
+          </div>
+        </section>
+
+        <div id="field-mode" hidden>
+          <div id="timer-panel" role="tabpanel" aria-label="Cronómetro">
+            <section class="vk-card vk-timer-card">
+              <div class="vk-timer-head">
+                <div>
+                  <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/></svg></span>Cronómetro</h2>
+                  <p class="vk-help" id="sw-split" role="status" aria-live="polite"></p>
+                </div>
+              </div>
+              <div class="vk-timer-display vk-timer-tap" id="sw-tap" role="button" tabindex="0" aria-label="Registrar llegada con el tiempo actual">
+                <div id="stopwatch">00:00</div>
+                <span class="vk-timer-tap-hint">Toca para registrar una llegada</span>
+              </div>
+              <p class="vk-help vk-sw-count" id="sw-count" role="status" aria-live="polite">0 llegadas registradas</p>
+              <div class="vk-actions vk-timer-actions">
+                <button id="sw-start" class="vk-btn vk-btn-primary vk-btn-lg" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>Iniciar</button>
+                <button id="sw-lap" class="vk-btn vk-btn-lg" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/></svg>Registrar llegada</button>
+                <button id="sw-reset" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reiniciar</button>
+              </div>
+              <div class="vk-field-settings">
+                <label class="vk-check-inline"><input id="field-sound" type="checkbox" checked> Sonido</label>
+                <label class="vk-check-inline"><input id="field-vibe" type="checkbox" checked> Vibración</label>
+                <button id="vol-id-edit" class="vk-btn vk-btn--sm" type="button">Mi QR de voluntario</button>
+              </div>
+              <div class="vk-timer-footer">
+                <button id="sw-go-assign" class="vk-btn" type="button">Asignar llegadas</button>
+              </div>
+            </section>
+          </div>
+
+          <div id="arrivals-panel" role="tabpanel" aria-label="Llegadas" hidden>
+            <section class="vk-card">
+              <div class="vk-arrivals-head">
+                <div>
+                  <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/></svg></span>Llegadas</h2>
+                  <p id="manual-add-hint" class="vk-help vk-arrivals-next" role="status"></p>
+                </div>
+              </div>
+              <div class="vk-mini-timer" id="mini-timer-bar">
+                <div class="vk-mini-timer-left">
+                  <span class="vk-mini-timer-label">Cronómetro</span>
+                  <div class="vk-mini-timer-time" id="mini-stopwatch">00:00</div>
+                </div>
+                <div class="vk-mini-timer-actions">
+                  <button id="mini-sw-lap" class="vk-btn vk-btn-primary vk-btn--sm" type="button">+ Llegada</button>
+                  <button id="mini-sw-toggle" class="vk-btn vk-btn--sm" type="button">Iniciar</button>
+                </div>
+              </div>
+              <datalist id="known-runners"></datalist>
+              <div class="vk-arrivals-assign">
+                <label class="vk-arrivals-assign-field" for="manual-runner">
+                  <span class="vk-arrivals-label" id="manual-assign-label">Asignar a la siguiente llegada</span>
+                </label>
+                <div class="vk-arrivals-input-row">
+                  <input id="manual-runner" list="known-runners" placeholder="ID o nombre" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" maxlength="20" aria-label="ID o nombre del participante">
+                  <button id="manual-add" class="vk-btn vk-btn-primary" type="button" aria-label="Asignar"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span class="vk-btn-text">Asignar</span></button>
+                  <button id="open-scanner" class="vk-btn" type="button" aria-label="Escanear QR"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg><span class="vk-btn-text">Escanear QR</span></button>
+                  <button id="manual-mark-unknown" class="vk-btn" type="button" aria-label="Marcar la siguiente llegada sin QR"><span class="vk-btn-text">Sin QR</span></button>
+                </div>
+              </div>
+              <div id="finishers-draft"></div>
+              <p id="draft-msg" class="vk-help vk-arrivals-draft-msg" role="status"></p>
+              <div class="vk-actions vk-arrivals-footer">
+                <button id="sync-draft" class="vk-btn vk-btn-primary" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>Completar y revisar</button>
+              </div>
+            </section>
+          </div>
+
+          <div id="scanner-panel" role="tabpanel" aria-label="Escáner QR" hidden>
+            <section class="vk-card">
+              <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg></span>Escáner QR</h2>
+              <p class="vk-help">Escanea el QR del corredor y el token de posición. El orden es libre.</p>
+              <p class="vk-scan-feedback" id="scan-feedback" role="status" aria-live="polite">Listo para escanear.</p>
+              <p class="vk-help vk-scan-pending">Corredor pendiente: <strong id="scan-runner-pending">—</strong> · Token pendiente: <strong id="scan-token-pending">—</strong></p>
+              <div id="qr-reader"></div>
+              <div class="vk-actions vk-actions--tight"><button id="scanner-back-arrivals" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>Volver a llegadas</button></div>
+            </section>
+          </div>
+
+          <div id="volunteers-panel" role="tabpanel" aria-label="Voluntarios" hidden>
+            <section class="vk-card">
+              <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Voluntarios</h2>
+              <p class="vk-help">Da crédito a quienes ayudaron en esta quedada. Escanea el QR de su perfil o escribe su ID.</p>
+              <div class="vk-volunteer-add-row">
+                <label class="vk-volunteer-add-field" for="volunteer-manual-id">
+                  <span class="vk-help">ID del voluntario</span>
+                  <input id="volunteer-manual-id" type="text" list="known-runners" placeholder="Ej. V123456" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" maxlength="20">
+                </label>
+                <div class="vk-volunteer-add-field vk-volunteer-role-field">
+                  <span class="vk-help">Roles</span>
+                  <details class="vk-role-picker" id="volunteer-role-picker">
+                    <summary class="vk-role-picker-summary" id="volunteer-role-summary">Voluntario</summary>
+                    <div class="vk-role-picker-popover" id="volunteer-role">
+                      <label class="vk-role-check"><input type="checkbox" name="volunteer-role" value="Voluntario" checked> Voluntario</label>
+                      <label class="vk-role-check"><input type="checkbox" name="volunteer-role" value="Cronometrador"> Cronometrador</label>
+                      <label class="vk-role-check"><input type="checkbox" name="volunteer-role" value="Escáner"> Escáner</label>
+                      <label class="vk-role-check"><input type="checkbox" name="volunteer-role" value="Meta"> Meta</label>
+                    </div>
+                  </details>
+                </div>
+                <div class="vk-actions vk-actions--tight vk-volunteer-add-actions">
+                  <button id="volunteer-manual-add" class="vk-btn" type="button" disabled>Añadir ID</button>
+                  <button id="publish-add-volunteer-qr" class="vk-btn vk-btn-primary" type="button">Escanear QR</button>
+                </div>
+              </div>
+              <p id="publish-volunteers-msg" class="vk-help" role="status"></p>
+              <div id="publish-volunteers-list" class="vk-publish-volunteers-list"></div>
+              <div class="vk-actions vk-volunteers-footer">
+                <button id="volunteers-continue" class="vk-btn vk-btn-primary" type="button">Continuar: cronómetro</button>
+              </div>
+            </section>
+          </div>
+
+          <div id="publish-panel" role="tabpanel" aria-label="Revisar y enviar" hidden>
+            <section class="vk-card">
+              <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></span>Revisar y enviar</h2>
+              <p class="vk-help" id="publish-intro">Revisa el resumen, valida los datos y envía al admin.</p>
+              <div id="publish-summary" class="vk-card vk-card--inset"></div>
+              <div id="publish-review-box" class="vk-card vk-card--inset" hidden></div>
+              <p id="publish-msg" class="vk-publish-status" role="status" aria-live="polite"></p>
+              <div class="vk-actions vk-publish-actions">
+                <button id="publish-validate" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M8 12l3 3 5-6"></path></svg>Validar datos</button>
+                <button id="publish-scan-event" class="vk-btn" type="button" hidden>Escanear QR del evento</button>
+                <button id="publish-export" class="vk-btn vk-btn--subtle" type="button">Exportar / compartir</button>
+                <button id="publish-submit-review" class="vk-btn vk-btn-primary" type="button">Enviar para revisión del admin</button>
+              </div>
+              <p id="publish-event-qr-msg" class="vk-help" role="status"></p>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <div id="admin-panel" class="vk-admin-panel" role="tabpanel" aria-labelledby="tab-admin" hidden>
+        <section class="vk-card vk-admin-course-card vk-admin-course-card--compact">
+          <div class="vk-admin-course-row">
+            <label class="vk-admin-course-select">
+              <span class="vk-admin-course-select-label">Recorrido</span>
+              <select id="admin-course-slug" class="vk-admin-course-select-input"></select>
+            </label>
+            <div class="vk-admin-course-meta">
+              <span class="vk-help vk-status-line" style="margin:0;">Estado: <span id="admin-course-status-badge" class="vk-badge">Normal</span></span>
+              <button id="course-status-edit" class="vk-btn vk-btn--sm" type="button">Editar estado</button>
+              <a id="admin-course-view-link" class="vk-btn vk-btn--sm" href="/5k-verde/course/ciudad-real-playa-park/" target="_blank" rel="noopener noreferrer">Ver página</a>
+            </div>
+          </div>
+          <div id="course-status-editor" class="vk-card vk-card--inset" hidden style="margin-top:.75rem;">
+            <div class="vk-form vk-form--wide">
+              <label>Estado del recorrido<select id="news-status-state"><option value="normal">Normal (sin aviso)</option><option value="ongoing">Quedada en curso</option><option value="cancelled">Quedada cancelada</option></select></label>
+              <label>Mensaje (opcional)<input id="news-status-message" maxlength="500" placeholder="Ej. Cancelado por lluvia fuerte"></label>
+              <div class="vk-actions">
+                <button id="news-status-save" class="vk-btn vk-btn-primary" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>Guardar estado</button>
+                <button id="course-status-cancel" class="vk-btn" type="button">Cancelar</button>
+              </div>
+              <p id="news-status-msg" class="vk-help" role="status"></p>
+            </div>
+          </div>
+          <p id="admin-pending-approval" class="vk-help" hidden></p>
+        </section>
+
+        <div class="vk-tabs vk-tabs--admin" role="tablist" aria-label="Secciones de administración">
+          <button id="admin-tab-btn-publish" class="vk-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="admin-tab-publish" data-admin-tab="publish" tabindex="0">Publicación</button>
+          <button id="admin-tab-btn-news" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-news" data-admin-tab="news" tabindex="-1">Noticias</button>
+          <button id="admin-tab-btn-status" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-status" data-admin-tab="status" tabindex="-1">Estado</button>
+          <button id="admin-tab-btn-roster" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-roster" data-admin-tab="roster" tabindex="-1">Voluntarios</button>
+          <button id="admin-tab-btn-maint" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-maint" data-admin-tab="maint" tabindex="-1">Mantenimiento</button>
+          <button id="admin-tab-btn-audit" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-audit" data-admin-tab="audit" tabindex="-1">Auditoría</button>
+          <span class="vk-tabs-sep" aria-hidden="true"></span>
+          <button id="admin-tab-btn-sim" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-sim" data-admin-tab="sim" tabindex="-1">Simulación</button>
+        </div>
+
+        <div id="admin-tab-news" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-news" data-admin-panel="news" hidden>
+          <div class="vk-grid vk-grid--2">
+            <section class="vk-card">
+              <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8z"/></svg></span>Publicar noticia</h2>
+              <p class="vk-help">Publica una noticia o aviso. <a id="admin-news-view-link" href="/5k-verde/news" target="_blank" rel="noopener noreferrer">Ver página de noticias</a></p>
+              <div class="vk-form">
+                <label>Título<input id="news-manual-title" maxlength="200" placeholder="Ej. Próximo 5K el sábado"></label>
+                <label>Texto<textarea id="news-manual-body" rows="5" maxlength="20000" placeholder="Escribe la noticia o aviso…"></textarea></label>
+                <div class="vk-actions"><button id="news-manual-publish" class="vk-btn vk-btn-primary" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>Publicar noticia</button></div>
+                <p id="news-manual-msg" class="vk-help" role="status"></p>
+              </div>
+            </section>
+          </div>
+
+          <section class="vk-card">
+            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg></span>Noticias publicadas</h2>
+            <div id="admin-news-list"><p class="vk-help">Cargando…</p></div>
+          </section>
+        </div>
+
+        <div id="admin-tab-status" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-status" data-admin-panel="status" hidden>
+          <section class="vk-card">
+            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg></span>Estado de una quedada (fecha)</h2>
+            <p class="vk-help">Para quedadas futuras o ya creadas.</p>
+            <div class="vk-form">
+              <label>Fecha de la quedada<input id="event-status-date" type="date"></label>
+              <label>Estado<select id="event-status-state"><option value="normal">Normal</option><option value="warning">Aviso</option><option value="cancelled">Cancelado</option></select></label>
+              <label>Mensaje (opcional)<input id="event-status-message" maxlength="500" placeholder="Ej. Salida retrasada 10 min"></label>
+              <div class="vk-actions"><button id="event-status-save" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>Guardar estado de la quedada</button></div>
+              <p id="event-status-msg" class="vk-help" role="status"></p>
+            </div>
+          </section>
+          <section class="vk-card">
+            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg></span>Noticias publicadas</h2>
+            <div id="admin-news-list-status"><p class="vk-help">Cargando…</p></div>
+          </section>
+        </div>
+
+        <div id="admin-tab-roster" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-roster" data-admin-panel="roster" hidden>
+          <section class="vk-card">
+            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Próximo equipo voluntario</h2>
+            <p class="vk-help">Asigna personas voluntarias a fechas futuras. Se muestran en la página de Voluntariado.</p>
+            <div class="vk-form">
+              <label>Fecha de la quedada<input id="roster-date" type="date"></label>
+              <label>Rol<input id="roster-role" type="text" list="roster-roles" maxlength="60" placeholder="Ej. Cronometrador"></label>
+              <datalist id="roster-roles">
+                <option value="Voluntario"></option>
+                <option value="Cronometrador"></option>
+                <option value="Escáner"></option>
+                <option value="Meta"></option>
+                <option value="Director de carrera"></option>
+                <option value="Revisión del recorrido"></option>
+                <option value="Montaje"></option>
+                <option value="Cierre"></option>
+              </datalist>
+              <label>ID del voluntario (opcional)<input id="roster-runner-id" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="Ej. V123456"></label>
+              <label>Nombre visible (si no hay ID)<input id="roster-name" type="text" maxlength="120" placeholder="Ej. Ana García"></label>
+              <div class="vk-actions"><button id="roster-add" class="vk-btn vk-btn-primary" type="button">Añadir al roster</button></div>
+              <p id="roster-msg" class="vk-help" role="status"></p>
+            </div>
+          </section>
+          <section class="vk-card">
+            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg></span>Roster futuro</h2>
+            <div id="admin-roster-list"><p class="vk-help">Cargando…</p></div>
+          </section>
+        </div>
+
+        <div id="admin-tab-publish" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-publish" data-admin-panel="publish">
+          <section class="vk-card">
+            <div class="vk-publish-head">
+              <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></span>Publicación y revisión</h2>
+              <p class="vk-help">Revisa el borrador enviado en este dispositivo, valida los datos y publica cuando esté listo.</p>
+            </div>
+
+            <div class="vk-actions" style="margin:.75rem 0;" id="admin-publish-nav" hidden>
+              <button id="admin-publish-back" class="vk-btn" type="button">← Volver a la lista</button>
+            </div>
+
+            <details class="vk-card vk-publish-block vk-card--inset vk-admin-qr-details" id="admin-event-qr-block" hidden>
+              <summary class="vk-publish-details-summary vk-admin-qr-summary">
+                <span>
+                  <span class="vk-admin-qr-title">QR del evento</span>
+                  <span class="vk-help">El equipo de campo lo escanea en “Revisar y enviar” para confirmar la edición y la fecha.</span>
+                </span>
+              </summary>
+              <div class="vk-event-qr-wrap">
+                <div id="admin-event-qr" class="vk-event-qr"></div>
+                <div>
+                  <code id="admin-event-qr-code" class="vk-runner-code"></code>
+                  <p class="vk-help" id="admin-event-qr-label"></p>
+                  <label class="vk-admin-course-select" style="margin-top:.5rem;">
+                    <span class="vk-admin-course-select-label">Edición</span>
+                    <select id="admin-publish-edition" class="vk-admin-course-select-input"><option value="">Selecciona una edición…</option></select>
+                  </label>
+                  <div class="vk-actions" style="margin-top:.6rem;">
+                    <button id="admin-event-qr-download" class="vk-btn vk-btn--sm" type="button" disabled>Descargar QR PNG</button>
+                    <button id="admin-event-qr-print" class="vk-btn vk-btn--sm" type="button" disabled>Imprimir QR</button>
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <div id="admin-pending-inline" class="vk-card vk-publish-block vk-card--inset" hidden></div>
+
+            <div class="vk-card vk-publish-block vk-card--inset" id="admin-published-block" style="margin-top:.75rem;">
+              <div class="vk-actions vk-actions--between" style="align-items:center;gap:.75rem;">
+                <div>
+                  <p class="vk-kicker" style="margin:0;">Recorrido</p>
+                  <h3 style="margin:.15rem 0 0;">Quedadas y envíos</h3>
+                </div>
+              </div>
+              <p class="vk-help" data-status-note="1" style="margin:.35rem 0 0;">Pendientes de aprobación y quedadas publicadas. El informe/emails marcan lo realizado desde este dispositivo.</p>
+              <div id="admin-published-list" class="vk-publish-results" style="margin-top:.75rem;"><p class="vk-help">Cargando…</p></div>
+            </div>
+
+            <div id="admin-publish-detail" hidden>
+            <div id="admin-publish-summary" class="vk-card vk-publish-summary vk-card--inset"><p class="vk-help">Cargando resumen…</p></div>
+
+            <section class="vk-card vk-publish-block" id="admin-volunteers-block">
+              <h3>Voluntarios</h3>
+              <p class="vk-help">Revisa los IDs y roles con crédito antes de publicar.</p>
+              <div id="admin-volunteers-list" class="vk-publish-results"></div>
+            </section>
+
+            <div class="vk-publish-grid">
+              <section class="vk-card vk-publish-block">
+                <h3>1. Revisar datos</h3>
+                <p class="vk-help">Comprueba llegadas, tiempos e IDs/nombres antes de publicar.</p>
+                <div id="admin-publish-results" class="vk-publish-results"></div>
+              </section>
+
+              <section class="vk-card vk-publish-block">
+                <h3>2. Validar</h3>
+                <p class="vk-help">Comprueba avisos (pendientes, tiempos, duplicados) antes de publicar.</p>
+                <div id="admin-publish-review-box" class="vk-card vk-card--inset" hidden></div>
+                <div class="vk-actions">
+                  <button id="admin-publish-review" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg>Validar datos</button>
+                </div>
+                <p id="admin-publish-msg" class="vk-publish-status" role="status" aria-live="polite"></p>
+              </section>
+            </div>
+
+            <div class="vk-publish-grid">
+              <section class="vk-card vk-publish-block" id="publish-step-3">
+                <h3>3. Publicar</h3>
+                <p class="vk-help">Publica la edición validada en la web.</p>
+                <div class="vk-actions">
+                  <button id="publish-upload" class="vk-btn vk-btn-primary" type="button" disabled><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9z"/></svg>Publicar</button>
+                  <a id="publish-view-results" class="vk-btn" href="#" target="_blank" rel="noopener noreferrer" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg>Ver resultados</a>
+                </div>
+              </section>
+
+              <div id="publish-admin-actions" class="vk-card vk-publish-block">
+                <h3>4. Después de publicar</h3>
+                <p class="vk-help">Acciones sobre la edición publicada.</p>
+
+                <div class="vk-actions">
+                  <button id="export-wa" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4"/><path d="M15.4 6.5l-6.8 4"/></svg><span class="vk-btn-label">Exportar WhatsApp</span></button>
+                  <button id="publish-generate-report" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h8"/></svg><span class="vk-btn-label">Generar informe</span></button>
+                  <button id="publish-send-emails" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></svg><span class="vk-btn-label">Enviar emails a finishers</span></button>
+                </div>
+                <p id="publish-post-msg" class="vk-help" role="status"></p>
+              </div>
+            </div>
+            </div>
+            <div id="publish-pending-server" hidden>
+              <span id="admin-pending-count" class="vk-badge" style="display:none"></span>
+              <button id="admin-load-pending" class="vk-btn" type="button" hidden>Cargar pendientes</button>
+              <div id="admin-pending-list" class="vk-publish-results" hidden></div>
+              <p id="admin-pending-msg" class="vk-help" role="status" hidden></p>
+            </div>
+          </section>
+        </div>
+
+        <div id="admin-tab-sim" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-sim" data-admin-panel="sim" hidden>
+          <section class="vk-card">
+            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg></span>Simulación</h2>
+            <p class="vk-help">Genera una quedada simulada (borrador local con 8 participantes ficticios) para revisarla antes de publicar.</p>
+            <div class="vk-actions"><button id="simulate-event" class="vk-btn" type="button" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>Simular quedada completada</button></div>
+            <p id="simulate-msg" class="vk-help" role="status"></p>
+            <div id="simulate-event-summary" class="vk-card vk-card--inset" hidden></div>
+
+            <hr class="vk-divider">
+
+            <h3>Datos simulados</h3>
+            <p class="vk-help">Los borrados solo afectan datos simulados.</p>
+            <div class="vk-form">
+              <label>Edición simulada<select id="delete-sim-event-edition"><option value="">Selecciona una edición…</option></select></label>
+              <div class="vk-actions">
+                <button id="delete-sim-event-btn" class="vk-btn vk-btn--danger-outline" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>Eliminar quedada simulada</button>
+                <button id="delete-sim-users-btn" class="vk-btn vk-btn--danger-outline" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>Eliminar usuarios simulados</button>
+              </div>
+              <p id="delete-sim-msg" class="vk-help" role="status"></p>
+            </div>
+          </section>
+        </div>
+
+        <div id="admin-tab-maint" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-maint" data-admin-panel="maint" hidden>
+          <section class="vk-card">
+            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-2.5-2.5z"/></svg></span>Mantenimiento</h2>
+            <p class="vk-help">Copia de seguridad y limpieza de datos de prueba.</p>
+            <h3>Backup</h3>
+            <p class="vk-help">Descarga una copia JSON de las colecciones 5K (sin contraseñas ni tokens de acceso).</p>
+            <div class="vk-actions"><button id="backup-download-btn" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>Descargar backup 5K</button></div>
+            <p id="backup-msg" class="vk-help" role="status"></p>
+          </section>
+        </div>
+
+        <div id="admin-tab-audit" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-audit" data-admin-panel="audit" hidden>
+          <section class="vk-card" id="audit-section">
+            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h6"/></svg></span>Auditoría reciente</h2>
+            <div class="vk-actions vk-actions--between vk-audit-toolbar">
+              <span id="audit-count" class="vk-badge">—</span>
+              <button id="audit-refresh-btn" class="vk-btn vk-btn--sm" type="button">Actualizar</button>
+            </div>
+            <div id="audit-logs"><p class="vk-help">Cargando…</p></div>
+            <div class="vk-actions"><button id="audit-prune-btn" class="vk-btn vk-btn--danger-outline" type="button">Limpiar registros antiguos</button></div>
+            <p id="audit-prune-msg" class="vk-help" role="status"></p>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="vk-dialog" class="vk-dialog-backdrop" hidden>
+    <div class="vk-dialog" role="dialog" aria-modal="true" aria-labelledby="vk-dialog-title" aria-describedby="vk-dialog-message" tabindex="-1">
+      <h2 id="vk-dialog-title"></h2>
+      <p id="vk-dialog-message"></p>
+      <div class="vk-actions">
+        <button id="vk-dialog-cancel" class="vk-btn" type="button">Cancelar</button>
+        <button id="vk-dialog-confirm" class="vk-btn vk-btn-primary" type="button">Aceptar</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="vk-footer" hidden>
+    <section class="vk-footer-block" aria-label="Patrocinadores">
+      <p class="vk-footer-title">Colaboran</p>
+      <div class="vk-sponsors" id="vk-sponsors"><a href="https://trip-dialed-app.onrender.com/" target="_blank" rel="noopener noreferrer"><img src="/5k-verde/assets/trip-dialer-logo.svg" alt="Trip Dialer"></a></div>
+    </section>
+    <nav class="vk-footer-links" aria-label="Enlaces legales">
+      <a href="/5k-verde/contact">Contacto</a>
+      <a href="/5k-verde/privacy">Privacidad</a>
+      <a href="/5k-verde/cookies">Cookies</a>
+      <a href="/5k-verde/terms">Términos y condiciones</a>
+      <a href="/5k-verde/safeguarding">Protección de menores y salvaguarda</a>
+    </nav>
+    <nav class="vk-footer-social" aria-label="Redes sociales">
+      <a href="#" data-social="instagram" target="_blank" rel="noopener noreferrer">Instagram</a>
+      <a href="#" data-social="facebook" target="_blank" rel="noopener noreferrer">Facebook</a>
+      <a href="#" data-social="x" target="_blank" rel="noopener noreferrer">X</a>
+      <a href="#" data-social="youtube" target="_blank" rel="noopener noreferrer">YouTube</a>
+    </nav>
+    <p class="vk-footer-note">© <span id="vk-year"></span> 5K La Vuelta Verde. Iniciativa comunitaria independiente, no afiliada a parkrun.</p>
+  </footer>
+  <script src="/5k-verde/js/main.js" type="module"></script>
+</body>
+</html>

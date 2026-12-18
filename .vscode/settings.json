@@ -1,0 +1,30 @@
+{
+  "VsCodeTaskButtons.showCounter": true,
+  "VsCodeTaskButtons.tasks": [
+    {
+      "label": "$(package) Install",
+      "task": "5K: Install",
+      "tooltip": "npm install"
+    },
+    {
+      "label": "$(debug-restart) Restart Server",
+      "task": "5K: Restart Server",
+      "tooltip": "Restart the local 5K server"
+    },
+    {
+      "label": "$(beaker) Tests",
+      "task": "5K: Run Tests",
+      "tooltip": "npm test"
+    },
+    {
+      "label": "$(pulse) Smoke",
+      "task": "5K: Smoke Test",
+      "tooltip": "npm run smoke"
+    },
+    {
+      "label": "$(device-mobile) Build APK",
+      "task": "5K: Build Android APK",
+      "tooltip": "Build Android APK"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "courses": [
+    {
+      "id": "ciudad-real-playa-park",
+      "name": "Ciudad Real - Playa Park",
+      "locationName": "Ciudad Real - Playa Park",
+      "distanceKm": 5
+    }
+  ]
+}

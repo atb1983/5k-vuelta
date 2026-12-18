@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <!-- Background Sky Gradient -->
+    <linearGradient id="skyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4F95FF"/>
+      <stop offset="55%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+
+    <!-- App Tile Inner Highlight -->
+    <linearGradient id="tileGloss" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Mountain Gradients -->
+    <linearGradient id="mountRear" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#BFDBFE"/>
+      <stop offset="100%" stop-color="#93C5FD"/>
+    </linearGradient>
+
+    <linearGradient id="mountFront" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#EFF6FF"/>
+      <stop offset="100%" stop-color="#DBEAFE"/>
+    </linearGradient>
+
+    <!-- Sun Glow Gradient -->
+    <radialGradient id="sunGlow" cx="40%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="50%" stop-color="#FACC15"/>
+      <stop offset="100%" stop-color="#EAB308"/>
+    </radialGradient>
+
+    <!-- Robot Chassis Gradients -->
+    <linearGradient id="botBody" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+
+    <linearGradient id="botScreen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+
+    <linearGradient id="botMetal" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#64748B"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+
+    <linearGradient id="botCyan" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+
+    <clipPath id="squircleClip">
+      <rect x="16" y="16" width="480" height="480" rx="108"/>
+    </clipPath>
+  </defs>
+
+  <style>
+    .stroke-bold { stroke: #0F172A; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+    .stroke-mid  { stroke: #0F172A; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+    .stroke-thin { stroke: #0F172A; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+
+  <!-- ================= CONTAINER ================= -->
+  <g clip-path="url(#squircleClip)">
+    <!-- Sky Background -->
+    <rect x="16" y="16" width="480" height="480" fill="url(#skyGrad)"/>
+    <rect x="16" y="16" width="480" height="240" fill="url(#tileGloss)"/>
+
+    <!-- ================= FULL LOGO LANDSCAPE ================= -->
+    <g id="official-logo-backdrop">
+      <!-- Sky Stars -->
+      <circle cx="115" cy="135" r="2.5" fill="#FFFFFF" opacity="0.8"/>
+      <circle cx="180" cy="105" r="2" fill="#FFFFFF" opacity="0.6"/>
+      <circle cx="295" cy="118" r="2.5" fill="#FFFFFF" opacity="0.7"/>
+      <circle cx="375" cy="165" r="3" fill="#FFFFFF" opacity="0.9"/>
+
+      <!-- Sun -->
+      <circle cx="340" cy="155" r="38" fill="url(#sunGlow)"/>
+
+      <!-- Big Mountain (Right) -->
+      <polygon points="275,120 425,355 125,355" fill="url(#mountRear)" opacity="0.95"/>
+
+      <!-- Small Mountain (Left) -->
+      <polygon points="175,195 285,360 65,360" fill="url(#mountFront)"/>
+    </g>
+
+    <!-- Base Gradient Shadow Bar -->
+    <rect x="16" y="440" width="480" height="56" fill="#1D4ED8" opacity="0.4"/>
+
+    <!-- ================= COMPACT ROBOT (Bottom Center Anchor) ================= -->
+    <g id="mini-robot" transform="translate(256, 388) scale(0.65)">
+      <!-- Ground Shadow -->
+      <ellipse cx="0" cy="115" rx="140" ry="16" fill="#0F172A" opacity="0.28"/>
+
+      <!-- Side Ear Bolts -->
+      <rect x="-165" y="-30" width="24" height="60" rx="8" fill="url(#botMetal)" class="stroke-bold"/>
+      <rect x="141" y="-30" width="24" height="60" rx="8" fill="url(#botMetal)" class="stroke-bold"/>
+
+      <!-- Center Antenna -->
+      <line x1="0" y1="-120" x2="0" y2="-175" class="stroke-bold"/>
+      <circle cx="0" cy="-182" r="16" fill="url(#botCyan)" class="stroke-mid"/>
+      <circle cx="-5" cy="-187" r="4.5" fill="#FFFFFF"/>
+
+      <!-- Head Chassis -->
+      <rect x="-145" y="-120" width="290" height="235" rx="70" fill="url(#botBody)" class="stroke-bold"/>
+      <path d="M -95 -95 Q 0 -115 95 -95" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/>
+
+      <!-- Screen Visor -->
+      <rect x="-115" y="-88" width="230" height="170" rx="46" fill="url(#botScreen)" class="stroke-mid"/>
+      <path d="M -85 -70 Q 0 -84 85 -70" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" opacity="0.18"/>
+
+      <!-- Left Eye -->
+      <g id="eye-left">
+        <ellipse cx="-55" cy="-10" rx="24" ry="30" fill="url(#botCyan)"/>
+        <circle cx="-63" cy="-21" r="8.5" fill="#FFFFFF"/>
+        <circle cx="-45" cy="2" r="4" fill="#FFFFFF"/>
+      </g>
+
+      <!-- Right Eye -->
+      <g id="eye-right">
+        <ellipse cx="55" cy="-10" rx="24" ry="30" fill="url(#botCyan)"/>
+        <circle cx="47" cy="-21" r="8.5" fill="#FFFFFF"/>
+        <circle cx="65" cy="2" r="4" fill="#FFFFFF"/>
+      </g>
+
+      <!-- Cheerful Blushes -->
+      <ellipse cx="-82" cy="32" rx="11" ry="6" fill="#38BDF8" opacity="0.5"/>
+      <ellipse cx="82" cy="32" rx="11" ry="6" fill="#38BDF8" opacity="0.5"/>
+
+      <!-- Smile -->
+      <path d="M -18 34 Q 0 48 18 34" fill="none" stroke="#38BDF8" stroke-width="5.5" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

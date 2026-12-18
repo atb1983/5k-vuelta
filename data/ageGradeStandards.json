@@ -1,0 +1,38 @@
+{
+  "note": "Approximate reference table for pre-launch development only. Replace with officially licensed WMA age-grading standards and record source/license before production use.",
+  "version": 1,
+  "unit": "seconds",
+  "distanceKm": 5,
+  "standards": {
+    "Male": {
+      "20": 840,
+      "25": 840,
+      "30": 855,
+      "35": 876,
+      "40": 906,
+      "45": 942,
+      "50": 984,
+      "55": 1032,
+      "60": 1086,
+      "65": 1152,
+      "70": 1230,
+      "75": 1326,
+      "80": 1452
+    },
+    "Female": {
+      "20": 990,
+      "25": 990,
+      "30": 996,
+      "35": 1020,
+      "40": 1056,
+      "45": 1104,
+      "50": 1158,
+      "55": 1224,
+      "60": 1302,
+      "65": 1398,
+      "70": 1518,
+      "75": 1680,
+      "80": 1908
+    }
+  }
+}

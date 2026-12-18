@@ -1,0 +1,6253 @@
+import { filterAndSortFinishers } from './event-table.js';
+import { qrSvgDataUrl, qrPngDataUrl } from './qr.js';
+import { geojsonToLatLngs, parseGpxTrack, decodePolyline, cumulativeDistances, pointAtDistance, haversineMeters } from './course-track.js';
+import { buildSimulatedFinishers } from './simulate-event.js';
+import { parseTimeInput, arrivalSplitSeconds, linkArrivalToRunner } from './field-timing.js';
+
+const THEME_KEY = 'fkv_theme';
+const SUN_ICON = '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
+const MOON_ICON = '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+const ICON_PATHS = {
+  checkCircle: '<circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/>',
+  alert: '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  xCircle: '<circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6"/><path d="M9 9l6 6"/>',
+  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/>',
+  flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
+  box: '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v8"/>',
+  trash: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+};
+function svgIcon(name) {
+  return `<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
+}
+function getPreferredTheme() {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {}
+  return 'dark';
+}
+function syncThemeToggles() {
+  const t = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  document.querySelectorAll('.vk-theme-toggle').forEach((btn) => {
+    const label = btn.querySelector('.vk-theme-toggle-label');
+    if (label) {
+      const icon = btn.querySelector('svg');
+      if (icon) icon.outerHTML = t === 'dark' ? SUN_ICON : MOON_ICON;
+      else btn.insertAdjacentHTML('afterbegin', t === 'dark' ? SUN_ICON : MOON_ICON);
+      label.textContent = t === 'dark' ? 'Modo claro' : 'Modo oscuro';
+    } else {
+      btn.innerHTML = t === 'dark' ? SUN_ICON : MOON_ICON;
+    }
+    btn.setAttribute('aria-label', t === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+    btn.title = t === 'dark' ? 'Modo claro' : 'Modo oscuro';
+  });
+}
+function applyTheme(theme) {
+  const t = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem(THEME_KEY, t); } catch {}
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', t === 'dark' ? '#0f1713' : '#1f7a45');
+  syncThemeToggles();
+}
+function bindThemeToggle(btn) {
+  if (!btn || btn.dataset.themeBound) return;
+  btn.dataset.themeBound = '1';
+  btn.addEventListener('click', () => {
+    const cur = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    applyTheme(cur === 'dark' ? 'light' : 'dark');
+  });
+}
+function initThemeToggle() {
+  const nav = document.querySelector('.vk-nav') || document.querySelector('.vk-header');
+  if (nav && !document.getElementById('theme-toggle')) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'theme-toggle';
+    btn.className = 'vk-theme-toggle';
+    nav.appendChild(btn);
+  }
+  document.querySelectorAll('.vk-theme-toggle').forEach(bindThemeToggle);
+  applyTheme(getPreferredTheme());
+}
+
+function initMobileBottomNav() {
+  if (!location.pathname.startsWith('/5k-verde')) return;
+  if (document.querySelector('.vk-bottom-nav')) return;
+  const path = location.pathname.replace(/\/+$/, '') || '/';
+  const is = (href) => {
+    const h = href.replace(/\/+$/, '');
+    return path === h || (h !== '/5k-verde' && path.startsWith(h + '/'));
+  };
+  const mkIcon = (paths) => `<svg class="vk-bottom-nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+  const isAdminPage = is('/5k-verde/admin');
+
+  const nav = document.createElement('nav');
+  nav.className = 'vk-bottom-nav';
+  nav.setAttribute('aria-label', 'Navegación móvil');
+
+  const sheet = document.createElement('div');
+  sheet.className = 'vk-more-sheet';
+  sheet.id = 'vk-more-sheet';
+  sheet.hidden = true;
+
+  if (isAdminPage) {
+    const stepMeta = [
+      { step: 1, key: 'step1', label: 'Datos', icon: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>' },
+      { step: 2, key: 'step2', label: 'Volunt.', icon: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
+      { step: 3, key: 'step3', label: 'Crono', icon: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/>' },
+      { step: 4, key: 'step4', label: 'Asignar', icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/>' },
+      { step: 5, key: 'step5', label: 'Enviar', icon: '<path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9z"/>' },
+    ];
+    const adminTabs = [
+
+      { key: 'publish', label: 'Publicar', icon: '<path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9z"/>' },
+      { key: 'news', label: 'Noticias', icon: '<path d="M4 4h13v16H7a3 3 0 0 1-3-3V4Z"/><path d="M17 8h3v9a3 3 0 0 1-3 3"/><path d="M8 8h5M8 12h5"/>' },
+      { key: 'status', label: 'Estado', icon: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>' },
+      { key: 'roster', label: 'Voluntarios', icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/>' },
+    ];
+
+    const isFieldMode = () => {
+      const p = document.getElementById('field-panel');
+      return !!p && !p.hidden;
+    };
+    const currentAdminTab = () => document.querySelector('[data-admin-tab].is-active')?.dataset.adminTab || 'publish';
+    const stepEl = (n) => document.querySelector(`.vk-stepper .vk-step[data-step="${n}"]`);
+    const goFieldStep = (n) => {
+      if (stepEl(n)?.classList.contains('is-locked')) return;
+      document.getElementById('tab-field')?.click();
+      if (n === 1) {
+        const nd = (typeof loadDraft === 'function') ? loadDraft() : null;
+        if (nd && isDraftSubmitted(nd)) { toast('Evento enviado: los datos están bloqueados mientras espera aprobación.'); return; }
+        if (nd) { nd.eventConfirmed = false; nd.editRequested = true; saveDraft(nd); renderDraft(); }
+      } else if (n === 2) { renderPublishVolunteers(); setFieldSubTab('volunteers'); }
+      else if (n === 3) setFieldSubTab('timer');
+      else if (n === 4) setFieldSubTab('arrivals');
+      else if (n === 5) { renderPublishSummary(); setFieldSubTab('publish'); }
+      syncAll();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    const goAdmin = (tab) => {
+      document.getElementById('tab-admin')?.click();
+      if (typeof activateAdminTab === 'function') activateAdminTab(tab);
+      syncAll();
+    };
+    const goFieldMode = () => { document.getElementById('tab-field')?.click(); syncAll(); };
+
+    const renderNav = () => {
+      const field = isFieldMode();
+      nav.innerHTML = field
+        ? stepMeta.map((s) => {
+            const locked = stepEl(s.step)?.classList.contains('is-locked');
+            const done = stepEl(s.step)?.classList.contains('is-done');
+            const current = stepEl(s.step)?.classList.contains('is-current');
+            const cls = `vk-bottom-nav-item${current ? ' is-active' : ''}${locked ? ' is-locked' : ''}${done ? ' is-done' : ''}`;
+            return `<button type="button" class="${cls}" data-step-nav="${s.step}" ${locked ? 'disabled aria-disabled="true"' : ''}${current ? ' aria-current="step"' : ''}>${mkIcon(s.icon)}<span class="vk-bottom-nav-label">${s.label}</span></button>`;
+          }).join('') + `<button type="button" class="vk-bottom-nav-item vk-bottom-more-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="vk-more-sheet">${mkIcon('<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>')}<span class="vk-bottom-nav-label">Más</span></button>`
+        : (() => {
+            const adminTab = currentAdminTab();
+            const moreActive = ['maint', 'audit', 'sim'].includes(adminTab);
+            return adminTabs.map((t) => {
+              const active = t.key === 'fieldmode' ? false : (adminTab === t.key);
+              return `<button type="button" class="vk-bottom-nav-item${active ? ' is-active' : ''}" data-admin-key="${t.key}"${active ? ' aria-current="page"' : ''}>${mkIcon(t.icon)}<span class="vk-bottom-nav-label">${t.label}</span></button>`;
+            }).join('') + `<button type="button" class="vk-bottom-nav-item vk-bottom-more-btn${moreActive ? ' is-active' : ''}" aria-haspopup="dialog" aria-expanded="false" aria-controls="vk-more-sheet">${mkIcon('<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>')}<span class="vk-bottom-nav-label">Más</span></button>`;
+          })();
+    };
+
+    const renderSheet = () => {
+      const field = isFieldMode();
+      const adminTab = currentAdminTab();
+      const adminMore = [
+        { key: 'maint', label: 'Mantenimiento', icon: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-2.5-2.5z"/>' },
+        { key: 'audit', label: 'Auditoría', icon: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h6"/>' },
+        { key: 'sim', label: 'Simulación', icon: '<circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>' },
+      ];
+      const modeSwitch = field
+        ? `<button type="button" class="vk-more-sheet-link" data-admin-key="adminmode">${mkIcon('<path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>')}<span>Modo admin</span></button>`
+        : `<button type="button" class="vk-more-sheet-link" data-admin-key="fieldmode">${mkIcon('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/>')}<span>Modo campo</span></button>`;
+      const extra = field ? '' : adminMore.map((m) => {
+        const active = adminTab === m.key;
+        return `<button type="button" class="vk-more-sheet-link${active ? ' is-active' : ''}" data-admin-key="${m.key}"${active ? ' aria-current="page"' : ''}>${mkIcon(m.icon)}<span>${m.label}</span></button>`;
+      }).join('');
+      sheet.innerHTML = `
+        <div class="vk-more-sheet-backdrop" data-more-close></div>
+        <div class="vk-more-sheet-panel" role="dialog" aria-modal="true" aria-label="Más opciones">
+          <div class="vk-more-sheet-handle" aria-hidden="true"></div>
+          <div class="vk-more-sheet-head">
+            <span class="vk-more-sheet-title">Más</span>
+            <button type="button" class="vk-more-sheet-close" data-more-close aria-label="Cerrar"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+          </div>
+          <div class="vk-more-sheet-links">
+            ${field ? `<div class="vk-more-sheet-settings">
+              <p class="vk-more-sheet-settings-title">Ajustes de campo</p>
+              <label class="vk-more-sheet-setting-check"><input id="sheet-field-sound" type="checkbox"> <span>Sonido</span></label>
+              <label class="vk-more-sheet-setting-check"><input id="sheet-field-vibe" type="checkbox"> <span>Vibración</span></label>
+              ${currentUser?.runnerId ? '' : `<button type="button" id="sheet-vol-id-edit" class="vk-more-sheet-link">${mkIcon('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M20 14v3"/><path d="M20 20h-3"/><path d="M14 20h.01"/>')}<span>Mi QR de voluntario</span></button>`}
+            </div>` : ''}
+            ${modeSwitch}
+            ${extra}
+            <a class="vk-more-sheet-link" href="/5k-verde/">${mkIcon('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>')}<span>Volver al sitio</span></a>
+            <button type="button" class="vk-more-sheet-link" data-action="logout">${mkIcon('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>')}<span>Cerrar sesión</span></button>
+            <button type="button" class="vk-more-sheet-link vk-more-theme-toggle vk-theme-toggle" aria-label="Cambiar tema">
+              ${SUN_ICON}<span class="vk-theme-toggle-label">Modo claro</span>
+            </button>
+          </div>
+        </div>`;
+      sheet.querySelectorAll('.vk-theme-toggle').forEach(bindThemeToggle);
+      syncThemeToggles();
+      if (field) {
+        const prefs = typeof readFieldPrefs === 'function' ? readFieldPrefs() : {};
+        const soundEl = sheet.querySelector('#sheet-field-sound');
+        const vibeEl = sheet.querySelector('#sheet-field-vibe');
+        if (soundEl) {
+          soundEl.checked = prefs.sound !== false;
+          soundEl.addEventListener('change', (e) => {
+            if (typeof writeFieldPrefs === 'function') writeFieldPrefs({ ...readFieldPrefs(), sound: !!e.target.checked });
+            const main = document.getElementById('field-sound');
+            if (main) main.checked = !!e.target.checked;
+          });
+        }
+        if (vibeEl) {
+          vibeEl.checked = prefs.vibrate !== false;
+          vibeEl.addEventListener('change', (e) => {
+            if (typeof writeFieldPrefs === 'function') writeFieldPrefs({ ...readFieldPrefs(), vibrate: !!e.target.checked });
+            const main = document.getElementById('field-vibe');
+            if (main) main.checked = !!e.target.checked;
+          });
+        }
+        sheet.querySelector('#sheet-vol-id-edit')?.addEventListener('click', () => {
+          closeMore();
+          document.getElementById('vol-id-edit')?.click();
+        });
+      }
+    };
+
+    const closeMore = () => {
+      sheet.hidden = true;
+      const moreBtn = nav.querySelector('.vk-bottom-more-btn');
+      if (moreBtn) moreBtn.setAttribute('aria-expanded', 'false');
+    };
+    const openMore = () => {
+      renderSheet();
+      sheet.hidden = false;
+      const moreBtn = nav.querySelector('.vk-bottom-more-btn');
+      if (moreBtn) moreBtn.setAttribute('aria-expanded', 'true');
+      sheet.querySelector('.vk-more-sheet-close')?.focus();
+    };
+    const syncAll = () => {
+      renderNav();
+      if (!sheet.hidden) renderSheet();
+      // keep more-btn aria state
+      const moreBtn = nav.querySelector('.vk-bottom-more-btn');
+      if (moreBtn) moreBtn.setAttribute('aria-expanded', sheet.hidden ? 'false' : 'true');
+    };
+
+    nav.addEventListener('click', (e) => {
+      const stepBtn = e.target.closest('[data-step-nav]');
+      if (stepBtn) { goFieldStep(Number(stepBtn.dataset.stepNav)); return; }
+      const adminBtn = e.target.closest('[data-admin-key]');
+      if (adminBtn) {
+        const key = adminBtn.dataset.adminKey;
+        if (key === 'fieldmode') goFieldMode();
+        else goAdmin(key);
+        return;
+      }
+      if (e.target.closest('.vk-bottom-more-btn')) { sheet.hidden ? openMore() : closeMore(); }
+    });
+    sheet.addEventListener('click', (e) => {
+      if (e.target.closest('[data-more-close]')) { closeMore(); return; }
+      const action = e.target.closest('[data-action]');
+      if (action?.dataset.action === 'logout') { closeMore(); document.getElementById('field-logout')?.click(); return; }
+      const btn = e.target.closest('[data-admin-key]');
+      if (!btn) return;
+      const key = btn.dataset.adminKey;
+      if (key === 'adminmode') { document.getElementById('tab-admin')?.click(); closeMore(); syncAll(); return; }
+      if (key === 'fieldmode') { goFieldMode(); closeMore(); return; }
+      goAdmin(key);
+      closeMore();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !sheet.hidden) { closeMore(); nav.querySelector('.vk-bottom-more-btn')?.focus(); }
+    });
+
+    nav.classList.add('vk-bottom-nav--field');
+    document.body.appendChild(nav);
+    document.body.appendChild(sheet);
+    window.__vkBottomNavSync = syncAll;
+    syncAll();
+    return;
+  }
+
+  // Default (public) nav: different tabs for guests and logged-in users.
+  const guestTabs = [
+    { href: '/5k-verde/', label: 'Inicio', icon: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>' },
+    { href: '/5k-verde/courses', label: 'Recorridos', icon: '<circle cx="6.5" cy="18.5" r="2.5"/><circle cx="17.5" cy="5.5" r="2.5"/><path d="M9 18.5h4.5a3.5 3.5 0 0 0 0-7h-3a3.5 3.5 0 0 1 0-7H15"/>' },
+    { href: '/5k-verde/results/', label: 'Resultados', icon: '<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M7 8H5.5a2 2 0 0 1 0-4H7"/><path d="M17 8h1.5a2 2 0 0 0 0-4H17"/>' },
+    { href: '/5k-verde/news', label: 'Noticias', icon: '<path d="M4 4h13v16H7a3 3 0 0 1-3-3V4Z"/><path d="M17 8h3v9a3 3 0 0 1-3 3"/><path d="M8 8h5M8 12h5"/>' },
+    { href: '/5k-verde/login', label: 'Entrar', icon: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/>' },
+  ];
+  const userTabs = [
+    { href: '/5k-verde/', label: 'Inicio', icon: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>' },
+    { href: '/5k-verde/activities', label: 'Actividades', icon: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>' },
+    { href: '/5k-verde/challenges', label: 'Retos', icon: '<path d="M12 2l3 7 7 .6-5.3 4.6 1.6 6.8L12 17l-6.3 4 1.6-6.8L2 9.6 9 9z"/>' },
+    { href: '/5k-verde/qr', label: 'QR', icon: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M20 14v3"/><path d="M20 20h-3"/><path d="M14 20h.01"/>' },
+    { href: '/5k-verde/me', label: 'Perfil', icon: '<path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/>' },
+  ];
+  const guestMore = [
+    { href: '/5k-verde/volunteer', label: 'Voluntariado', icon: '<path d="M20.8 8.6a4.5 4.5 0 0 0-7.8-3L12 6.6l-1-1a4.5 4.5 0 0 0-7.8 3c0 1.5.6 2.9 1.7 3.9L12 19.4l7.1-6.9c1.1-1 1.7-2.4 1.7-3.9Z"/>' },
+    { href: '/5k-verde/about', label: 'Sobre 5K', icon: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>' },
+  ];
+  const userMore = [
+    { href: '/5k-verde/courses', label: 'Recorridos', icon: '<circle cx="6.5" cy="18.5" r="2.5"/><circle cx="17.5" cy="5.5" r="2.5"/><path d="M9 18.5h4.5a3.5 3.5 0 0 0 0-7h-3a3.5 3.5 0 0 1 0-7H15"/>' },
+    { href: '/5k-verde/results/', label: 'Resultados', icon: '<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M7 8H5.5a2 2 0 0 1 0-4H7"/><path d="M17 8h1.5a2 2 0 0 0 0-4H17"/>' },
+    { href: '/5k-verde/news', label: 'Noticias', icon: '<path d="M4 4h13v16H7a3 3 0 0 1-3-3V4Z"/><path d="M17 8h3v9a3 3 0 0 1-3 3"/><path d="M8 8h5M8 12h5"/>' },
+    { href: '/5k-verde/volunteer', label: 'Voluntariado', icon: '<path d="M20.8 8.6a4.5 4.5 0 0 0-7.8-3L12 6.6l-1-1a4.5 4.5 0 0 0-7.8 3c0 1.5.6 2.9 1.7 3.9L12 19.4l7.1-6.9c1.1-1 1.7-2.4 1.7-3.9Z"/>' },
+    { href: '/5k-verde/about', label: 'Sobre 5K', icon: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>' },
+    { href: '/5k-verde/admin', label: 'Modo admin', adminOnly: true, icon: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>' },
+  ];
+  const moreBtnHtml = (active) => `<button type="button" class="vk-bottom-nav-item vk-bottom-more-btn${active ? ' is-active' : ''}" aria-haspopup="dialog" aria-expanded="false" aria-controls="vk-more-sheet">${mkIcon('<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>')}<span class="vk-bottom-nav-label">Más</span></button>`;
+  const renderPublicNav = (authed) => {
+    const tabs = authed ? userTabs : guestTabs;
+    const moreItems = (authed ? userMore : guestMore).filter((m) => !m.adminOnly || currentUser?.isAdmin === true);
+    const moreActive = moreItems.some((m) => is(m.href));
+    nav.innerHTML = tabs.map((t) => {
+      const active = is(t.href);
+      return `<a class="vk-bottom-nav-item${active ? ' is-active' : ''}" href="${t.href}"${active ? ' aria-current="page"' : ''}>${mkIcon(t.icon)}<span class="vk-bottom-nav-label">${t.label}</span></a>`;
+    }).join('') + moreBtnHtml(moreActive);
+    sheet.innerHTML = `
+      <div class="vk-more-sheet-backdrop" data-more-close></div>
+      <div class="vk-more-sheet-panel" role="dialog" aria-modal="true" aria-label="Más opciones">
+        <div class="vk-more-sheet-handle" aria-hidden="true"></div>
+        <div class="vk-more-sheet-head">
+          <span class="vk-more-sheet-title">Más</span>
+          <button type="button" class="vk-more-sheet-close" data-more-close aria-label="Cerrar"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="vk-more-sheet-links">
+          ${moreItems.map((m) => {
+            const active = is(m.href);
+            return `<a class="vk-more-sheet-link${active ? ' is-active' : ''}" href="${m.href}"${active ? ' aria-current="page"' : ''}>${mkIcon(m.icon)}<span>${m.label}</span></a>`;
+          }).join('')}
+          <button type="button" class="vk-more-sheet-link vk-more-theme-toggle vk-theme-toggle" aria-label="Cambiar tema">
+            ${SUN_ICON}<span class="vk-theme-toggle-label">Modo claro</span>
+          </button>
+        </div>
+      </div>`;
+    sheet.querySelectorAll('.vk-theme-toggle').forEach(bindThemeToggle);
+    syncThemeToggles();
+    const b = nav.querySelector('.vk-bottom-more-btn');
+    if (b) b.setAttribute('aria-expanded', sheet.hidden ? 'false' : 'true');
+  };
+  renderPublicNav(false);
+  document.body.appendChild(nav);
+  document.body.appendChild(sheet);
+  window.__vkBottomNavSetAuth = (authed) => renderPublicNav(!!authed);
+  fetchCurrentUser().then(() => window.__vkBottomNavSetAuth(true)).catch(() => window.__vkBottomNavSetAuth(false));
+
+  const closeMore = () => {
+    sheet.hidden = true;
+    const b = nav.querySelector('.vk-bottom-more-btn');
+    if (b) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('is-active'); }
+  };
+  const openMore = () => {
+    sheet.hidden = false;
+    const b = nav.querySelector('.vk-bottom-more-btn');
+    if (b) { b.setAttribute('aria-expanded', 'true'); b.classList.add('is-active'); }
+    syncThemeToggles();
+    sheet.querySelector('.vk-more-sheet-close')?.focus();
+  };
+  nav.addEventListener('click', (e) => {
+    if (!e.target.closest('.vk-bottom-more-btn')) return;
+    sheet.hidden ? openMore() : closeMore();
+  });
+  sheet.addEventListener('click', (e) => { if (e.target.closest('[data-more-close]')) closeMore(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.hidden) { closeMore(); nav.querySelector('.vk-bottom-more-btn')?.focus(); } });
+}
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function statCardIcon(label) {
+  const k = String(label || '').toLowerCase();
+  const icons = {
+    'carreras': '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
+    '5ks completados': '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
+    'mejor tiempo': '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/>',
+    'mejor posición': '<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/>',
+    'mejor age grade': '<path d="M3 3v18h18"/><path d="M18 9l-5 5-4-4-3 3"/>',
+    'próximo hito': '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
+    'hito': '<path d="M12 2l3 7 7 .6-5.3 4.6 1.6 6.8L12 17l-6.3 4 1.6-6.8L2 9.6 9 9z"/>',
+    'ediciones': '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+    'corredores': '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    'récord': '<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 8H5a2 2 0 0 1 0-4h2"/><path d="M17 8h2a2 2 0 0 0 0-4h-2"/>',
+  };
+  const body = icons[k] || '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2 2"/>';
+  return `<span class="vk-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${body}</svg></span>`;
+}
+let milestoneSeq = 0;
+function milestoneBadge(n, opts = {}) {
+  const num = Number(n);
+  if (!Number.isFinite(num)) return esc(n);
+  const isVol = opts.type === 'volunteer';
+  const cls = opts.className ? ` ${opts.className}` : '';
+  const kindCls = isVol ? 'vk-milestone--volunteer' : 'vk-milestone--run';
+  const label = isVol ? `Hito de voluntariado ${num}` : `Hito ${num}`;
+  const uid = `vk-ms-${++milestoneSeq}`;
+  const fontSize = num >= 100 ? 13 : 16;
+  const common = `class="vk-badge vk-badge--milestone ${isVol ? 'vk-badge--volunteer' : ''} vk-milestone--${num} ${kindCls}${cls}" data-milestone="${num}" data-milestone-type="${isVol ? 'volunteer' : 'run'}" title="${esc(label)}" aria-label="${esc(label)}"`;
+  if (isVol) {
+    return `<span ${common}><svg class="vk-milestone-svg" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="22" class="vk-milestone-vol-fill"></circle><circle cx="24" cy="24" r="22" class="vk-milestone-vol-ring"></circle><circle cx="24" cy="24" r="17.5" class="vk-milestone-vol-ring vk-milestone-vol-ring--inner"></circle><text x="24" y="27" text-anchor="middle" class="vk-milestone-vol-text" style="font-size:${fontSize}px">${num}</text><defs><path id="${uid}" d="M10.5 30.5a15.5 15.5 0 0 0 27 0"></path></defs><text class="vk-milestone-vol-label"><textPath href="#${uid}" startOffset="50%" text-anchor="middle">VOLUNTARIO</textPath></text></svg></span>`;
+  }
+  return `<span ${common}><svg class="vk-milestone-svg" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><rect x="4" y="4" width="40" height="40" rx="13" class="vk-milestone-fill"></rect><rect x="6.6" y="6.6" width="34.8" height="34.8" rx="10.6" class="vk-milestone-run-ring"></rect><text x="24" y="32" text-anchor="middle" class="vk-milestone-run-text" style="font-size:${fontSize}px">${num}</text></svg></span>`;
+}
+function statCard(label, value, opts = {}) {
+  const val = opts.html ? String(value ?? '') : esc(value);
+  return `<div class="vk-card vk-stat-card"><div class="vk-stat-label">${statCardIcon(label)}<span>${esc(label)}</span></div><div class="vk-stat-value">${val}</div></div>`;
+}
+const DEFAULT_COURSE_SLUG = 'ciudad-real-playa-park';
+const COURSE_PREF_KEY = 'fkv_selected_course';
+let courseCatalogCache = null;
+function rememberSelectedCourse(slug) {
+  const clean = String(slug || '').trim().toLowerCase();
+  if (!clean) return;
+  try { localStorage.setItem(COURSE_PREF_KEY, clean); } catch {}
+}
+function currentCourseSlug() {
+  const parts = location.pathname.split('/').filter(Boolean);
+  const i = parts.indexOf('course');
+  if (i >= 0 && parts[i + 1]) {
+    const slug = parts[i + 1].trim().toLowerCase();
+    rememberSelectedCourse(slug);
+    return slug;
+  }
+  const q = new URLSearchParams(location.search).get('courseSlug');
+  if (q) {
+    const slug = q.trim().toLowerCase();
+    rememberSelectedCourse(slug);
+    return slug;
+  }
+  try {
+    const saved = localStorage.getItem(COURSE_PREF_KEY);
+    if (saved) return saved;
+  } catch {}
+  return DEFAULT_COURSE_SLUG;
+}
+async function loadCourseCatalog() {
+  if (Array.isArray(courseCatalogCache)) return courseCatalogCache;
+  try {
+    const data = await fetchJson('/api/5k-verde/courses');
+    courseCatalogCache = Array.isArray(data.courses)
+      ? data.courses.filter((c) => c && (c.slug || c.id)).map((c) => ({ slug: String(c.slug || c.id), name: String(c.name || c.locationName || c.slug || c.id) }))
+      : [];
+  } catch {
+    courseCatalogCache = [];
+  }
+  return courseCatalogCache;
+}
+function courseBase(slug = currentCourseSlug()) { return `/5k-verde/course/${encodeURIComponent(slug)}`; }
+function courseResultsBase(slug = currentCourseSlug()) { return `${courseBase(slug)}/results`; }
+const fmtTime = (sec) => {
+  if (typeof sec !== 'number' || !Number.isFinite(sec)) return '—';
+  const total = Math.round(sec);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2,'0')}`;
+};
+const fmtDate = (iso) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).slice(0,10);
+  return d.toLocaleDateString('es-ES');
+};
+const weekdayLabel = (iso) => {
+  if (!iso) return '';
+  const d = new Date(String(iso).slice(0, 10) + 'T00:00:00');
+  if (Number.isNaN(d.getTime())) return '';
+  const day = d.toLocaleDateString('es-ES', { weekday: 'long' });
+  return day ? day.charAt(0).toUpperCase() + day.slice(1) : '';
+};
+const fmtDateWithWeekday = (iso) => {
+  if (!iso) return '—';
+  const base = fmtDate(iso);
+  const day = weekdayLabel(iso);
+  return day ? `${base} (${day})` : base;
+};
+const fmtPace = (sec) => {
+  if (typeof sec !== 'number' || !Number.isFinite(sec) || sec <= 0) return '—';
+  const total = Math.round(sec);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2,'0')}/km`;
+};
+function formatAgeGroup(code) {
+  const m = String(code || '').match(/^([JSV])([MW])(.+)$/);
+  if (!m) return String(code || '');
+  const female = m[2] === 'W';
+  const labels = { J: female ? 'Júnior F' : 'Júnior M', S: female ? 'Sénior F' : 'Sénior M', V: female ? 'Veterana' : 'Veterano' };
+  return `${labels[m[1]] || m[1]} ${m[3]}`;
+}
+
+async function fetchJson(url, opts) {
+  const res = await fetch(url, { headers: { 'Accept': 'application/json' }, ...opts });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status, data });
+  return data;
+}
+
+async function loadHome() {
+  const summaryEl = $('summary-counters');
+  const nextEl = $('next-event');
+  const homeStatus = $('home-status');
+  if (!summaryEl && !nextEl && !homeStatus) return;
+  try {
+    const slug = currentCourseSlug();
+    const catalog = await loadCourseCatalog();
+    const courseName = catalog.find((c) => c.slug === slug)?.name || 'Ciudad Real - Playa Park';
+    try {
+      const news = await fetchJson(`/api/5k-verde/news?courseSlug=${encodeURIComponent(slug)}`);
+      const st = news.status || {};
+      if (homeStatus) {
+        const newsHref = `${courseBase(slug)}/news/`;
+        if (st.state === 'cancelled') {
+          homeStatus.hidden = false;
+          homeStatus.className = 'vk-card vk-status vk-status--cancelled';
+          homeStatus.innerHTML = `<h2>Quedada cancelada</h2><p>${esc(st.message || 'La próxima quedada está cancelada.')}</p><p><a href="${newsHref}">Más información</a></p>`;
+        } else if (st.state === 'ongoing') {
+          homeStatus.hidden = false;
+          homeStatus.className = 'vk-card vk-status vk-status--ongoing';
+          homeStatus.innerHTML = `<h2>Quedada en curso</h2><p>${esc(st.message || 'La quedada está en curso ahora mismo.')}</p><p><a href="${newsHref}">Ver noticias</a></p>`;
+        } else {
+          homeStatus.hidden = true; homeStatus.innerHTML = '';
+        }
+      }
+    } catch { /* optional */ }
+    const data = await fetchJson(`/api/5k-verde/summary?courseSlug=${encodeURIComponent(slug)}`);
+    if (nextEl) {
+      const ev = data.latest;
+      const evSlug = ev?.courseSlug || slug;
+      const evCourseName = catalog.find((c) => c.slug === evSlug)?.name || ev?.locationName || courseName;
+      const heroLink = $('hero-route-link');
+      if (heroLink) heroLink.href = `${courseBase(slug)}/`;
+      nextEl.hidden = !ev;
+      if (ev) {
+        nextEl.innerHTML = `<p class="vk-eyebrow"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1"/><path d="M17 6h3a2 2 0 0 1-2 4h-1"/></svg>Última edición</p><h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1"/><path d="M17 6h3a2 2 0 0 1-2 4h-1"/></svg></span><a href="${courseResultsBase(evSlug)}/${String(ev.date).slice(0,10)}/">Edición #${ev.editionNumber}</a></h2><p class="vk-help">${esc(evCourseName)} · ${fmtDate(ev.date)} · ${ev.finishersCount} finishers · <a href="${courseResultsBase(evSlug)}/${String(ev.date).slice(0,10)}/">Ver resultados</a></p>`;
+      } else {
+        nextEl.innerHTML = '';
+      }
+    }
+    if (summaryEl) {
+      const t = data.totals || {};
+      const hasData = Number(t.totalEvents || 0) > 0 || Number(t.totalFinishes || 0) > 0;
+      summaryEl.hidden = !hasData;
+      if (hasData) {
+        const cards = [
+          ['Ediciones', t.totalEvents ?? 0],
+          ['Corredores', t.totalRunners ?? 0],
+          ['5Ks completados', t.totalFinishes ?? 0],
+          ['Récord', fmtTime(t.recordSeconds)],
+        ];
+        summaryEl.innerHTML = cards.map(([k,v]) => statCard(k, v)).join('');
+      } else {
+        summaryEl.innerHTML = '';
+      }
+    }
+  } catch (e) {
+    if (summaryEl) summaryEl.innerHTML = '<div class="vk-card">No se pudo cargar el resumen.</div>';
+  }
+}
+
+async function loadNews() {
+  const host = $('news-list');
+  if (!host) return;
+  const statusEl = $('news-status');
+  try {
+    const data = await fetchJson(`/api/5k-verde/news?courseSlug=${encodeURIComponent(adminCourseSlug())}`);
+    const st = data.status || { state: 'normal', message: '' };
+    if (statusEl) {
+      if (st.state === 'cancelled') {
+        statusEl.hidden = false;
+        statusEl.className = 'vk-card vk-status vk-status--cancelled';
+        statusEl.innerHTML = `<h2>Evento cancelado</h2><p>${esc(st.message || 'El próximo evento está cancelado.')}</p>`;
+      } else if (st.state === 'ongoing') {
+        statusEl.hidden = false;
+        statusEl.className = 'vk-card vk-status vk-status--ongoing';
+        statusEl.innerHTML = `<h2>Evento en curso</h2><p>${esc(st.message || 'El evento está en curso ahora mismo.')}</p>`;
+      } else {
+        statusEl.hidden = true;
+        statusEl.innerHTML = '';
+      }
+    }
+    const posts = Array.isArray(data.posts) ? data.posts : [];
+    if (!posts.length) {
+      host.innerHTML = '<div class="vk-card"><p class="vk-help">Todavía no hay noticias.</p></div>';
+      return;
+    }
+    host.innerHTML = posts.map((p) => {
+      const date = p.publishedAt ? fmtDate(p.publishedAt) : '';
+      const tag = p.kind === 'report' ? 'Informe de la quedada' : 'Aviso';
+      const body = esc(p.body || '').replace(/\n/g, '<br>');
+      const editionLink = p.editionNumber ? ` · <a href="/5k-verde/events/${p.editionNumber}">Edición #${esc(p.editionNumber)}</a>` : '';
+      return `<article class="vk-card vk-news-post">
+        <p class="vk-eyebrow">${esc(tag)}</p>
+        <h2>${esc(p.title)}</h2>
+        <p class="vk-help">${esc(date)}${editionLink}</p>
+        <div class="vk-news-body">${body}</div>
+      </article>`;
+    }).join('');
+  } catch {
+    host.innerHTML = '<div class="vk-card"><p class="vk-help">No se pudieron cargar las noticias.</p></div>';
+  }
+}
+
+async function loadEvents() {
+  const tbody = $('events-tbody');
+  if (!tbody) return;
+  try {
+    const data = await fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(currentCourseSlug())}`);
+    const rows = data.results || [];
+    const statsHost = $('events-stats');
+    if (statsHost) {
+      const eventsCount = rows.length;
+      const finishes = rows.reduce((s, ev) => s + (Number(ev.finishersCount) || 0), 0);
+      const volunteers = rows.reduce((s, ev) => s + (Number(ev.volunteersCount) || 0), 0);
+      const avgFinishers = eventsCount ? (finishes / eventsCount).toFixed(1) : '0';
+      const cards = [
+        { label: 'Quedadas', value: String(eventsCount), icon: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>' },
+        { label: 'Llegadas totales', value: String(finishes), icon: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
+        { label: 'Voluntariados', value: String(volunteers), icon: '<path d="M20.8 8.6a4.5 4.5 0 0 0-7.8-3L12 6.6l-1-1a4.5 4.5 0 0 0-7.8 3c0 1.3.5 2.5 1.4 3.4L12 19.4l7.4-7.4c.9-.9 1.4-2.1 1.4-3.4z"/>' },
+        { label: 'Media por quedada', value: avgFinishers, icon: '<path d="M3 3v18h18"/><path d="M18.7 8l-5.1 5.2-2.8-2.7L7 14.3"/>' },
+      ];
+      statsHost.innerHTML = cards.map((c) => `
+        <div class="vk-card vk-stat-card vk-event-stat">
+          <div class="vk-stat-label"><span class="vk-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${c.icon}</svg></span><span>${esc(c.label)}</span></div>
+          <div class="vk-stat-value">${esc(c.value)}</div>
+        </div>`).join('');
+      statsHost.hidden = rows.length === 0;
+    }
+    tbody.innerHTML = rows.length ? rows.map((ev) => {
+      const date = String(ev.date).slice(0,10);
+      const url = `/5k-verde/events/${encodeURIComponent(ev.editionNumber)}?courseSlug=${encodeURIComponent(currentCourseSlug())}`;
+      const male = ev.maleFirstFinisher ? `${esc(ev.maleFirstFinisher.name)} ${fmtTime(ev.maleFirstFinisher.timeSeconds)}` : '—';
+      const female = ev.femaleFirstFinisher ? `${esc(ev.femaleFirstFinisher.name)} ${fmtTime(ev.femaleFirstFinisher.timeSeconds)}` : '—';
+      return `<tr class="vk-row-link" data-event-url="${esc(url)}"><td><a href="${esc(url)}">${ev.editionNumber}</a></td><td>${esc(fmtDate(ev.date))}</td><td>${ev.finishersCount}</td><td>${ev.volunteersCount}</td><td>${male}</td><td>${female}</td></tr>`;
+    }).join('') : '<tr><td colspan="6">No hay quedadas todavía.</td></tr>';
+    tbody.querySelectorAll('tr[data-event-url]').forEach((row) => {
+      row.addEventListener('click', (event) => {
+        if (event.target.closest('a, button')) return;
+        row.querySelector('a')?.click();
+      });
+    });
+  } catch {
+    tbody.innerHTML = '<tr><td colspan="6">No se pudo cargar el historial.</td></tr>';
+  }
+}
+
+let _eventFinishers = [];
+const RESULTS_SORT_KEY = 'fkv_results_sort';
+function readResultsSort() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RESULTS_SORT_KEY) || 'null');
+    const sort = String(raw?.sort || 'position');
+    const dir = raw?.dir === 'asc' || raw?.dir === 'desc' ? raw.dir : '';
+    return { sort, dir };
+  } catch { return { sort: 'position', dir: '' }; }
+}
+function writeResultsSort(sort, dir) {
+  try { localStorage.setItem(RESULTS_SORT_KEY, JSON.stringify({ sort, dir })); } catch {}
+}
+function resultsSortDirFor(sort, dir) {
+  if (dir === 'asc' || dir === 'desc') return dir;
+  return sort === 'ageGrade' ? 'desc' : 'asc';
+}
+function syncResultsSortHeaders() {
+  const { sort, dir } = readResultsSort();
+  const activeDir = resultsSortDirFor(sort, dir);
+  document.querySelectorAll('#results-table thead th[data-sort], #results-table thead [data-sort]').forEach((el) => {
+    // support both th[data-sort] and button[data-sort]
+  });
+  document.querySelectorAll('#results-table thead th').forEach((th) => {
+    const btn = th.querySelector('[data-sort]');
+    const key = btn?.getAttribute('data-sort') || th.getAttribute('data-sort');
+    const active = key === sort;
+    th.setAttribute('aria-sort', active ? (activeDir === 'asc' ? 'ascending' : 'descending') : 'none');
+    th.classList.toggle('is-sorted', active);
+    if (btn) btn.setAttribute('data-dir', active ? activeDir : '');
+  });
+}
+function renderEventRows(tbody) {
+  if (!tbody) return;
+  const query = $('results-search')?.value || '';
+  const { sort, dir } = readResultsSort();
+  const rows = filterAndSortFinishers(_eventFinishers, { query, sort, dir });
+  tbody.innerHTML = rows.length ? rows.map((f) => {
+    const name = f.runnerId ? `<a href="/5k-verde/parkrunner/${encodeURIComponent(f.runnerId)}/">${esc(f.displayName)}</a>` : esc(f.displayName);
+    const totalRuns = Number(f.userTotalRunsAtEvent || 0);
+    const milestones = new Set([10,25,50,100,150,200,250,300,350,400,450,500]);
+    const milestone = milestones.has(totalRuns) ? ` ${milestoneBadge(totalRuns)}` : '';
+    const timeBadges = `${f.isPB ? ' <span class="vk-badge vk-badge--pb">Mejor marca</span>' : ''}${f.isFirstTimer ? ' <span class="vk-badge vk-badge--first">Primera vez</span>' : ''}`;
+    const genderLabels = { Male: 'Hombre', Female: 'Mujer', Other: 'Otro' };
+    const genderLabel = genderLabels[f.gender] || f.gender || '';
+    const gender = genderLabel ? `${esc(genderLabel)}${f.genderPosition ? ` (${f.genderPosition}/${f.genderTotal || '?'})` : ''}` : '—';
+    const age = f.ageGroup ? `${esc(formatAgeGroup(f.ageGroup))}${f.ageGrade ? ` · ${Number(f.ageGrade).toFixed(2)}%` : ''}` : (f.ageGrade ? `${Number(f.ageGrade).toFixed(2)}%` : '—');
+    return `<tr><td>${f.position}</td><td>${name}${milestone}<div class="vk-sub">${totalRuns} ${totalRuns === 1 ? 'quedada' : 'quedadas'}</div></td><td>${gender}</td><td>${age}</td><td>${esc(f.club || '—')}</td><td>${fmtTime(f.timeSeconds)}${timeBadges}</td></tr>`;
+  }).join('') : '<tr><td colspan="6">No hay resultados.</td></tr>';
+  syncResultsSortHeaders();
+}
+
+const RESULTS_DENSITY_KEY = 'fkv_results_density';
+function readResultsDensity() {
+  try { const v = localStorage.getItem(RESULTS_DENSITY_KEY); return v === 'compact' ? 'compact' : 'detailed'; } catch { return 'detailed'; }
+}
+function applyTableDensity(density) {
+  const table = $('results-table');
+  const d = density === 'compact' || density === 'detailed' ? density : readResultsDensity();
+  if (table) table.classList.toggle('vk-table--compact', d === 'compact');
+  document.querySelectorAll('[data-density]').forEach((btn) => {
+    const on = btn.getAttribute('data-density') === d;
+    btn.classList.toggle('is-active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+function renderEventStats(ev, finishers) {
+  const host = $('event-stats');
+  if (!host) return;
+  const list = Array.isArray(finishers) ? finishers : [];
+  if (!list.length) { host.innerHTML = ''; host.hidden = true; return; }
+  host.hidden = false;
+  const total = list.length;
+  const pbs = list.filter((f) => f.isPB).length;
+  const firstTimers = list.filter((f) => f.isFirstTimer).length;
+  const first = list[0] || null;
+  const firstMale = list.find((f) => f.gender === 'Male') || null;
+  const firstFemale = list.find((f) => f.gender === 'Female') || null;
+  const nameLink = (f) => {
+    if (!f) return '<span class="vk-event-stat-na">—</span>';
+    const name = esc(f.displayName || (f.runnerId ? `@${f.runnerId}` : 'Unknown'));
+    const time = fmtTime(f.timeSeconds);
+    if (f.runnerId) return `<a class="vk-event-stat-name" href="/5k-verde/parkrunner/${encodeURIComponent(f.runnerId)}/">${name}</a><span class="vk-event-stat-time">${esc(time)}</span>`;
+    return `<span class="vk-event-stat-name">${name}</span><span class="vk-event-stat-time">${esc(time)}</span>`;
+  };
+  const volCount = Array.isArray(ev?.volunteers) && ev.volunteers.length ? ev.volunteers.length : (Number(ev?.volunteersCount) || 0);
+  const cards = [
+    { label: 'Participantes', value: String(total), icon: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
+    ...(volCount > 0 ? [{ label: 'Voluntarios', value: String(volCount), icon: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/>' }] : []),
+    { label: 'Primero/a', value: nameLink(first), raw: true, icon: '<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/>' },
+    { label: 'Primer hombre', value: nameLink(firstMale), raw: true, icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2"/>' },
+    { label: 'Primera mujer', value: nameLink(firstFemale), raw: true, icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2"/>' },
+    { label: 'Mejores marcas', value: String(pbs), icon: '<path d="M13 2L3 14h9l-1 8 10-12h-9z"/>' },
+    { label: 'Primera vez', value: String(firstTimers), icon: '<path d="M12 2v4"/><path d="M12 18v4"/><path d="M4.93 4.93l2.83 2.83"/><path d="M16.24 16.24l2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="M4.93 19.07l2.83-2.83"/><path d="M16.24 7.76l2.83-2.83"/>' },
+  ];
+  host.innerHTML = cards.map((c) => `
+    <div class="vk-card vk-stat-card vk-event-stat">
+      <div class="vk-stat-label"><span class="vk-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${c.icon}</svg></span><span>${esc(c.label)}</span></div>
+      <div class="vk-stat-value${c.raw ? ' vk-stat-value--text' : ''}">${c.raw ? c.value : esc(c.value)}</div>
+    </div>`).join('');
+}
+
+function renderEventVolunteers(volunteers) {
+  const host = $('event-volunteers');
+  const tbody = $('volunteers-tbody');
+  if (!host || !tbody) return;
+  const list = Array.isArray(volunteers) ? volunteers : [];
+  if (!list.length) { host.hidden = true; tbody.innerHTML = ''; return; }
+  host.hidden = false;
+  const help = host.querySelector('.vk-help');
+  if (help) help.textContent = `${list.length} ${list.length === 1 ? 'voluntario' : 'voluntarios'} hicieron posible esta quedada.`;
+  const badge = $('volunteers-count-badge');
+  if (badge) { badge.textContent = String(list.length); badge.hidden = false; }
+  tbody.innerHTML = list.map((v) => {
+    const id = String(v.runnerId || '').trim();
+    const name = esc(v.displayName || (id ? `@${id}` : 'Voluntario'));
+    const link = id ? `<a href="/5k-verde/parkrunner/${encodeURIComponent(id)}/">${name}</a>` : name;
+    return `<tr><td data-label="Voluntario">${link}${id ? `<div class="vk-sub">${esc(id)}</div>` : ''}</td><td data-label="Rol">${esc(v.role || 'Voluntario')}</td></tr>`;
+  }).join('');
+}
+
+async function loadEventDetail() {
+  const tbody = $('results-tbody');
+  const title = $('event-title');
+  if (!tbody || !title) return;
+  const parts = location.pathname.split('/').filter(Boolean);
+  const last = parts[parts.length - 1] || '';
+  const prev = parts[parts.length - 2] || '';
+  let url = null;
+  const slugQ = `?courseSlug=${encodeURIComponent(currentCourseSlug())}`;
+  if (prev === 'results' && /^\d{4}-\d{2}-\d{2}$/.test(last)) url = `/api/5k-verde/results/${last}${slugQ}`;
+  else if (last === 'latest') url = `/api/5k-verde/results/latest${slugQ}`;
+  else if (prev === 'events' && /^\d+$/.test(last)) {
+    const fromQuery = new URLSearchParams(location.search).get('courseSlug');
+    url = `/api/5k-verde/events/${last}?courseSlug=${encodeURIComponent(fromQuery || currentCourseSlug())}`;
+  }
+  if (!url) return;
+  $('results-search')?.addEventListener('input', () => renderEventRows(tbody));
+  document.querySelectorAll('#results-table thead [data-sort]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.getAttribute('data-sort') || 'position';
+      const cur = readResultsSort();
+      const currentDir = resultsSortDirFor(cur.sort, cur.dir);
+      let nextDir;
+      if (cur.sort === key) {
+        nextDir = currentDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        nextDir = key === 'ageGrade' ? 'desc' : 'asc';
+      }
+      writeResultsSort(key, nextDir);
+      renderEventRows(tbody);
+    });
+  });
+  document.querySelectorAll('[data-density]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const d = btn.getAttribute('data-density') === 'compact' ? 'compact' : 'detailed';
+      try { localStorage.setItem(RESULTS_DENSITY_KEY, d); } catch {}
+      applyTableDensity(d);
+    });
+  });
+  applyTableDensity(readResultsDensity());
+  try {
+    const data = await fetchJson(url);
+    const ev = data.event;
+    const courseLabel = ev.locationName || '5K La Vuelta Verde';
+    title.textContent = `${courseLabel} · Edición #${ev.editionNumber} · ${fmtDate(ev.date)}`;
+    const courseName = $('event-course-name');
+    if (courseName) {
+      const distance = Number(ev.distanceKm) > 0 ? ` (${Number(ev.distanceKm)} km)` : '';
+      courseName.textContent = `5K La Vuelta Verde${distance}`;
+    }
+    const courseLink = $('event-course-link');
+    if (courseLink) courseLink.setAttribute('href', '/5k-verde/course');
+    _eventFinishers = ev.finishers || [];
+    renderEventStats(ev, _eventFinishers);
+    renderEventVolunteers(ev.volunteers);
+    void renderEventStatusBanner(ev);
+    renderEventRows(tbody);
+  } catch {
+    title.textContent = 'Quedada no encontrada';
+    tbody.innerHTML = '<tr><td colspan="6">No se pudo cargar la quedada.</td></tr>';
+  }
+}
+
+async function renderEventStatusBanner(ev) {
+  const host = $('event-status');
+  if (!host) return;
+  const isoDate = String(ev.date || '').slice(0, 10);
+  const courseSlug = ev.courseSlug || currentCourseSlug();
+  let state = ev.publicStatus || 'normal';
+  let message = ev.publicStatusMessage || '';
+  if (state === 'normal' && isoDate) {
+    try {
+      const data = await fetchJson(`/api/5k-verde/event-status?courseSlug=${encodeURIComponent(courseSlug)}&date=${encodeURIComponent(isoDate)}`);
+      state = data?.status?.state || 'normal';
+      message = data?.status?.message || '';
+    } catch { /* keep event fields */ }
+  }
+  if (state === 'normal') { host.hidden = true; host.textContent = ''; return; }
+  const label = state === 'cancelled' ? 'Quedada cancelada' : 'Aviso de la quedada';
+  host.textContent = `${label}${message ? ': ' + message : ''}`;
+  host.hidden = false;
+}
+
+async function loadRunner() {
+  const title = $('runner-name');
+  const summary = $('runner-summary');
+  const tbody = $('runner-history');
+  if (!title || !tbody) return;
+  const parts = location.pathname.split('/').filter(Boolean);
+  const runnerId = parts[parts.length - 1] || parts[parts.length - 2] || '';
+  if (!runnerId || parts[0] !== '5k-verde') return;
+  try {
+    const data = await fetchJson(`/api/5k-verde/parkrunner/${encodeURIComponent(runnerId)}`);
+    const r = data.runner;
+    title.textContent = r.displayName;
+    const idLine = $('runner-id-line');
+    const volCount = Number(r.volunteerCount) || 0;
+    if (idLine) idLine.textContent = r.runnerId ? `ID ${r.runnerId} · Perfil público /5k-verde/parkrunner/${r.runnerId}/${volCount > 0 ? ` · ${volCount} ${volCount === 1 ? 'voluntariado' : 'voluntariados'}` : ''}` : '';
+    const msHost = $('runner-milestones');
+    if (msHost) {
+      const msHtml = `${r.milestone ? milestoneBadge(r.milestone, { className: 'vk-milestone--lg' }) : ''}${r.volunteerMilestone ? milestoneBadge(r.volunteerMilestone, { className: 'vk-milestone--lg', type: 'volunteer' }) : ''}`;
+      msHost.innerHTML = msHtml;
+      msHost.hidden = !msHtml;
+    }
+    if (summary) {
+      const cards = [
+        ['Carreras', r.totalRuns],
+        ['Mejor tiempo', fmtTime(r.pbSeconds)],
+        ['Mejor posición', r.bestPosition ?? '—'],
+        ['Mejor age grade', r.bestAgeGrade ? `${Number(r.bestAgeGrade).toFixed(2)}%` : '—'],
+        ['Recorridos', r.totalLocations ?? '—'],
+        ['Voluntariados', r.volunteerCount ?? 0],
+      ];
+      if (r.nextMilestone) cards.push(['Próximo hito', milestoneBadge(r.nextMilestone, { className: 'vk-milestone--lg' }), true]);
+      if (r.milestone) cards.push(['Hito', milestoneBadge(r.milestone, { className: 'vk-milestone--lg' }), true]);
+      if (r.volunteerMilestone) cards.push(['Hito voluntario', milestoneBadge(r.volunteerMilestone, { className: 'vk-milestone--lg', type: 'volunteer' }), true]);
+      else if (r.volunteerNextMilestone) cards.push(['Próximo hito voluntario', milestoneBadge(r.volunteerNextMilestone, { className: 'vk-milestone--lg', type: 'volunteer' }), true]);
+      summary.innerHTML = cards.map(([k,v,html]) => statCard(k, v, { html: !!html })).join('');
+    }
+    const rows = data.history || [];
+    tbody.innerHTML = rows.length ? rows.map((h) => {
+      const pb = h.isPB ? '<span class="vk-badge vk-badge--pb">Mejor marca</span>' : (h.isFirstTimer ? '<span class="vk-badge vk-badge--first">Primera vez</span>' : '—');
+      const paceFallback = Number(h.paceSecondsPerKm) > 0 ? Number(h.paceSecondsPerKm) : (Number(h.timeSeconds) > 0 ? Math.max(1, Math.round(Number(h.timeSeconds) / 5)) : null);
+      const ageText = h.ageGrade ? `${Number(h.ageGrade).toFixed(2)}%` : (h.ageGroup ? formatAgeGroup(h.ageGroup) : '—');
+      const courseSlug = String(h.courseSlug || '').trim();
+      const rawName = String(h.locationName || '').trim();
+      const courseName = (rawName && rawName !== '5K La Vuelta Verde') ? rawName : (courseSlug === 'ciudad-real-playa-park' ? 'Ciudad Real - Playa Park' : (rawName || 'Recorrido'));
+      const courseHref = courseSlug ? `/5k-verde/course/${encodeURIComponent(courseSlug)}/` : '/5k-verde/course';
+      const eventHref = `/5k-verde/events/${encodeURIComponent(h.editionNumber)}?courseSlug=${encodeURIComponent(courseSlug || currentCourseSlug())}`;
+      const eventPb = h.isEventPB ? '<span class="vk-badge vk-badge--pb">Mejor en recorrido</span>' : '—';
+      return `<tr><td data-label="Fecha">${esc(fmtDate(h.date))}</td><td data-label="Evento"><a href="${eventHref}">#${h.editionNumber}</a></td><td data-label="Recorrido"><a href="${courseHref}">${esc(courseName)}</a></td><td data-label="Posición">${h.position ?? '—'}</td><td data-label="Tiempo">${fmtTime(h.timeSeconds)}</td><td data-label="Ritmo">${fmtPace(paceFallback)}</td><td data-label="Age Grade">${esc(ageText)}</td><td data-label="Mejor en recorrido">${eventPb}</td><td data-label="Mejor marca">${pb}</td></tr>`;
+    }).join('') : '<tr><td colspan="9">Sin historial.</td></tr>';
+    const volSection = $('runner-volunteer-section');
+    const volHost = $('runner-volunteer');
+    if (volSection && volHost) {
+      const vols = Array.isArray(data.volunteerHistory) ? data.volunteerHistory : [];
+      volSection.hidden = !vols.length;
+      volHost.innerHTML = vols.map((v) => {
+        const slug = String(v.courseSlug || '').trim();
+        return `<article class="vk-activity-card vk-activity-card--volunteer">
+          <div class="vk-activity-head"><span class="vk-activity-date">${esc(fmtDateWithWeekday(v.date))}</span><a href="/5k-verde/events/${encodeURIComponent(v.editionNumber)}?courseSlug=${encodeURIComponent(slug || currentCourseSlug())}">Edición #${esc(v.editionNumber)}</a></div>
+          <div class="vk-activity-grid">
+            <div><span>Recorrido</span><strong>${esc(v.locationName || 'Recorrido')}</strong></div>
+            <div><span>Rol</span><strong>${esc(v.role || 'Voluntario')}</strong></div>
+          </div>
+        </article>`;
+      }).join('');
+    }
+  } catch {
+    title.textContent = 'Corredor no encontrado';
+    const tbody2 = $('runner-history');
+    if (tbody2) tbody2.innerHTML = '<tr><td colspan="9">No se pudo cargar el historial.</td></tr>';
+  }
+}
+
+function renderMapFallback(el, cfg) {
+  if (!el) return;
+  const m = cfg.map || {};
+  el.textContent = '';
+  if (m.imageUrl) {
+    const img = document.createElement('img');
+    img.className = 'vk-map-fallback-img';
+    img.src = m.imageUrl;
+    img.alt = m.alt || 'Mapa del recorrido';
+    el.appendChild(img);
+    return;
+  }
+  const p = document.createElement('p');
+  p.className = 'vk-help vk-map-fallback';
+  p.textContent = 'El mapa interactivo no está disponible. Usa la descripción del recorrido y el enlace a OpenStreetMap.';
+  el.appendChild(p);
+}
+
+function trackToLatLngs(trackSpec) {
+  if (!trackSpec || !trackSpec.data) return [];
+  if (trackSpec.format === 'gpx') return parseGpxTrack(trackSpec.data);
+  if (trackSpec.format === 'encoded_polyline') {
+    try { return decodePolyline(trackSpec.data); } catch { return []; }
+  }
+  return geojsonToLatLngs(trackSpec.data);
+}
+
+function renderHeroRoutePreview(el, cfg) {
+  if (!el) return;
+  const osm = (cfg.map && cfg.map.osm) || {};
+  const points = trackToLatLngs(osm.track);
+  el.textContent = '';
+  if (points.length < 2) {
+    const p = document.createElement('p');
+    p.className = 'vk-help';
+    p.textContent = 'Ver recorrido';
+    el.appendChild(p);
+    return;
+  }
+  const width = 320;
+  const height = 160;
+  const pad = 18;
+  const lats = points.map((p) => p[0]);
+  const lngs = points.map((p) => p[1]);
+  const minLat = Math.min(...lats);
+  const maxLat = Math.max(...lats);
+  const minLng = Math.min(...lngs);
+  const maxLng = Math.max(...lngs);
+  const spanLat = Math.max(maxLat - minLat, 1e-6);
+  const spanLng = Math.max(maxLng - minLng, 1e-6);
+  const scale = Math.min((width - pad * 2) / spanLng, (height - pad * 2) / spanLat);
+  const offsetX = (width - spanLng * scale) / 2;
+  const offsetY = (height - spanLat * scale) / 2;
+  const project = (lat, lng) => [offsetX + (lng - minLng) * scale, height - (offsetY + (lat - minLat) * scale)];
+  const coords = points.map((p) => project(p[0], p[1]));
+  const d = coords.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Vista previa del recorrido de 5K La Vuelta Verde');
+  const title = document.createElementNS(ns, 'title');
+  title.textContent = 'Recorrido 5K La Vuelta Verde';
+  svg.appendChild(title);
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'var(--brand)');
+  path.setAttribute('stroke-width', '5');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.appendChild(path);
+  const start = osm.start && Number.isFinite(osm.start.lat) && Number.isFinite(osm.start.lng)
+    ? project(osm.start.lat, osm.start.lng)
+    : coords[0];
+  const finish = osm.finish && Number.isFinite(osm.finish.lat) && Number.isFinite(osm.finish.lng)
+    ? project(osm.finish.lat, osm.finish.lng)
+    : coords[coords.length - 1];
+  for (const [pt, fill] of [[start, 'var(--brand)'], [finish, 'var(--brand-strong)']]) {
+    const marker = document.createElementNS(ns, 'circle');
+    marker.setAttribute('cx', pt[0].toFixed(1));
+    marker.setAttribute('cy', pt[1].toFixed(1));
+    marker.setAttribute('r', '6');
+    marker.setAttribute('fill', fill);
+    marker.setAttribute('stroke', 'var(--surface)');
+    marker.setAttribute('stroke-width', '3');
+    svg.appendChild(marker);
+  }
+  el.appendChild(svg);
+}
+
+function initCourseMap(cfg) {
+  const el = $('course-map-canvas');
+  if (!el) return;
+  const osm = (cfg.map && cfg.map.osm) || {};
+  const fsBtn = $('course-map-fullscreen');
+  if (fsBtn && !fsBtn.dataset.bound) {
+    fsBtn.dataset.bound = '1';
+    fsBtn.addEventListener('click', () => {
+      if (document.fullscreenElement) document.exitFullscreen?.();
+      else el.requestFullscreen?.().catch(() => {});
+    });
+  }
+  if (!osm.enabled || !window.L) {
+    renderMapFallback(el, cfg);
+    return;
+  }
+  const center = osm.center || { lat: 40.4168, lng: -3.7038 };
+  const zoom = osm.zoom || 15;
+  const map = window.L.map(el, { scrollWheelZoom: false }).setView([center.lat, center.lng], zoom);
+  window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19,
+    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community'
+  }).addTo(map);
+  document.addEventListener('fullscreenchange', () => map.invalidateSize());
+  const bounds = [];
+  const points = trackToLatLngs(osm.track);
+  if (points.length >= 2) {
+    try {
+      window.L.polyline(points, { color: '#0b2a1b', weight: 9, opacity: 0.8 }).addTo(map);
+      const line = window.L.polyline(points, { color: '#b7ff4a', weight: 4.5, opacity: 0.98 }).addTo(map);
+      if (line.getBounds && line.getBounds().isValid()) bounds.push(line.getBounds());
+      const cum = cumulativeDistances(points);
+      const total = cum[cum.length - 1] || 0;
+      const kmIcon = (km) => window.L.divIcon({
+        className: 'vk-km-marker',
+        html: `<span>${km}K</span>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16],
+      });
+      const arrowIcon = (bearing) => window.L.divIcon({
+        className: 'vk-route-arrow',
+        html: `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 2L20 21L12 16L4 21Z" fill="#ffffff" stroke="#16603a" stroke-width="2" stroke-linejoin="round" transform="rotate(${Number(bearing).toFixed(0)} 12 12)"/></svg>`,
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+      });
+      for (let km = 1; km * 1000 < total - 10; km++) {
+        const at = pointAtDistance(points, cum, km * 1000);
+        if (at) window.L.marker(at.point, { icon: kmIcon(km), interactive: false, keyboard: false, zIndexOffset: 600 }).addTo(map);
+      }
+      for (let dist = 300; dist < total - 80; dist += 500) {
+        const at = pointAtDistance(points, cum, dist);
+        if (at) window.L.marker(at.point, { icon: arrowIcon(at.bearing), interactive: false, keyboard: false }).addTo(map);
+      }
+    } catch {}
+  }
+  const endpointIcon = (label, kind) => window.L.divIcon({
+    className: `vk-endpoint-marker vk-endpoint-marker--${kind}`,
+    html: `<span class="vk-endpoint-dot"></span><span class="vk-endpoint-label">${esc(label)}</span>`,
+    iconSize: [12, 12],
+    iconAnchor: [6, 6],
+  });
+  const addMarker = (pt, label, kind) => {
+    if (!pt || typeof pt.lat !== 'number' || typeof pt.lng !== 'number' || (pt.lat === 0 && pt.lng === 0)) return;
+    window.L.marker([pt.lat, pt.lng], { icon: endpointIcon(label, kind), zIndexOffset: 500 })
+      .addTo(map)
+      .bindPopup(esc(label || ''));
+    bounds.push(window.L.latLngBounds([[pt.lat, pt.lng], [pt.lat, pt.lng]]));
+  };
+  const start = osm.start;
+  const finish = osm.finish;
+  const validPoint = (pt) => pt && typeof pt.lat === 'number' && typeof pt.lng === 'number' && !(pt.lat === 0 && pt.lng === 0);
+  const closeEndpoints = validPoint(start) && validPoint(finish)
+    && haversineMeters([start.lat, start.lng], [finish.lat, finish.lng]) < 40;
+  if (closeEndpoints) {
+    const combined = start.label && /meta/i.test(start.label)
+      ? start.label
+      : (start.label && finish.label ? `${start.label} / ${finish.label}` : 'Salida / Meta');
+    addMarker(start, combined, 'start');
+  } else {
+    addMarker(start, start?.label || 'Salida', 'start');
+    addMarker(finish, finish?.label || 'Meta', 'finish');
+  }
+  if (bounds.length === 1) map.fitBounds(bounds[0], { padding: [32, 32], maxZoom: 17 });
+  if (bounds.length > 1) {
+    let b = bounds[0];
+    for (let i = 1; i < bounds.length; i++) b = b.extend(bounds[i]);
+    map.fitBounds(b, { padding: [32, 32] });
+  }
+  const link = $('course-map-osm-link');
+  if (link) link.href = osm.externalRouteUrl || cfg.map?.externalRouteUrl || `https://www.openstreetmap.org/#map=${zoom}/${center.lat}/${center.lng}`;
+}
+
+async function loadCourse() {
+  const latestBody = $('latest-results-body');
+  const historyBody = $('event-history-body');
+  const safetyList = $('safety-list');
+  const mapEl = $('course-map-canvas');
+  const heroPreview = $('hero-route-preview');
+  if (!latestBody && !historyBody && !safetyList && !mapEl && !heroPreview) return;
+  try {
+    const needResults = Boolean(latestBody || historyBody);
+    const slug = currentCourseSlug();
+    const courseApi = slug ? `/api/5k-verde/course/${encodeURIComponent(slug)}` : '/api/5k-verde/course';
+    const [courseData, resultsData] = await Promise.all([
+      fetchJson(courseApi),
+      needResults ? fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(slug)}`) : Promise.resolve({ results: [] }),
+    ]);
+    const cfg = courseData.course || {};
+    const overviewTitle = $('course-overview-title');
+    const overviewText = $('course-overview-text');
+    if (overviewTitle && cfg.course?.name) overviewTitle.textContent = cfg.course.name;
+    if (overviewText && cfg.course) {
+      const c = cfg.course;
+      if (c.summary) {
+        overviewText.textContent = c.summary;
+      } else {
+        const parts = [];
+        if (c.terrain) parts.push(c.terrain);
+        if (c.surface && c.surface !== c.terrain) parts.push(c.surface);
+        const seen = new Set();
+        const uniq = parts.filter((p) => { const k = String(p).toLowerCase().trim(); if (seen.has(k)) return false; seen.add(k); return true; });
+        if (uniq.length) overviewText.textContent = uniq.join(' · ');
+      }
+    }
+    const infoName = $('course-info-name');
+    if (infoName && cfg.course?.name) infoName.textContent = cfg.course.name;
+    const infoWhere = $('course-info-where');
+    if (infoWhere) {
+      const start = cfg.gettingThere?.start || cfg.course?.name || '';
+      const place = String(start).split('.')[0].trim();
+      infoWhere.textContent = place ? `${place}. Consulta el mapa y “Cómo llegar” para más detalles.` : 'Consulta el mapa y la sección “Cómo llegar”.';
+    }
+    const nextText = $('course-next-text');
+    if (nextText) {
+      const now = new Date();
+      const day = now.getDay(); // 0 Sun ... 6 Sat
+      const daysUntilSat = (6 - day + 7) % 7 || 7;
+      const next = new Date(now);
+      next.setHours(9,0,0,0);
+      next.setDate(now.getDate() + daysUntilSat);
+      const when = next.toLocaleDateString('es-ES', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+      const whenLabel = when.charAt(0).toUpperCase() + when.slice(1);
+      let text = `${whenLabel} · 9:00`;
+      try {
+        const news = await fetchJson(`/api/5k-verde/news?courseSlug=${encodeURIComponent(currentCourseSlug())}`);
+        const st = news.status || {};
+        if (st.state === 'cancelled') text = `Cancelado · ${whenLabel} · 9:00. ${st.message || ''}`.trim();
+        else if (st.state === 'ongoing') text = `Quedada en curso. ${st.message || ''}`.trim();
+      } catch { /* keep default */ }
+      nextText.textContent = text;
+    }
+    initCourseMap(cfg);
+    renderHeroRoutePreview(heroPreview, cfg);
+    if (safetyList) safetyList.innerHTML = ((cfg.safety && cfg.safety.bullets) || []).map((b) => `<li>${esc(b)}</li>`).join('') || '<li>Pendiente de confirmar.</li>';
+    const steps = $('course-steps');
+    if (steps) steps.innerHTML = ((cfg.description && cfg.description.steps) || []).map((b) => `<li>${esc(b)}</li>`).join('') || '<li>Pendiente de confirmar.</li>';
+    const fac = $('facilities-list');
+    if (fac) fac.innerHTML = ((cfg.facilities && cfg.facilities.bullets) || []).map((b) => `<li>${esc(b)}</li>`).join('') || '<li>Pendiente de confirmar.</li>';
+    const getting = $('getting-there');
+    if (getting) {
+      const gt = cfg.gettingThere || {};
+      const parts = [];
+      if (gt.start) parts.push(`<p><strong>Punto de salida:</strong> ${esc(gt.start)}</p>`);
+      if (Array.isArray(gt.publicTransport) && gt.publicTransport.length) parts.push(`<p><strong>Transporte público:</strong> ${esc(gt.publicTransport.join(' '))}</p>`);
+      if (Array.isArray(gt.onFoot) && gt.onFoot.length) parts.push(`<p><strong>A pie / bici:</strong> ${esc(gt.onFoot.join(' '))}</p>`);
+      if (Array.isArray(gt.byCar) && gt.byCar.length) parts.push(`<p><strong>En coche:</strong> ${esc(gt.byCar.join(' '))}</p>`);
+      getting.innerHTML = parts.join('') || '<p>Pendiente de confirmar.</p>';
+    }
+    const coffee = $('post-run-coffee');
+    if (coffee) {
+      const pc = cfg.postRunCoffee || {};
+      const pieces = [];
+      if (pc.name) pieces.push(`<p><strong>${esc(pc.name)}</strong></p>`);
+      if (pc.text) pieces.push(`<p>${esc(pc.text)}</p>`);
+      coffee.innerHTML = pieces.join('') || '<p class="vk-help">Pendiente de confirmar.</p>';
+    }
+    const rows = resultsData.results || [];
+    if (historyBody) {
+      historyBody.innerHTML = rows.length ? `<div class="vk-table-wrap"><table class="vk-table"><thead><tr><th>Quedada #</th><th>Fecha</th><th>Finishers</th><th>Voluntarios</th><th>Primer hombre</th><th>Primera mujer</th></tr></thead><tbody>${rows.map((ev)=>{ const date=String(ev.date).slice(0,10); const male=ev.maleFirstFinisher?`${esc(ev.maleFirstFinisher.name)} ${fmtTime(ev.maleFirstFinisher.timeSeconds)}`:'—'; const female=ev.femaleFirstFinisher?`${esc(ev.femaleFirstFinisher.name)} ${fmtTime(ev.femaleFirstFinisher.timeSeconds)}`:'—'; return `<tr><td><a href="/5k-verde/results/${esc(date)}/">#${ev.editionNumber}</a></td><td>${esc(fmtDate(ev.date))}</td><td>${ev.finishersCount}</td><td>${ev.volunteersCount}</td><td>${male}</td><td>${female}</td></tr>`; }).join('')}</tbody></table></div>` : '<p>No hay eventos todavía.</p>';
+    }
+    if (latestBody) {
+      const ev = rows[0];
+      const latestSection = latestBody.closest('#latest-results');
+      if (latestSection) latestSection.hidden = !ev;
+      latestBody.innerHTML = ev ? `<p><a href="/5k-verde/results/${String(ev.date).slice(0,10)}/">Edición #${ev.editionNumber}</a> · ${fmtDate(ev.date)} · ${ev.finishersCount} finishers · ${ev.volunteersCount} voluntarios</p>` : '';
+    }
+  } catch {
+    if (latestBody) latestBody.textContent = 'No se pudo cargar.';
+  }
+}
+
+async function getCsrf() {
+  try {
+    const data = await fetchJson('/api/auth/csrf', { credentials: 'same-origin' });
+    return data.csrfToken || data.token || '';
+  } catch { return ''; }
+}
+
+let _turnstileSiteKey = null;
+let _turnstilePromise = null;
+let _turnstileWidgets = new Map();
+async function ensureTurnstile() {
+  if (!_turnstilePromise) {
+    _turnstilePromise = (async () => {
+      try {
+        const data = await fetchJson('/api/5k-verde/config');
+        _turnstileSiteKey = data?.config?.turnstileSiteKey || '';
+      } catch { _turnstileSiteKey = ''; }
+      if (!_turnstileSiteKey) return '';
+      if (!window.turnstile) {
+        await new Promise((resolve) => {
+          const s = document.createElement('script');
+          s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+          s.async = true; s.onload = resolve; s.onerror = resolve;
+          document.head.appendChild(s);
+        });
+      }
+      return _turnstileSiteKey;
+    })();
+  }
+  return _turnstilePromise;
+}
+async function renderTurnstile(containerId) {
+  const key = await ensureTurnstile();
+  const el = $(containerId);
+  if (!key || !el || !window.turnstile || _turnstileWidgets.has(containerId)) return;
+  try {
+    const id = window.turnstile.render(el, { sitekey: key, theme: 'light' });
+    _turnstileWidgets.set(containerId, id);
+  } catch {}
+}
+function turnstileToken(containerId) {
+  const id = _turnstileWidgets.get(containerId);
+  if (id != null && window.turnstile) {
+    try { return window.turnstile.getResponse(id) || ''; } catch { return ''; }
+  }
+  return '';
+}
+
+async function postApi(url, body) {
+  const csrf = await getCsrf();
+  return fetchJson(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+    body: JSON.stringify(body || {}),
+  });
+}
+async function putApi(url, body) {
+  const csrf = await getCsrf();
+  return fetchJson(url, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+    body: JSON.stringify(body || {}),
+  });
+}
+
+let passwordToggleCount = 0;
+function enhancePasswordToggles() {
+  document.querySelectorAll('input[type="password"]').forEach((input) => {
+    if (input.dataset.passwordToggle === '1') return;
+    input.dataset.passwordToggle = '1';
+    const wrap = document.createElement('span');
+    wrap.className = 'vk-password-wrap';
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    if (!input.id) input.id = `vk-password-${++passwordToggleCount}`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'vk-password-toggle';
+    btn.textContent = 'Mostrar';
+    btn.setAttribute('aria-label', 'Mostrar contraseña');
+    btn.setAttribute('aria-pressed', 'false');
+    btn.setAttribute('aria-controls', input.id);
+    btn.addEventListener('click', () => {
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.textContent = show ? 'Ocultar' : 'Mostrar';
+      btn.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
+      btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+    });
+    wrap.appendChild(btn);
+  });
+}
+
+function bindTabs() {
+  const tabs = Array.from(document.querySelectorAll('[data-tab]'));
+  const panels = Array.from(document.querySelectorAll('[data-tab-panel]'));
+  if (!tabs.length || !panels.length) return;
+  const select = (name, pushHash) => {
+    tabs.forEach((t) => {
+      const on = t.getAttribute('data-tab') === name;
+      t.classList.toggle('is-active', on);
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+    });
+    panels.forEach((p) => {
+      const on = p.getAttribute('data-tab-panel') === name;
+      p.classList.toggle('is-active', on);
+      p.hidden = !on;
+    });
+    if (pushHash) {
+      const url = new URL(location.href);
+      url.hash = name;
+      history.replaceState(null, '', url);
+    }
+  };
+  tabs.forEach((t) => t.addEventListener('click', () => select(t.getAttribute('data-tab'), true)));
+  const hash = (location.hash || '').replace('#', '');
+  if (hash && panels.some((p) => p.getAttribute('data-tab-panel') === hash)) select(hash, false);
+}
+
+function bindAuth() {
+  bindTabs();
+  enhancePasswordToggles();
+  renderTurnstile('turnstile-register');
+  renderTurnstile('turnstile-forgot');
+  renderTurnstile('turnstile-volunteer');
+  const reg = $('register-form');
+  if (reg) {
+    const alertEl = $('register-status');
+    const showRegisterError = (text) => {
+      if (!alertEl) return;
+      alertEl.textContent = text;
+      alertEl.hidden = false;
+    };
+    reg.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (alertEl) { alertEl.textContent = ''; alertEl.hidden = true; }
+      const fd = new FormData(reg);
+      const email = String(fd.get('email') || '').trim();
+      const password = String(fd.get('password') || '');
+      const acceptTerms = Boolean(fd.get('acceptTerms'));
+      if (!acceptTerms) {
+        showRegisterError('Debes aceptar los Términos y la Privacidad para crear la cuenta.');
+        return;
+      }
+      try {
+        await postApi('/api/5k-verde/auth/register', {
+          email,
+          password,
+          acceptTerms,
+          turnstileToken: turnstileToken('turnstile-register'),
+        });
+        location.href = '/5k-verde/me/';
+      } catch (err) {
+        const code = err?.data?.error || '';
+        let message = 'No se pudo registrar. Inténtalo de nuevo.';
+        if (code === 'EMAIL_TAKEN') message = 'Ese email ya tiene cuenta. Prueba a iniciar sesión.';
+        else if (code === 'RUNNER_ID_TAKEN') message = 'No se pudo generar tu ID. Inténtalo de nuevo.';
+        else if (code === 'TURNSTILE_FAILED') message = 'No se pudo completar la verificación anti-bots. Recarga la página e inténtalo de nuevo.';
+        else if (code === 'INVALID_BODY') message = 'Revisa el email y la contraseña (mínimo 8 caracteres).';
+        else if (code === 'AUTH_CONFIG_ERROR') message = 'El registro no está configurado correctamente en el servidor.';
+        else if (err?.status === 429) message = 'Demasiados intentos. Espera un poco y vuelve a probar.';
+        else if (!navigator.onLine) message = 'Sin conexión. Revisa tu internet e inténtalo de nuevo.';
+        showRegisterError(message);
+      }
+    });
+  }
+  const login = $('login-form');
+  if (login) {
+    const msg = document.createElement('p'); msg.className = 'vk-help'; msg.id = 'login-msg'; msg.setAttribute('role', 'status'); login.appendChild(msg);
+    login.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(login);
+      try {
+        const email = String(fd.get('email') || '').trim();
+        const password = String(fd.get('password') || $('login-password')?.value || '');
+        await postApi('/api/5k-verde/auth/login', { email, password });
+        msg.textContent = 'Sesión iniciada.';
+        location.href = '/5k-verde/me/';
+      } catch { msg.textContent = 'Email o contraseña incorrectos.'; }
+    });
+  }
+  const forgot = $('forgot-form');
+  if (forgot) {
+    const msg = document.createElement('p'); msg.className = 'vk-help'; msg.id = 'forgot-msg'; msg.setAttribute('role', 'status'); forgot.appendChild(msg);
+    forgot.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(forgot);
+      const identifier = String(fd.get('identifier') || '').trim();
+      try {
+        await postApi('/api/5k-verde/auth/forgot-password', { identifier, turnstileToken: turnstileToken('turnstile-forgot') });
+      } catch {}
+      msg.textContent = 'Si los datos coinciden, recibirás un email con instrucciones.';
+    });
+  }
+  const reset = $('reset-form');
+  if (reset) {
+    const msg = document.createElement('p'); msg.className = 'vk-help'; msg.id = 'reset-msg'; msg.setAttribute('role', 'status'); reset.appendChild(msg);
+    reset.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const token = new URLSearchParams(location.search).get('token') || '';
+      const fd = new FormData(reset);
+      const newPassword = String(fd.get('password') || fd.get('newPassword') || $('reset-password')?.value || '');
+      try {
+        await postApi('/api/5k-verde/auth/reset-password', { token, newPassword });
+        msg.textContent = 'Contraseña actualizada. Ya puedes iniciar sesión.';
+        reset.reset();
+        resetPasswordToggle(reset.querySelector('input[name="password"]'));
+      } catch { msg.textContent = 'No se pudo restablecer la contraseña (enlace inválido o caducado).'; }
+    });
+  }
+  const volunteer = $('volunteer-form');
+  if (volunteer) {
+    const msg = document.createElement('p'); msg.className = 'vk-help'; msg.id = 'volunteer-msg'; msg.setAttribute('role', 'status'); volunteer.appendChild(msg);
+    volunteer.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(volunteer);
+      try {
+        await postApi('/api/5k-verde/volunteer', {
+          name: String(fd.get('name') || '').trim(),
+          contact: String(fd.get('contact') || fd.get('email') || '').trim(),
+          message: String(fd.get('message') || '').trim(),
+          turnstileToken: turnstileToken('turnstile-volunteer'),
+        });
+        msg.textContent = 'Gracias. Hemos recibido tu mensaje.';
+        volunteer.reset();
+      } catch { msg.textContent = 'No se pudo enviar. Inténtalo de nuevo.'; }
+    });
+  }
+}
+
+let mePromise = null;
+let currentUser = null;
+function fetchCurrentUser() {
+  if (!mePromise) {
+    mePromise = fetchJson('/api/5k-verde/me', { credentials: 'same-origin' }).then((data) => {
+      currentUser = data?.user || null;
+      return data;
+    });
+  }
+  return mePromise;
+}
+
+const AUTH_NAV_HREFS = ['/5k-verde/activities', '/5k-verde/challenges', '/5k-verde/qr', '/5k-verde/barcode'];
+function applyAuthUi(authed) {
+  document.documentElement.dataset.auth = authed ? 'user' : 'guest';
+  document.querySelectorAll('.vk-nav a').forEach((a) => {
+    const href = (a.getAttribute('href') || '').replace(/\/+$/, '');
+    if (!AUTH_NAV_HREFS.includes(href)) return;
+    a.hidden = !authed;
+    a.style.display = authed ? '' : 'none';
+  });
+  document.querySelectorAll('.vk-guest-only').forEach((el) => { el.hidden = !!authed; });
+  document.querySelectorAll('.vk-user-only').forEach((el) => { el.hidden = !authed; });
+  // Admin link in desktop header for logged-in users with isAdmin=true.
+  const nav = document.querySelector('.vk-nav');
+  if (nav) {
+    let adminLink = nav.querySelector('a[data-admin-link]');
+    if (authed && currentUser?.isAdmin === true) {
+      if (!adminLink) {
+        adminLink = document.createElement('a');
+        adminLink.href = '/5k-verde/admin';
+        adminLink.textContent = 'Admin';
+        adminLink.dataset.adminLink = '1';
+        const account = nav.querySelector('.vk-nav-account');
+        if (account) nav.insertBefore(adminLink, account); else nav.appendChild(adminLink);
+      }
+    } else if (adminLink) {
+      adminLink.remove();
+    }
+  }
+  // Home page: logged-in users see their summary and planner first; guests see the hero first.
+  const hero = document.querySelector('.vk-hero');
+  const personal = $('home-personal');
+  const planner = $('home-planner');
+  if (personal && planner) {
+    if (authed) { if (personal.nextElementSibling !== planner) personal.after(planner); }
+    else if (hero && hero.nextElementSibling !== planner) hero.after(planner);
+  }
+  window.__vkBottomNavSetAuth?.(!!authed);
+}
+async function updateAccountNav() {
+  const link = document.querySelector('.vk-nav-account');
+  try {
+    await fetchCurrentUser();
+    if (link) { link.href = '/5k-verde/me/'; link.textContent = 'Mi perfil'; }
+    applyAuthUi(true);
+    if (document.getElementById('field-auth-card')) updateFieldTools?.();
+  } catch {
+    if (link) { link.href = '/5k-verde/login'; link.textContent = 'Entrar'; }
+    applyAuthUi(false);
+  }
+}
+
+async function loadWalletActions() {
+  const wrap = $('wallet-actions');
+  if (!wrap) return;
+  const fallback = '<p class="vk-help">Puedes descargar el QR como imagen o imprimirlo.</p>';
+  try {
+    const data = await fetchJson('/api/5k-verde/me/wallet', { credentials: 'same-origin' });
+    const parts = [];
+    if (data.apple?.available) parts.push(`<a class="vk-btn" href="${esc(data.apple.url)}">Añadir a Apple Wallet</a>`);
+    if (data.google?.available && data.google.url) parts.push(`<a class="vk-btn" href="${esc(data.google.url)}" target="_blank" rel="noopener noreferrer">Añadir a Google Wallet</a>`);
+    wrap.innerHTML = parts.length ? parts.join('') : fallback;
+  } catch {
+    wrap.innerHTML = fallback;
+  }
+}
+
+function populateBirthYearSelect() {
+  const sel = $('profile-birth-year');
+  if (!sel || sel.tagName !== 'SELECT' || sel.options.length > 1) return;
+  const max = new Date().getFullYear();
+  for (let y = max; y >= 1920; y--) {
+    const opt = document.createElement('option');
+    opt.value = String(y);
+    opt.textContent = String(y);
+    sel.appendChild(opt);
+  }
+}
+
+async function loadProfile() {
+  const form = $('profile-form');
+  const title = $('profile-title');
+  if (!form || !title) return;
+  populateBirthYearSelect();
+  try {
+    const data = await fetchCurrentUser();
+    const u = data.user || {};
+    title.textContent = `Mi perfil (${u.runnerId || ''})`;
+    const subtitle = $('profile-subtitle');
+    if (subtitle) subtitle.textContent = u.runnerId ? `ID ${u.runnerId} · ${u.email || 'Sin email'}` : 'Gestiona tu QR, tus datos y tu cuenta.';
+    const pub = $('profile-public-link');
+    if (pub && u.runnerId) pub.href = `/5k-verde/parkrunner/${encodeURIComponent(u.runnerId)}/`;
+
+    const ms = $('profile-milestone');
+    let profileRunMs = null;
+    let profileVolMs = null;
+    const renderProfileMilestones = () => {
+      if (!ms) return;
+      const html = `${profileRunMs ? milestoneBadge(profileRunMs, { className: 'vk-milestone--lg' }) : ''}${profileVolMs ? milestoneBadge(profileVolMs, { className: 'vk-milestone--lg', type: 'volunteer' }) : ''}`;
+      ms.innerHTML = html;
+      if (profileRunMs || profileVolMs) ms.title = [profileRunMs ? `Hito ${profileRunMs}` : '', profileVolMs ? `Hito de voluntariado ${profileVolMs}` : ''].filter(Boolean).join(' · ');
+    };
+    if (ms && u.runnerId) {
+      fetchJson(`/api/5k-verde/parkrunner/${encodeURIComponent(u.runnerId)}`)
+        .then((pubData) => {
+          profileRunMs = pubData?.runner?.milestone || null;
+          profileVolMs = pubData?.runner?.volunteerMilestone || profileVolMs;
+          renderProfileMilestones();
+        })
+        .catch(() => { renderProfileMilestones(); });
+    }
+    const prog = $('profile-progress');
+    if (prog && u.runnerId) {
+      fetchJson('/api/5k-verde/me/stats', { credentials: 'same-origin' })
+        .then((statsData) => {
+          const r = statsData?.runner || {};
+          profileVolMs = r.volunteerMilestone || profileVolMs;
+          renderProfileMilestones();
+          const vc = Number(r.volunteerCount) || 0;
+          const volLine = $('profile-volunteer-line');
+          if (volLine) {
+            if (vc > 0) {
+              const roles = Array.isArray(r.volunteerRoles) ? r.volunteerRoles.filter(Boolean) : [];
+              volLine.textContent = `Voluntariado: ${vc} ${vc === 1 ? 'vez' : 'veces'}${roles.length ? ` · ${roles.join(', ')}` : ''}${r.volunteerNextMilestone ? ` · Próximo hito: ${r.volunteerNextMilestone} (${r.volunteerUntilNextMilestone} más)` : ''}`;
+              volLine.hidden = false;
+            } else {
+              volLine.hidden = true;
+              volLine.textContent = '';
+            }
+          }
+          const parts = [];
+          const runs = Number(r.totalRuns) || 0;
+          if (r.nextMilestone) parts.push(progressHtml(`Hito de ${r.nextMilestone} quedadas`, `${r.runsUntilNextMilestone} más`, Math.round((runs / r.nextMilestone) * 100)));
+          else if (r.milestone) parts.push(progressHtml(`Hito ${r.milestone} completado`, 'Hecho', 100));
+          if (r.volunteerNextMilestone) parts.push(progressHtml(`Voluntariado · hito ${r.volunteerNextMilestone}`, `${r.volunteerUntilNextMilestone} más`, Math.round(((Number(r.volunteerCount) || 0) / r.volunteerNextMilestone) * 100)));
+          else parts.push(progressHtml('Voluntariado', `${Number(r.volunteerCount) || 0} veces`, Number(r.volunteerCount) > 0 ? 100 : 0));
+          prog.innerHTML = parts.join('');
+          prog.hidden = !parts.length;
+        })
+        .catch(() => {});
+    }
+
+    const qrEl = $('my-qr');
+    if (qrEl && u.runnerId) {
+      qrEl.textContent = '';
+      const qrText = `5KVERDE:${u.runnerId}`;
+      const img = document.createElement('img');
+      img.className = 'vk-qr-img';
+      img.width = 180;
+      img.height = 180;
+      img.src = qrSvgDataUrl(qrText);
+      img.alt = `Código QR de ${u.runnerId}`;
+      const code = document.createElement('code');
+      code.className = 'vk-runner-code';
+      code.textContent = qrText;
+      qrEl.appendChild(img);
+      qrEl.appendChild(code);
+      const dl = $('download-qr');
+      if (dl) {
+        dl.disabled = false;
+        dl.textContent = 'Descargar QR PNG';
+        dl.addEventListener('click', () => {
+          const png = qrPngDataUrl(qrText, { scale: 8 });
+          if (!png) return;
+          const a = document.createElement('a');
+          a.href = png;
+          a.download = `5k-verde-qr-${String(u.runnerId).replace(/[^a-zA-Z0-9_-]/g, '')}.png`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        });
+      }
+    }
+    const set = (id, val) => { const el = $(id); if (el && val !== undefined && val !== null) el.value = String(val); };
+    set('profile-first', u.firstName || ''); set('profile-last', u.lastName || '');
+    set('profile-club', u.club || ''); set('profile-gender', u.gender || ''); set('profile-birth-year', u.birthYear || '');
+    const show = $('profile-show-full'); if (show) show.checked = !!u.showFullName;
+    loadWalletActions();
+  } catch (e) {
+    if (e?.status === 401) { location.replace('/5k-verde/login'); return; }
+    const msg = $('profile-msg'); if (msg) msg.textContent = 'No se pudo cargar el perfil.';
+  }
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('profile-msg');
+    try {
+      const body = {
+        firstName: $('profile-first')?.value.trim() || '',
+        lastName: $('profile-last')?.value.trim() || '',
+        club: $('profile-club')?.value.trim() || '',
+        gender: $('profile-gender')?.value || '',
+        birthYear: $('profile-birth-year')?.value ? Number($('profile-birth-year').value) : null,
+        showFullName: !!$('profile-show-full')?.checked,
+      };
+      await putApi('/api/5k-verde/me', body);
+      if (msg) msg.textContent = 'Perfil guardado.';
+    } catch { if (msg) msg.textContent = 'No se pudo guardar el perfil.'; }
+  });
+  const pw = $('password-form');
+  if (pw) pw.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('password-msg');
+    try {
+      await putApi('/api/5k-verde/me/password', { currentPassword: $('current-password').value, newPassword: $('new-password').value });
+      if (msg) msg.textContent = 'Contraseña actualizada.';
+      pw.reset();
+    } catch { if (msg) msg.textContent = 'No se pudo cambiar la contraseña.'; }
+  });
+  const logout = $('logout-btn');
+  if (logout) logout.addEventListener('click', async () => { try { await postApi('/api/5k-verde/auth/logout', {}); } catch {} location.href = '/5k-verde/'; });
+}
+
+const FIELD_TOKEN_KEY = '5kverde_field_token';
+const FIELD_SCOPE_KEY = '5kverde_field_scope';
+const RUNNERS_CACHE_KEY = '5kverde_runners_cache';
+const DRAFT_KEY = 'draft_5k_verde_v1';
+let fieldCourses = [];
+let fieldCourseEvents = {};
+let draftCourseStatus = { state: 'normal', message: '' };
+
+async function refreshDraftCourseStatus(courseSlug) {
+  const badge = $('draft-course-status-badge');
+  if (!badge) return;
+  try {
+    const data = await fetchJson(`/api/5k-verde/news?courseSlug=${encodeURIComponent(courseSlug || DEFAULT_COURSE_SLUG)}`);
+    const state = data?.status?.state || 'normal';
+    const message = String(data?.status?.message || '').trim();
+    const label = state === 'cancelled' ? 'Cancelado' : state === 'ongoing' ? 'En curso' : 'Normal';
+    badge.textContent = label;
+    badge.className = 'vk-badge ' + (state === 'cancelled' ? 'vk-status--cancelled' : state === 'ongoing' ? 'vk-status--ongoing' : '');
+    badge.dataset.statusState = state;
+    badge.dataset.statusMessage = message;
+    draftCourseStatus = { state, message };
+  } catch {}
+}
+
+async function loadCourseEvents(courseSlug) {
+  const slug = String(courseSlug || '').trim().toLowerCase();
+  if (!slug) return [];
+  if (fieldCourseEvents[slug]) return fieldCourseEvents[slug];
+  try {
+    const data = await fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(slug)}`);
+    fieldCourseEvents[slug] = Array.isArray(data.results) ? data.results : [];
+  } catch {
+    fieldCourseEvents[slug] = [];
+  }
+  return fieldCourseEvents[slug];
+}
+async function loadCourseEditionNumbers(courseSlug) {
+  const events = await loadCourseEvents(courseSlug);
+  return events.map((ev) => Number(ev.editionNumber)).filter((n) => Number.isInteger(n) && n > 0);
+}
+
+function nextSaturdayIso(base = new Date()) {
+  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  const day = d.getDay(); // 0 Sun ... 6 Sat
+  const add = (6 - day + 7) % 7;
+  d.setDate(d.getDate() + add);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${dd}`;
+}
+
+function loadDraft() {
+  const empty = { draftId: `draft_${Date.now()}`, editionNumber: 1, date: nextSaturdayIso(), courseSlug: currentCourseSlug(), courseId: '', locationName: '5K La Vuelta Verde', distanceKm: 5, volunteersCount: 0, volunteers: [], notes: '', finishers: [] };
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return empty;
+    const d = JSON.parse(raw);
+    if (!d || !Array.isArray(d.finishers)) throw new Error('bad');
+    return d;
+  } catch {
+    return empty;
+  }
+}
+
+async function seedSimulatedRunners() {
+  const token = getFieldToken();
+  const csrf = await getCsrf();
+  const res = await fetch('/api/5k-verde/admin/simulate-runners', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, Authorization: `Bearer ${token}` },
+    body: JSON.stringify({}),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+async function loadFieldCourses() {
+  if (!$('field-auth-form')) return;
+  try {
+    const data = await fetchJson('/api/5k-verde/courses');
+    fieldCourses = Array.isArray(data.courses) ? data.courses.filter((c) => c && c.id && c.name) : [];
+  } catch {
+    fieldCourses = [];
+  }
+  if (!fieldCourses.length) {
+    try {
+      const data = await fetchJson('/api/5k-verde/course');
+      const c = data.course?.course;
+      if (c?.name) fieldCourses = [{ id: 'default', name: c.name, locationName: c.name, distanceKm: Number(c.distanceKm) || 5 }];
+    } catch {}
+  }
+  const d = loadDraft();
+  if (fieldCourses.length) {
+    const match = fieldCourses.find((c) => c.id === d.courseId)
+      || fieldCourses.find((c) => c.name === d.locationName || c.locationName === d.locationName);
+    if (match) {
+      d.courseSlug = match.slug || match.id; d.courseId = match.id;
+      d.locationName = match.locationName;
+      d.distanceKm = match.distanceKm;
+      saveDraft(d);
+    } else if (!d.courseSlug && !d.courseId && (!d.locationName || d.locationName === '5K La Vuelta Verde')) {
+      const first = fieldCourses[0];
+      d.courseSlug = first.slug || first.id; d.courseId = first.id;
+      d.locationName = first.locationName;
+      d.distanceKm = first.distanceKm;
+      saveDraft(d);
+    }
+  }
+  renderDraft();
+}
+function saveDraft(d) {
+  localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+  if (lastPublishPackage && lastPublishPackage.draftSignature !== publishDraftSignature(d)) {
+    invalidatePublishReview();
+  }
+}
+function getFieldToken() { return sessionStorage.getItem(FIELD_TOKEN_KEY) || ''; }
+function getFieldScope() { return sessionStorage.getItem(FIELD_SCOPE_KEY) || ''; }
+function isAdminField() { return (Boolean(getFieldToken()) && getFieldScope() === 'admin') || currentUser?.isAdmin === true; }
+function isDraftSubmitted(d = loadDraft()) { return Boolean(d?.lastSyncedAt || d?.submittedForReviewAt); }
+function isDraftLockedForVolunteer(d = loadDraft()) { return isDraftSubmitted(d) && !isAdminField(); }
+function isDraftCaptureBlocked(d = loadDraft()) {
+  if (d?.publishedAt) return true; // published: read-only
+  if (!isDraftSubmitted(d)) return false;
+  return true; // pending approval: block destructive/capture actions for everyone
+}
+function setFieldToken(t, scope = '') {
+  if (t) {
+    sessionStorage.setItem(FIELD_TOKEN_KEY, t);
+    if (scope) sessionStorage.setItem(FIELD_SCOPE_KEY, scope);
+  } else {
+    sessionStorage.removeItem(FIELD_TOKEN_KEY);
+    sessionStorage.removeItem(FIELD_SCOPE_KEY);
+  }
+}
+
+let dialogResolver = null;
+function showDialog({ title, message, confirmText = 'Aceptar', cancelText = 'Cancelar', showCancel = true, danger = false } = {}) {
+  const backdrop = $('vk-dialog');
+  if (!backdrop) {
+    return Promise.resolve(showCancel ? false : true);
+  }
+  if (dialogResolver) return Promise.resolve(false);
+  const titleEl = $('vk-dialog-title');
+  const msgEl = $('vk-dialog-message');
+  const confirmBtn = $('vk-dialog-confirm');
+  const cancelBtn = $('vk-dialog-cancel');
+  if (!titleEl || !msgEl || !confirmBtn || !cancelBtn) return Promise.resolve(false);
+  const previousFocus = document.activeElement;
+  titleEl.textContent = title || '';
+  const details = Array.isArray(arguments[0]?.details) ? arguments[0].details.filter(Boolean) : [];
+  if (details.length) {
+    msgEl.innerHTML = `${esc(message || '')}<ul class="vk-dialog-warnings">${details.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>`;
+  } else {
+    msgEl.textContent = message || '';
+  }
+  confirmBtn.textContent = confirmText;
+  confirmBtn.className = danger ? 'vk-btn vk-btn-danger' : 'vk-btn vk-btn-primary';
+  cancelBtn.textContent = cancelText;
+  cancelBtn.hidden = !showCancel;
+  backdrop.dataset.danger = danger ? '1' : '0';
+  backdrop.hidden = false;
+  document.body.classList.add('vk-dialog-open');
+  confirmBtn.focus();
+  return new Promise((resolve) => {
+    const onConfirm = () => dialogResolver?.(true);
+    const onCancel = () => dialogResolver?.(false);
+    const onBackdrop = (e) => { if (e.target === backdrop) dialogResolver?.(false); };
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        dialogResolver?.(false);
+      } else if (e.key === 'Tab') {
+        const focusables = [confirmBtn, cancelBtn].filter((b) => !b.hidden);
+        const index = focusables.indexOf(document.activeElement);
+        const next = e.shiftKey
+          ? (index <= 0 ? focusables.length - 1 : index - 1)
+          : (index === -1 || index === focusables.length - 1 ? 0 : index + 1);
+        e.preventDefault();
+        focusables[next]?.focus();
+      }
+    };
+    dialogResolver = (value) => {
+      backdrop.hidden = true;
+      document.body.classList.remove('vk-dialog-open');
+      confirmBtn.removeEventListener('click', onConfirm);
+      cancelBtn.removeEventListener('click', onCancel);
+      backdrop.removeEventListener('click', onBackdrop);
+      document.removeEventListener('keydown', onKey);
+      dialogResolver = null;
+      if (previousFocus && typeof previousFocus.focus === 'function') previousFocus.focus();
+      resolve(value);
+    };
+    confirmBtn.addEventListener('click', onConfirm);
+    cancelBtn.addEventListener('click', onCancel);
+    backdrop.addEventListener('click', onBackdrop);
+    document.addEventListener('keydown', onKey);
+  });
+}
+
+async function openReportDialog(editionNumber, courseSlug) {
+  const csrf0 = await getCsrf();
+  const prevRes = await fetch('/api/5k-verde/admin/news/preview-report', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf0, 'Authorization': `Bearer ${getFieldToken()}` },
+    body: JSON.stringify({ editionNumber, courseSlug }),
+  });
+  const prev = await prevRes.json().catch(() => ({}));
+  if (prevRes.status === 401 || prev.error === 'UNAUTHORIZED') { setFieldToken('', ''); toast('Sesión caducada. Vuelve a iniciar sesión.'); return false; }
+  if (!prevRes.ok || !prev.report) throw new Error(prev.error || 'PREVIEW_FAILED');
+  const report = prev.report;
+  const isEdit = !!report.existingPostId;
+  const dlg = await showAdminActionDialog({
+    title: `${isEdit ? 'Editar informe' : 'Informe'} · Edición #${editionNumber}`,
+    wide: true,
+    confirmText: isEdit ? 'Guardar cambios' : 'Publicar informe',
+    cancelText: 'Cancelar',
+    bodyHtml: `
+      <p class="vk-help" style="margin-top:0;">${isEdit ? 'Edita el informe ya publicado.' : 'Revisa y edita el informe antes de publicarlo.'}</p>
+      <div class="vk-dialog-field"><label>Título</label><input type="text" data-field="title" value="${esc(report.title || '')}" maxlength="200"></div>
+      <div class="vk-dialog-field"><label>Contenido</label><textarea data-field="body" maxlength="20000">${esc(report.body || '')}</textarea></div>`,
+  });
+  if (!dlg.ok) return false;
+  const csrf = await getCsrf();
+  const res = await fetch('/api/5k-verde/admin/news/generate-report', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+    body: JSON.stringify({ editionNumber, courseSlug, title: dlg.values.title || '', body: dlg.values.body || '' }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 || data.error === 'UNAUTHORIZED') { setFieldToken('', ''); toast('Sesión caducada. Vuelve a iniciar sesión.'); return false; }
+  if (!res.ok) throw new Error(data.error || 'REPORT_FAILED');
+  markPostAction(courseSlug, editionNumber, 'report');
+  toast(`${data.updated ? 'Informe actualizado' : 'Informe publicado'}: ${data.post?.title || `Edición #${editionNumber}`}.`);
+  void renderAdminPublishedList(_adminPendingEventsCache);
+  return true;
+}
+
+async function openEmailDialog(editionNumber, courseSlug) {
+  const csrf0 = await getCsrf();
+  const prevRes = await fetch('/api/5k-verde/admin/events/notify-results/preview', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf0, 'Authorization': `Bearer ${getFieldToken()}` },
+    body: JSON.stringify({ editionNumber, courseSlug }),
+  });
+  const prev = await prevRes.json().catch(() => ({}));
+  if (prevRes.status === 401 || prev.error === 'UNAUTHORIZED') { setFieldToken('', ''); toast('Sesión caducada. Vuelve a iniciar sesión.'); return false; }
+  if (!prevRes.ok) throw new Error(prev.error || 'PREVIEW_FAILED');
+  const recipients = Array.isArray(prev.recipients) ? prev.recipients : [];
+  const listHtml = recipients.length
+    ? `<ul class="vk-recipient-list">${recipients.map((r) => `<li>${esc(r.displayName || r.runnerId || '—')} <span class="vk-help">(${esc(r.emailMasked || 'sin email')})</span></li>`).join('')}</ul>`
+    : '<p class="vk-help">No hay destinatarios con email.</p>';
+  const dlg = await showAdminActionDialog({
+    title: `Enviar resultados · Edición #${editionNumber}`,
+    wide: true,
+    confirmText: 'Continuar',
+    cancelText: 'Cancelar',
+    bodyHtml: `
+      <p style="margin-top:0;"><strong>Destinatarios:</strong> <span class="vk-badge">${recipients.length}</span></p>
+      ${listHtml}
+      <div class="vk-dialog-field" style="margin-top:.9rem;"><label for="notify-subject">Asunto</label><input id="notify-subject" type="text" data-field="subject" maxlength="200" value="${esc(prev.subject || '')}"></div>
+      <div class="vk-dialog-field"><label for="notify-text">Mensaje</label><textarea id="notify-text" data-field="text" rows="9" maxlength="20000">${esc(prev.text || '')}</textarea></div>`,
+  });
+  if (!dlg.ok) return false;
+  const subject = String(dlg.values?.subject || '').trim();
+  const text = String(dlg.values?.text || '').trim();
+  if (!subject || !text) {
+    toast('Escribe un asunto y un mensaje antes de enviar.');
+    return false;
+  }
+  const confirmSend = await showDialog({
+    title: 'Enviar emails',
+    message: `¿Enviar este email a ${recipients.length} persona(s)? Esta acción no se puede deshacer.`,
+    details: [`Asunto: ${subject}`],
+    confirmText: `Enviar a ${recipients.length} persona(s)`,
+    cancelText: 'Cancelar',
+  });
+  if (!confirmSend) return false;
+  const csrf = await getCsrf();
+  const res = await fetch('/api/5k-verde/admin/events/notify-results', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+    body: JSON.stringify({ editionNumber, courseSlug, subject, text }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 || data.error === 'UNAUTHORIZED') { setFieldToken('', ''); toast('Sesión caducada. Vuelve a iniciar sesión.'); return false; }
+  if (!res.ok) throw new Error(data.error || 'EMAIL_FAILED');
+  markPostAction(courseSlug, editionNumber, 'emails');
+  toast(`Emails enviados: ${Number(data.sent) || 0}.`);
+  void renderAdminPublishedList(_adminPendingEventsCache);
+  return true;
+}
+
+function showAdminActionDialog({ title, bodyHtml = '', confirmText = 'Confirmar', cancelText = 'Cancelar', wide = false, showCancel = true } = {}) {
+  return new Promise((resolve) => {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'vk-dialog-backdrop';
+    backdrop.style.display = 'flex';
+    const dialog = document.createElement('div');
+    dialog.className = 'vk-dialog' + (wide ? ' vk-dialog--wide' : '');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.innerHTML = `
+      <h2 style="margin-top:0;">${esc(title || '')}</h2>
+      <div class="vk-admin-dialog-body">${bodyHtml}</div>
+      <div class="vk-actions" style="margin-top:1rem;justify-content:flex-end;">
+        ${showCancel ? `<button type="button" class="vk-btn" data-role="cancel">${esc(cancelText)}</button>` : ''}
+        <button type="button" class="vk-btn vk-btn-primary" data-role="confirm">${esc(confirmText)}</button>
+      </div>`;
+    backdrop.appendChild(dialog);
+    document.body.appendChild(backdrop);
+    document.body.classList.add('vk-dialog-open');
+    const close = (ok) => {
+      const values = {};
+      dialog.querySelectorAll('[data-field]').forEach((el) => { values[el.getAttribute('data-field')] = el.value; });
+      backdrop.remove();
+      if (!document.querySelector('.vk-dialog-backdrop')) document.body.classList.remove('vk-dialog-open');
+      resolve({ ok, values });
+    };
+    dialog.querySelector('[data-role="cancel"]')?.addEventListener('click', () => close(false));
+    dialog.querySelector('[data-role="confirm"]').addEventListener('click', () => close(true));
+    backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(false); });
+    dialog.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); close(false); } });
+    (dialog.querySelector('[data-role="confirm"]') || dialog).focus();
+  });
+}
+
+let toastTimer = null;
+function toast(message) {
+  if (!message) return;
+  let el = $('vk-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'vk-toast';
+    el.className = 'vk-toast';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.appendChild(el);
+  }
+  el.textContent = message;
+  el.classList.add('is-visible');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('is-visible'), 3200);
+}
+
+let auditRequest = 0;
+function fmtDateTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString('es-ES');
+}
+
+function adminCourseSlug() {
+  return $('admin-course-slug')?.value || currentCourseSlug() || DEFAULT_COURSE_SLUG;
+}
+
+function updateAdminNewsLink() {
+  const slug = adminCourseSlug();
+  const a = $('admin-news-view-link');
+  if (a) a.href = `${courseBase(slug)}/news/`;
+  const c = $('admin-course-view-link');
+  if (c) c.href = `${courseBase(slug)}/`;
+}
+
+let loadPendingServerEvents = async () => {};
+let renderAdminPublishedList = async () => {};
+let _adminPendingEventsCache = [];
+let postActionKey = () => '';
+let markPostAction = () => {};
+let getPostAction = () => null;
+async function loadAdminCourses() {
+  const sel = $('admin-course-slug');
+  if (!sel || sel.tagName !== 'SELECT') return;
+  try {
+    const data = await fetchJson('/api/5k-verde/courses');
+    const courses = Array.isArray(data.courses) ? data.courses : [];
+    const current = sel.value || DEFAULT_COURSE_SLUG;
+    sel.innerHTML = courses.map((c) => {
+      const slug = String(c.slug || '').trim();
+      const name = String(c.name || slug).trim();
+      return `<option value="${esc(slug)}">${esc(name)}</option>`;
+    }).join('') || `<option value="${esc(DEFAULT_COURSE_SLUG)}">Ciudad Real - Playa Park</option>`;
+    sel.value = courses.some((c) => c.slug === current) ? current : (sel.options[0]?.value || DEFAULT_COURSE_SLUG);
+  } catch {
+    if (!sel.options.length) sel.innerHTML = `<option value="${esc(DEFAULT_COURSE_SLUG)}">Ciudad Real - Playa Park</option>`;
+  }
+  updateAdminNewsLink();
+  sel.onchange = () => { updateAdminNewsLink(); void loadAdminNews(); void loadAdminSimEvents(); void loadPendingServerEvents(); void loadAdminRoster(); };
+}
+
+let _adminPendingFetch = { key: '', at: 0, promise: null };
+function fetchAdminPending(courseSlug = '') {
+  const key = String(courseSlug || '');
+  const now = Date.now();
+  if (_adminPendingFetch.promise && _adminPendingFetch.key === key && now - _adminPendingFetch.at < 1200) {
+    return _adminPendingFetch.promise;
+  }
+  const promise = fetch(`/api/5k-verde/admin/events/pending?courseSlug=${encodeURIComponent(key)}`, {
+    credentials: 'same-origin',
+    headers: { 'Accept': 'application/json', 'Authorization': `Bearer ${getFieldToken()}` },
+  }).then(async (r) => ({ status: r.status, data: await r.json().catch(() => ({})) }))
+    .catch(() => ({ status: 0, data: {} }));
+  _adminPendingFetch = { key, at: now, promise };
+  return promise;
+}
+
+async function loadAdminSimEvents() {
+  const simSel = $('delete-sim-event-edition');
+  if (!simSel || simSel.tagName !== 'SELECT') return;
+  try {
+    const slug = encodeURIComponent(adminCourseSlug());
+    const [data, pendingRes] = await Promise.all([
+      fetchJson(`/api/5k-verde/results?courseSlug=${slug}`),
+      fetchAdminPending(adminCourseSlug()),
+    ]);
+    const pending = (pendingRes.status >= 200 && pendingRes.status < 300) ? pendingRes.data : {};
+    const byEdition = new Map();
+    for (const ev of [...(pending.events || []), ...(Array.isArray(data.results) ? data.results : [])]) {
+      byEdition.set(Number(ev.editionNumber), ev);
+    }
+    const events = [...byEdition.values()];
+    const fill = (sel, placeholder, filterFn = null) => {
+      if (!sel || sel.tagName !== 'SELECT') return;
+      const current = sel.value;
+      const list = filterFn ? events.filter(filterFn) : events;
+      sel.innerHTML = `<option value="">${esc(placeholder)}</option>` + list.map((ev) => {
+        const n = Number(ev.editionNumber);
+        const date = fmtDate(ev.date);
+        const isoDate = String(ev.date || '').slice(0, 10);
+        const st = ev.publicStatus && ev.publicStatus !== 'normal' ? ` · ${ev.publicStatus}` : '';
+        const sim = ev.simulated ? ' · SIM' : '';
+        return `<option value="${esc(n)}" data-date="${esc(isoDate)}">#${esc(n)} · ${esc(date)} (${esc(ev.finishersCount ?? 0)} finishers)${esc(st)}${esc(sim)}</option>`;
+      }).join('');
+      if (current && Array.from(sel.options).some((o) => o.value === current)) sel.value = current;
+    };
+    fill(simSel, 'Selecciona una edición simulada…', (ev) => !!ev.simulated);
+  } catch {
+    // keep existing options
+  }
+}
+
+async function loadAdminNews() {
+  const hosts = [$('admin-news-list'), $('admin-news-list-status')].filter(Boolean);
+  if (!hosts.length) return;
+  try {
+    const data = await fetchJson(`/api/5k-verde/news?courseSlug=${encodeURIComponent(adminCourseSlug())}`);
+    const status = data.status || {};
+    const st = $('news-status-state');
+    const msgInput = $('news-status-message');
+    if (st) st.value = ['normal', 'ongoing', 'cancelled'].includes(status.state) ? status.state : 'normal';
+    if (msgInput) msgInput.value = status.message || '';
+    const badge = $('admin-course-status-badge');
+    if (badge) {
+      const state = st?.value || 'normal';
+      const label = state === 'cancelled' ? 'Cancelado' : state === 'ongoing' ? 'En curso' : 'Normal';
+      badge.textContent = label;
+      badge.className = 'vk-badge ' + (state === 'cancelled' ? 'vk-status--cancelled' : state === 'ongoing' ? 'vk-status--ongoing' : '');
+    }
+    const posts = Array.isArray(data.posts) ? data.posts : [];
+    const html = !posts.length
+      ? '<p class="vk-help">No hay noticias.</p>'
+      : `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Fecha</th><th scope="col">Título</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${
+        posts.map((p) => `<tr><td data-label="Fecha">${esc(fmtDate(p.publishedAt))}</td><td data-label="Título">${esc(p.title)}</td><td><button class="vk-btn vk-btn--danger-outline" type="button" data-news-delete="${esc(p.id)}" aria-label="Borrar noticia">${svgIcon('trash')}Borrar</button></td></tr>`).join('')
+      }</tbody></table></div>`;
+    hosts.forEach((host) => {
+      host.innerHTML = html;
+      host.querySelectorAll('[data-news-delete]').forEach((btn) => btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-news-delete');
+      if (!id) return;
+      const ok = await showDialog({ title: 'Borrar noticia', message: 'Se eliminará esta noticia publicada.', confirmText: 'Borrar noticia', danger: true });
+      if (!ok) return;
+      try {
+        const csrf = await getCsrf();
+        const res = await fetch(`/api/5k-verde/admin/news/${encodeURIComponent(id)}`, {
+          method: 'DELETE', credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401 || data.error === 'UNAUTHORIZED') { setFieldToken('', ''); void showDialog({ title: 'Sesión caducada', message: 'Vuelve a iniciar sesión como admin.', confirmText: 'Aceptar', showCancel: false }); return; }
+        if (!res.ok) { void showDialog({ title: 'No se pudo borrar', message: 'No se pudo borrar la noticia.', confirmText: 'Aceptar', showCancel: false }); return; }
+        await loadAdminNews();
+        void loadAuditLogs();
+      } catch {
+        void showDialog({ title: 'No se pudo borrar', message: 'Comprueba la conexión.', confirmText: 'Aceptar', showCancel: false });
+      }
+      }));
+    });
+  } catch {
+    hosts.forEach((host) => { host.innerHTML = '<p class="vk-help">No se pudieron cargar las noticias.</p>'; });
+  }
+}
+
+const AUDIT_ACTION_LABELS = {
+  'event.sync': 'Quedada sincronizada',
+  'event.correct': 'Quedada corregida',
+  'event.status_change': 'Estado de la quedada',
+  'event.delete_simulated': 'Quedada simulada eliminada',
+  'event.notify_results': 'Emails enviados',
+  'course.status_change': 'Estado del recorrido',
+  'news.create': 'Noticia publicada',
+  'news.delete': 'Noticia borrada',
+  'news.generate_report': 'Informe generado',
+  'news.update_report': 'Informe actualizado',
+  'roster.add': 'Voluntario añadido al roster',
+  'roster.remove': 'Voluntario quitado del roster',
+  'users.delete_simulated': 'Usuarios simulados borrados',
+  'admin.backup_export': 'Backup exportado',
+  'admin.audit_pruned': 'Auditoría depurada',
+  'admin.simulate_runners': 'Corredores simulados creados',
+};
+
+async function loadAuditLogs() {
+  const host = $('audit-logs');
+  const token = getFieldToken();
+  const isAdmin = isAdminField();
+  if (!host) return;
+  if (!isAdmin) {
+    host.innerHTML = '<p class="vk-help">Inicia sesión como admin para ver la auditoría.</p>';
+    return;
+  }
+  void loadAdminCourses().then(() => { void loadAdminNews(); void loadAdminSimEvents(); void loadPendingServerEvents(); });
+  const requestId = ++auditRequest;
+  host.innerHTML = '<p class="vk-help">Cargando…</p>';
+  try {
+    const res = await fetch('/api/5k-verde/admin/audit-logs?limit=20', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 || data.error === 'UNAUTHORIZED') {
+      setFieldToken('', '');
+      if (requestId === auditRequest) host.innerHTML = '<p class="vk-help">Sesión caducada. Vuelve a iniciar sesión como admin.</p>';
+      return;
+    }
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    if (requestId !== auditRequest) return;
+    const logs = Array.isArray(data.logs) ? data.logs : [];
+    const countEl = $('audit-count');
+    if (countEl) countEl.textContent = `${logs.length} ${logs.length === 1 ? 'registro' : 'registros'}`;
+    if (!logs.length) {
+      host.innerHTML = '<p class="vk-help">Sin registros de auditoría.</p>';
+      return;
+    }
+    const rows = logs.map((log) => {
+      const url = typeof log.url === 'string' && /^\/5k-verde\/results\/\d{4}-\d{2}-\d{2}\/$/.test(log.url) ? log.url : '';
+      const summary = esc(log.summary || log.targetId || '—');
+      const summaryCell = url ? `<a href="${esc(url)}">${summary}</a>` : summary;
+      const actionLabel = AUDIT_ACTION_LABELS[log.action] || log.action || '—';
+      return `<tr${url ? ` class="vk-row-link" data-audit-url="${esc(url)}"` : ''}><td data-label="Fecha">${esc(fmtDateTime(log.createdAt))}</td><td data-label="Acción"><span class="vk-badge vk-audit-action">${esc(actionLabel)}</span></td><td data-label="Resumen">${summaryCell}</td></tr>`;
+    }).join('');
+    host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Fecha</th><th scope="col">Acción</th><th scope="col">Resumen</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    host.querySelectorAll('tr[data-audit-url]').forEach((row) => {
+      row.addEventListener('click', (event) => {
+        if (event.target.closest('a, button')) return;
+        row.querySelector('a')?.click();
+      });
+    });
+  } catch {
+    if (requestId === auditRequest) host.innerHTML = '<p class="vk-help">No se pudo cargar la auditoría.</p>';
+  }
+}
+
+const FIELD_MODE_KEY = 'fkv_field_mode';
+function setFieldTab(tab, { persist = true } = {}) {
+  const isAdmin = isAdminField();
+  const authedField = Boolean(getFieldToken());
+  const active = tab === 'admin' && isAdmin ? 'admin' : 'field';
+  const fieldPanel = $('field-panel');
+  const adminPanel = $('admin-panel');
+  if (fieldPanel) fieldPanel.hidden = active !== 'field';
+  if (adminPanel) adminPanel.hidden = active !== 'admin';
+  const sessionBar = document.querySelector('.vk-session-bar');
+  if (sessionBar) sessionBar.classList.toggle('is-admin-mode', active === 'admin');
+  const authCardEl = $('field-auth-card');
+  if (authCardEl) authCardEl.hidden = authedField || active === 'admin';
+  const pageFooter = document.querySelector('.vk-footer');
+  if (pageFooter) pageFooter.hidden = active === 'admin';
+  if (document.getElementById('field-tools')) {
+    const pageTitle = document.querySelector('.vk-page-head h1');
+    if (pageTitle) pageTitle.textContent = active === 'admin' ? 'Panel de administración' : 'Panel de campo';
+    const pageEyebrow = document.querySelector('.vk-page-head .vk-eyebrow');
+    if (pageEyebrow) pageEyebrow.textContent = active === 'admin' ? 'Administración' : 'Operaciones';
+    document.title = active === 'admin' ? 'Administración · 5K La Vuelta Verde' : 'Modo campo · 5K La Vuelta Verde';
+  }
+  const tabField = $('tab-field');
+  const tabAdmin = $('tab-admin');
+  if (tabField) {
+    tabField.setAttribute('aria-selected', String(active === 'field'));
+    tabField.tabIndex = active === 'field' ? 0 : -1;
+  }
+  if (tabAdmin) {
+    tabAdmin.hidden = !isAdmin;
+    tabAdmin.setAttribute('aria-selected', String(active === 'admin'));
+    tabAdmin.tabIndex = active === 'admin' ? 0 : -1;
+  }
+  if (persist) { try { localStorage.setItem(FIELD_MODE_KEY, active); } catch {} }
+}
+
+function resetPasswordToggle(input) {
+  if (!input) return;
+  const wrap = input.closest('.vk-password-wrap');
+  const btn = wrap?.querySelector('.vk-password-toggle');
+  input.type = 'password';
+  if (btn) {
+    btn.textContent = 'Mostrar';
+    btn.setAttribute('aria-label', 'Mostrar contraseña');
+    btn.setAttribute('aria-pressed', 'false');
+  }
+}
+
+function updateFieldTools() {
+  const authed = Boolean(getFieldToken());
+  const sessionAdmin = currentUser?.isAdmin === true;
+  const isAdmin = isAdminField();
+  const tools = $('field-tools');
+  if (tools) tools.hidden = !(authed || sessionAdmin);
+  const role = $('field-session-role');
+  if (role) {
+    role.textContent = isAdmin ? (authed ? 'Admin' : 'Admin (sesión)') : (authed ? 'Voluntario' : '');
+  }
+  const volEdit = $('vol-id-edit');
+  if (volEdit) volEdit.hidden = Boolean(currentUser?.runnerId);
+  renderVolunteerIdentity();
+  if (document.getElementById('event-setup-card')) applyEventMode(loadDraft());
+  const bar = document.querySelector('.vk-session-bar');
+  if (bar) bar.classList.toggle('is-admin-mode', !$('admin-panel')?.hidden);
+  const simBtn = $('simulate-event');
+  if (simBtn) simBtn.hidden = !isAdmin;
+  const adminTab = $('tab-admin');
+  if (adminTab) {
+    adminTab.hidden = !isAdmin;
+  }
+  applyPublishRoleUi();
+  let savedMode = 'field';
+  try { savedMode = localStorage.getItem(FIELD_MODE_KEY) || 'field'; } catch {}
+  if (!authed && currentUser?.isAdmin) savedMode = 'admin';
+  setFieldTab(savedMode);
+  if (isAdmin) { loadAuditLogs(); void loadAdminRoster(); }
+}
+
+function renderSimulatedEventSummary() {
+  const d = loadDraft();
+  const blocked = isDraftCaptureBlocked(d);
+  const nextPending = (d.finishers || []).find((f) => !String(f.runnerId || '').trim() && !f.noQr);
+  const hint = $('manual-add-hint');
+  if (hint) {
+    if (blocked) hint.textContent = d.publishedAt ? 'Quedada publicada.' : 'Quedada enviada para revisión. Las llegadas están bloqueadas.';
+    else if (!(d.finishers || []).length) hint.textContent = 'Sin llegadas. Al asignar se usará el tiempo actual.';
+    else hint.textContent = '';
+  }
+  const manualAdd = $('manual-add');
+  if (manualAdd) {
+    manualAdd.hidden = blocked;
+    const label = manualAdd.querySelector('.vk-btn-text');
+    if (label) label.textContent = nextPending ? 'Asignar' : 'Añadir llegada';
+    manualAdd.setAttribute('aria-label', nextPending ? 'Asignar siguiente llegada' : 'Añadir llegada');
+  }
+  const assignLabel = $('manual-assign-label');
+  if (assignLabel) {
+    if (blocked) assignLabel.textContent = 'Asignación bloqueada';
+    else if (nextPending) assignLabel.textContent = 'Asignar participante';
+    else assignLabel.textContent = 'Añadir nueva llegada';
+  }
+  const manualRunner = $('manual-runner');
+  if (manualRunner) manualRunner.disabled = blocked;
+  const openScanner = $('open-scanner');
+  if (openScanner) openScanner.hidden = blocked;
+  const markUnknown = $('manual-mark-unknown');
+  if (markUnknown) markUnknown.hidden = blocked || !nextPending;
+  const syncDraftBtn = $('sync-draft');
+  if (syncDraftBtn) syncDraftBtn.hidden = blocked;
+
+  const host = $('simulate-event-summary');
+  if (!host) return;
+  const isSim = !!d?.simulated || String(d?.draftId || '').startsWith('draft_sim_');
+  if (!isSim || !Array.isArray(d.finishers) || d.finishers.length === 0) {
+    host.hidden = true;
+    host.innerHTML = '';
+    return;
+  }
+  const date = String(d.date || '').slice(0, 10);
+  const total = d.finishers.length;
+  const pending = d.finishers.filter((f) => !String(f.runnerId || '').trim() && !f.noQr).length;
+  const unknown = d.finishers.filter((f) => !!f.noQr || (!!f.isUnknown && !String(f.runnerId || '').trim())).length;
+  const published = !!d.lastSyncedAt;
+  const resultsHref = `${courseResultsBase(d.courseSlug || currentCourseSlug())}/${encodeURIComponent(date)}/`;
+  host.hidden = false;
+  host.innerHTML = `
+    <p><strong>Quedada simulada:</strong> #${esc(d.editionNumber || '—')} · ${esc(d.locationName || 'Recorrido')}</p>
+    <p><strong>Fecha:</strong> ${esc(date || '—')} · <strong>Llegadas:</strong> ${total} · <strong>Pendientes:</strong> ${pending} · <strong>Sin QR/desconocidos:</strong> ${unknown}</p>
+    <p><strong>Estado:</strong> ${published ? 'Publicado/subido' : 'Borrador local (no publicado)'}</p>
+    <div class="vk-actions vk-actions--compact">
+      <button id="sim-open-review" class="vk-btn" type="button">Abrir resumen/revisión</button>
+      ${published ? `<a class="vk-btn" href="${esc(resultsHref)}" target="_blank" rel="noopener noreferrer">Ver resultados</a>` : ''}
+    </div>
+  `;
+  host.querySelector('#sim-open-review')?.addEventListener('click', () => {
+    setFieldTab('field');
+    renderPublishSummary();
+    setFieldSubTab('publish');
+  });
+}
+
+function applySimulatedEvent() {
+  const draft = loadDraft();
+  const finishers = buildSimulatedFinishers();
+  const slug = adminCourseSlug();
+  const course = fieldCourses.find((c) => (c.slug || c.id) === slug) || fieldCourses.find((c) => c.id === $('draft-course')?.value);
+  draft.draftId = `draft_sim_${Date.now()}`;
+  draft.finishers = finishers;
+  draft.volunteers = [
+    { runnerId: 'SIM01', role: 'Cronometrador' },
+    { runnerId: 'SIM02', role: 'Meta' },
+  ];
+  draft.volunteersCount = draft.volunteers.length;
+  draft.simulated = true;
+  draft.pendingSync = false;
+  delete draft.lastSyncedAt;
+  draft.eventConfirmed = true;
+  if (course) {
+    draft.courseSlug = course.slug || course.id;
+    draft.courseId = course.id;
+    draft.locationName = course.locationName || course.name || draft.locationName;
+    draft.distanceKm = course.distanceKm || draft.distanceKm || 5;
+  }
+  draft.locationName = draft.locationName || '5K La Vuelta Verde';
+  if (!String(draft.notes || '').includes('Evento simulado')) {
+    draft.notes = [draft.notes, 'Quedada simulada (datos de prueba)'].filter(Boolean).join(' · ');
+  }
+  saveDraft(draft);
+  renderDraft();
+  const text = `Simulación creada: ${finishers.length} corredores ficticios (SIM01–SIM08) y ${draft.volunteers.length} voluntarios simulados para ${draft.locationName || 'el recorrido seleccionado'}. Revisa edición/fecha y pulsa Subir / Volcar resultados.`;
+  const msg = $('simulate-msg');
+  if (msg) msg.textContent = text;
+  setFieldTab('field');
+  setFieldSubTab('arrivals');
+  const draftMsg = $('draft-msg');
+  if (draftMsg) draftMsg.textContent = text;
+}
+
+function readRunnersCache() {
+  try {
+    const data = JSON.parse(localStorage.getItem(RUNNERS_CACHE_KEY) || 'null');
+    return data && Array.isArray(data.runners) ? data : { runners: [], updatedAt: null };
+  } catch {
+    return { runners: [], updatedAt: null };
+  }
+}
+
+function populateRunnersDatalist() {
+  const list = $('known-runners');
+  if (!list) return;
+  list.textContent = '';
+  for (const runner of readRunnersCache().runners) {
+    if (!runner?.runnerId) continue;
+    const option = document.createElement('option');
+    option.value = runner.runnerId;
+    if (runner.displayName) option.label = runner.displayName;
+    list.appendChild(option);
+  }
+}
+
+function updateRunnersCacheStatus() {
+  const el = $('runners-cache-status');
+  if (!el) return;
+  const cache = readRunnersCache();
+  if (!cache.runners.length) {
+    const hasToken = Boolean(getFieldToken());
+    el.textContent = hasToken ? 'Sin caché de corredores' : 'Sin caché. Inicia sesión';
+    el.title = hasToken ? 'Se cargará automáticamente cuando haya conexión.' : 'Inicia sesión para cargar la caché de corredores.';
+    return;
+  }
+  const when = cache.updatedAt ? new Date(cache.updatedAt).toLocaleString('es-ES') : '';
+  el.textContent = `${cache.runners.length} ${cache.runners.length === 1 ? 'corredor' : 'corredores'} en caché${navigator.onLine ? '' : ' · sin conexión'}`;
+  el.title = when ? `Actualizado: ${when}` : '';
+}
+
+async function refreshRunnersCache() {
+  const token = getFieldToken();
+  if (!token) return;
+  try {
+    const res = await fetch('/api/5k-verde/field/runners', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const runners = Array.isArray(data.runners) ? data.runners : [];
+    localStorage.setItem(RUNNERS_CACHE_KEY, JSON.stringify({ runners, updatedAt: new Date().toISOString() }));
+    populateRunnersDatalist();
+  } catch {
+    // Keep the previous cache when offline or when the request fails.
+  }
+  updateRunnersCacheStatus();
+}
+
+function selectedCourseFor(d) {
+  const match = fieldCourses.find((c) => c.id === d.courseId || c.slug === d.courseSlug)
+    || fieldCourses.find((c) => c.name === d.locationName || c.locationName === d.locationName);
+  if (match) return match;
+  if (!d.courseId && !d.courseSlug && fieldCourses.length) return fieldCourses[0];
+  return null;
+}
+
+const FIELD_SUBTAB_KEY = 'fkv_field_subtab';
+function setFieldSubTab(tab, { persist = true } = {}) {
+  const active = ['timer', 'arrivals', 'scanner', 'volunteers', 'publish'].includes(tab) ? tab : 'timer';
+  const map = { timer: 'timer-panel', arrivals: 'arrivals-panel', scanner: 'scanner-panel', volunteers: 'volunteers-panel', publish: 'publish-panel' };
+  for (const key of Object.keys(map)) {
+    const panel = $(map[key]);
+    const btn = $(`tab-${key}`);
+    if (panel) panel.hidden = key !== active;
+    if (btn) btn.setAttribute('aria-selected', String(key === active));
+  }
+  if (active === 'publish') renderPublishSummary();
+  if (active === 'volunteers') renderPublishVolunteers();
+  if (active === 'scanner') { if (getFieldToken()) void startQrScan(); } else stopQrScan();
+  // Reflect current view in stepper.
+  const stepByTab = { volunteers: 2, timer: 3, arrivals: 4, scanner: 4, publish: 5 };
+  document.querySelectorAll('.vk-stepper .vk-step[data-step]').forEach((el) => {
+    el.classList.remove('is-active');
+    el.classList.toggle('is-current', Number(el.getAttribute('data-step')) === (stepByTab[active] || 3));
+  });
+  if (persist) { try { localStorage.setItem(FIELD_SUBTAB_KEY, active); } catch {} }
+  updateFieldStepper();
+  const setupCard = $('event-setup-card');
+  const setupToggle = $('event-summary-toggle');
+  if (setupCard && setupToggle) {
+    const dNow = loadDraft();
+    const submittedNow = isDraftSubmitted(dNow) && !dNow.publishedAt;
+    const collapsed = !submittedNow && (active === 'timer' || active === 'arrivals' || active === 'volunteers' || active === 'publish');
+    setupCard.classList.toggle('is-collapsed', collapsed);
+    setupToggle.hidden = submittedNow;
+    setupToggle.setAttribute('aria-expanded', String(!collapsed));
+  }
+  window.__vkBottomNavSync?.();
+}
+
+function applyEventMode(d) {
+  const confirmed = !!d.eventConfirmed;
+  const formWrap = $('event-setup-form-wrap');
+  if (formWrap) formWrap.hidden = confirmed;
+  const summary = $('event-setup-summary');
+  if (summary) summary.hidden = !confirmed;
+  const published = !!d.publishedAt;
+  const submittedPending = isDraftSubmitted(d) && !published;
+  const stepper = document.querySelector('.vk-stepper');
+  if (stepper) stepper.hidden = published;
+  const mode = $('field-mode');
+  if (mode) mode.hidden = !confirmed || published || submittedPending;
+  const setupCard = $('event-setup-card');
+  if (setupCard) {
+    setupCard.classList.toggle('is-published-compact', published);
+    setupCard.classList.toggle('is-submitted', submittedPending);
+  }
+  const text = $('event-summary-text');
+  if (text) {
+    const distance = Number(d.distanceKm) > 0 ? ` (${Number(d.distanceKm)} km)` : '';
+    const finishers = Array.isArray(d.finishers) ? d.finishers.length : 0;
+    const notes = String(d.notes || '').trim();
+    const notesHtml = notes ? `<span class="vk-help" style="display:block;margin-top:.25rem;">Notas: ${esc(notes)}</span>` : '';
+    if (published) {
+      text.innerHTML = `<span class="vk-event-main">${esc(d.locationName || '5K La Vuelta Verde')}${esc(distance)} · Edición #${esc(d.editionNumber || 1)} · ${esc(fmtDateWithWeekday(d.date))}</span><span class="vk-event-recap"><span class="vk-recap-pill is-ok">Publicado</span><span class="vk-recap-pill">${esc(finishers)} llegada(s)</span></span>${notesHtml}`;
+    } else {
+      const volCount = volunteerCountFor(d);
+      text.innerHTML = `<span class="vk-event-main">${esc(d.locationName || '5K La Vuelta Verde')}${esc(distance)} · Edición #${esc(d.editionNumber || 1)} · ${esc(fmtDateWithWeekday(d.date))} · ${esc(volCount)} ${volCount === 1 ? 'voluntario' : 'voluntarios'}</span>${renderEventRecapHtml(d)}${notesHtml}`;
+    }
+  }
+  const summaryWrap = $('event-setup-summary');
+  if (summaryWrap) {
+    let toggle = $('event-summary-toggle');
+    if (!toggle) {
+      toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.id = 'event-summary-toggle';
+      toggle.className = 'vk-event-summary-toggle';
+      toggle.setAttribute('aria-expanded', 'true');
+      toggle.innerHTML = `<span class="vk-event-summary-toggle-main"><span class="vk-event-summary-toggle-title">Quedada</span><span class="vk-event-summary-toggle-meta"></span></span><svg class="vk-event-summary-toggle-icon vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+      summaryWrap.insertBefore(toggle, summaryWrap.firstChild);
+      toggle.addEventListener('click', () => {
+        const card = $('event-setup-card');
+        if (!card) return;
+        const collapsed = card.classList.toggle('is-collapsed');
+        toggle.setAttribute('aria-expanded', String(!collapsed));
+      });
+    }
+    const dateLabel = fmtDateWithWeekday(d.date);
+    const notes = String(d.notes || '').trim();
+    const meta = `#${d.editionNumber || 1} · ${dateLabel}${notes ? ' · ' + notes : ''}`;
+    const metaEl = toggle.querySelector('.vk-event-summary-toggle-meta');
+    if (metaEl) metaEl.textContent = meta;
+    const activeSub = (() => { try { return localStorage.getItem(FIELD_SUBTAB_KEY) || 'timer'; } catch { return 'timer'; } })();
+    const autoCollapsed = !submittedPending && !!d.eventConfirmed && (activeSub === 'timer' || activeSub === 'arrivals' || activeSub === 'volunteers' || activeSub === 'publish');
+    toggle.hidden = submittedPending;
+    const card = $('event-setup-card');
+    if (card) { card.classList.toggle('is-collapsed', autoCollapsed); toggle.setAttribute('aria-expanded', String(!autoCollapsed)); }
+  }
+  const locked = isDraftLockedForVolunteer(d);
+  const submitted = isDraftSubmitted(d);
+  const blockCapture = isDraftCaptureBlocked(d);
+  const editBtn = $('event-edit');
+  if (editBtn) editBtn.hidden = submitted; // no metadata edits once submitted/published
+  const resultsLink = $('event-results-link');
+  if (resultsLink) {
+    const date = String(d.date || '').slice(0, 10);
+    resultsLink.href = `${courseResultsBase(d.courseSlug || currentCourseSlug())}/${encodeURIComponent(date)}/`;
+    // Only show when published/approved by admin (not just submitted for review).
+    resultsLink.hidden = !d.publishedAt;
+  }
+  const newBtn = $('event-new');
+  if (newBtn) newBtn.hidden = !submitted;
+  // Destructive/field-capture controls: blocked while pending approval (for everyone).
+  document.querySelectorAll('[data-clear-draft]').forEach((btn) => { btn.hidden = blockCapture; });
+  const resetBtn = $('sw-reset');
+  if (resetBtn) resetBtn.hidden = blockCapture;
+  const startBtn = $('sw-start');
+  if (startBtn) startBtn.hidden = blockCapture;
+  const lapBtn = $('sw-lap');
+  if (lapBtn) lapBtn.hidden = blockCapture;
+  if (typeof syncGoAssignButton === 'function') syncGoAssignButton();
+  else { const goAssign = $('sw-go-assign'); if (goAssign) goAssign.hidden = blockCapture; }
+  if (submitted && !isAdminField()) {
+    const pub = $('publish-panel');
+    if (pub && pub.hidden) setFieldSubTab('publish');
+  }
+}
+
+function volunteersText(list) {
+  return (Array.isArray(list) ? list : []).map((v) => (v.role && v.role !== 'Voluntario' ? `${v.runnerId}: ${v.role}` : v.runnerId)).join('\n');
+}
+function parseVolunteersText(text) {
+  const out = [];
+  const seen = new Set();
+  for (const line of String(text || '').split('\n')) {
+    const raw = line.trim();
+    if (!raw) continue;
+    const parts = raw.split(/[:;,\t]/);
+    const runnerId = String(parts[0] || '').trim();
+    if (!runnerId) continue;
+    const key = runnerId.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const role = String(parts.slice(1).join(':') || '').trim() || 'Voluntario';
+    out.push({ runnerId, role: role.slice(0, 60) });
+  }
+  return out;
+}
+
+function renderEventSetup(d) {
+  const host = $('event-setup-fields');
+  if (!host) return;
+  const selectedCourse = selectedCourseFor(d);
+  const courseOptions = fieldCourses.length
+    ? `${selectedCourse ? '' : '<option value="">Selecciona recorrido</option>'}${fieldCourses.map((c) => `<option value="${esc(c.id)}"${c.id === selectedCourse?.id ? ' selected' : ''}>${esc(c.name)} · ${esc(c.distanceKm)} km</option>`).join('')}`
+    : `<option value="">${esc(d.locationName || 'Recorrido actual')}</option>`;
+  host.innerHTML = `
+    <div class="vk-form vk-draft-form">
+      <label>
+        <span style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;">Recorrido <span class="vk-help" style="margin:0;display:inline-flex;align-items:center;gap:.35rem;">Estado: <button type="button" id="draft-course-status-badge" class="vk-badge" style="cursor:pointer;border:inherit;" data-status-state="normal" data-status-message="">Normal</button></span></span>
+        <select id="draft-course">${courseOptions}</select>
+      </label>
+      <div class="vk-draft-grid">
+        <div class="vk-field">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.35rem;">
+            <label for="draft-date" style="margin:0;font-weight:600;font-size:.92rem;color:var(--ink);">Fecha</label>
+            <span id="draft-date-weekday" class="vk-field-error" style="color:var(--muted);margin:0;" role="status" aria-live="polite">${esc(weekdayLabel(String(d.date || '').slice(0,10)))}</span>
+          </div>
+          <input id="draft-date" type="date" value="${esc(String(d.date || '').slice(0,10))}" aria-describedby="draft-date-weekday">
+        </div>
+        <div class="vk-field">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.35rem;">
+            <span style="font-weight:600;font-size:.92rem;color:var(--ink);">Edición</span>
+            <span id="draft-edition-info" class="vk-field-error" style="color:var(--muted);margin:0;" aria-live="polite"></span>
+          </div>
+          <div id="draft-edition-display" style="min-height:44px;display:flex;align-items:center;padding:.65rem .75rem;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft);font-weight:700;">#${esc(d.editionNumber || 1)}</div>
+          <input id="draft-edition" type="hidden" value="${esc(d.editionNumber || 1)}">
+          <span id="draft-edition-error" class="vk-field-error" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+      <label>Notas (opcional)<textarea id="draft-notes" rows="2" placeholder="Ej. Evento normal, clima suave…">${esc(d.notes || '')}</textarea></label>
+      <div class="vk-actions">
+        <button id="event-accept" class="vk-btn vk-btn-primary" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>Guardar y continuar</button>
+        <button class="vk-btn vk-btn--danger-outline" type="button" data-clear-draft ${isDraftCaptureBlocked(d) ? 'hidden' : ''}>${svgIcon('trash')}Borrar borrador</button>
+      </div>
+      <p id="event-setup-msg" class="vk-help" role="status"></p>
+    </div>`;
+
+  let editionWarnToken = 0;
+  const setEditionError = (text) => {
+    const err = $('draft-edition-error');
+    const input = $('draft-edition');
+    const accept = $('event-accept');
+    const msg = $('event-setup-msg');
+    if (err) err.textContent = text || '';
+    if (input) {
+      input.classList.toggle('is-invalid', !!text);
+      input.setAttribute('aria-invalid', text ? 'true' : 'false');
+    }
+    if (accept) accept.disabled = !!text;
+    if (msg && (text || msg.textContent.startsWith('La edición'))) msg.textContent = '';
+  };
+  const setEditionDisplay = (edition, existing = []) => {
+    const display = $('draft-edition-display');
+    const info = $('draft-edition-info');
+    const last = existing.length ? Math.max(...existing) : null;
+    if (display) display.textContent = `#${edition}`;
+    if (info) info.textContent = last ? `Última publicada: #${last}` : 'Primera edición';
+  };
+  const refreshEditionWarning = async ({ autoFix = false } = {}) => {
+    const courseSlug = $('draft-course')?.value || d.courseSlug || currentCourseSlug();
+    const input = $('draft-edition');
+    let edition = Number(input?.value);
+    const token = ++editionWarnToken;
+    if (!Number.isInteger(edition) || edition < 1) { setEditionError('La edición debe ser un número mayor que 0.'); return { ok: false }; }
+    const existing = await loadCourseEditionNumbers(courseSlug);
+    if (token !== editionWarnToken) return { ok: false, stale: true };
+    const nd0 = loadDraft();
+    const fresh = !nd0.lastSyncedAt && !nd0.publishedAt && !nd0.submittedForReviewAt && !(Array.isArray(nd0.finishers) && nd0.finishers.length > 0);
+    const nextAvailable = Math.max(0, ...existing) + 1;
+    const shouldBump = autoFix && fresh && Number.isFinite(nextAvailable) && nextAvailable > 0 && (existing.includes(edition) || edition < nextAvailable);
+    if (shouldBump) {
+      edition = nextAvailable;
+      if (input) input.value = String(nextAvailable);
+      const nd = loadDraft();
+      nd.editionNumber = nextAvailable;
+      saveDraft(nd);
+      setEditionDisplay(edition, existing);
+      setEditionError('');
+      return { ok: true, autoFixed: true, edition: nextAvailable };
+    }
+    setEditionDisplay(edition, existing);
+    if (existing.includes(edition)) {
+      setEditionError(`La edición #${edition} ya existe.`);
+      return { ok: false };
+    }
+    setEditionError('');
+    return { ok: true };
+  };
+  const syncEventFields = ({ autoFixEdition = false } = {}) => {
+    const nd = loadDraft();
+    const course = fieldCourses.find((c) => c.id === $('draft-course')?.value);
+    if (course) {
+      nd.courseSlug = course.slug || course.id;
+      nd.courseId = course.id;
+      nd.locationName = course.locationName;
+      nd.distanceKm = course.distanceKm;
+    }
+    nd.editionNumber = Number($('draft-edition')?.value || nd.editionNumber);
+    nd.date = $('draft-date')?.value || nd.date;
+    nd.notes = $('draft-notes')?.value || '';
+    const wd = $('draft-date-weekday'); if (wd) wd.textContent = weekdayLabel(nd.date);
+    saveDraft(nd);
+    void refreshEditionWarning({ autoFix: autoFixEdition });
+    void refreshDraftCourseStatus(nd.courseSlug || nd.courseId || currentCourseSlug());
+  };
+  $('draft-course')?.addEventListener('change', () => syncEventFields({ autoFixEdition: true }));
+  ['draft-date', 'draft-notes'].forEach((id) => $(id)?.addEventListener('change', () => syncEventFields()));
+  $('draft-edition')?.addEventListener('change', () => syncEventFields());
+  $('draft-edition')?.addEventListener('input', () => { void refreshEditionWarning({ autoFix: false }); });
+  $('event-accept')?.addEventListener('click', async () => {
+    syncEventFields();
+    await acceptEventSetup();
+  });
+  void refreshEditionWarning({ autoFix: true });
+  void refreshDraftCourseStatus(selectedCourse?.slug || selectedCourse?.id || d.courseSlug || currentCourseSlug());
+}
+
+async function acceptEventSetup() {
+  const nd = loadDraft();
+  const course = fieldCourses.find((c) => c.id === $('draft-course')?.value);
+  if (course) {
+    nd.courseSlug = course.slug || course.id;
+    nd.courseId = course.id;
+    nd.locationName = course.locationName;
+    nd.distanceKm = course.distanceKm;
+  }
+  if (!nd.courseId && !nd.courseSlug && !nd.locationName) {
+    void showDialog({ title: 'Falta el recorrido', message: 'Selecciona un recorrido antes de entrar en modo campo.', confirmText: 'Aceptar', showCancel: false });
+    return;
+  }
+  const edition = Number($('draft-edition')?.value || nd.editionNumber);
+  if (!Number.isInteger(edition) || edition < 1) {
+    void showDialog({ title: 'Edición inválida', message: 'El número de edición debe ser un entero mayor que 0.', confirmText: 'Aceptar', showCancel: false });
+    return;
+  }
+  const date = String($('draft-date')?.value || nd.date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    void showDialog({ title: 'Fecha inválida', message: 'Selecciona una fecha válida para la quedada.', confirmText: 'Aceptar', showCancel: false });
+    return;
+  }
+  const slug = nd.courseSlug || course?.slug || course?.id || currentCourseSlug();
+  const existing = await loadCourseEditionNumbers(slug);
+  if (existing.includes(edition)) {
+    void showDialog({ title: 'Edición ya existente', message: `La edición #${edition} ya existe para este recorrido. Elige otra edición para no sobrescribirla.`, confirmText: 'Aceptar', showCancel: false });
+    return;
+  }
+  const courseEvents = await loadCourseEvents(slug);
+  const sameDay = courseEvents.find((ev) => String(ev.date || '').slice(0,10) === date && Number(ev.editionNumber) !== edition);
+  if (sameDay) {
+    void showDialog({ title: 'Ya hay una quedada ese día', message: `Ya existe la edición #${sameDay.editionNumber} para este recorrido en ${fmtDate(sameDay.date)}. Solo puede haber una quedada por recorrido y día.`, confirmText: 'Aceptar', showCancel: false });
+    return;
+  }
+  nd.editionNumber = edition;
+  nd.date = date;
+  nd.notes = $('draft-notes')?.value || '';
+  nd.eventConfirmed = true;
+  nd.editRequested = false;
+  saveDraft(nd);
+  renderDraft();
+  setFieldSubTab('volunteers');
+}
+
+function renderArrivalTable(d) {
+  const host = $('finishers-draft');
+  if (!host) return;
+  const locked = isDraftCaptureBlocked(d);
+  const pending = d.finishers.filter((f) => !String(f.runnerId || '').trim() && !f.noQr).length;
+  const nextPendingIndex = d.finishers.findIndex((f) => !String(f.runnerId || '').trim() && !f.noQr);
+  let previousTime = 0;
+  const rows = d.finishers.map((f, index) => {
+    const isNextPending = index === nextPendingIndex;
+    const split = arrivalSplitSeconds(f.timeSeconds, previousTime);
+    previousTime = Number(f.timeSeconds) || 0;
+    const runner = String(f.runnerId || '').trim();
+    const isNoQr = !runner && !!f.noQr;
+    const isPending = !runner && !isNoQr;
+    const runnerCell = isNoQr
+      ? `<span class="vk-arrivals-noqr">Sin QR / desconocido ${locked ? '' : `<button class="vk-btn vk-btn--sm" type="button" data-unmark-unknown="${index}">Deshacer</button>`}</span>`
+      : isPending
+        ? (locked ? '<span class="vk-arrival-pending-label">Pendiente</span>' : '')
+        : (locked
+          ? `<a href="/5k-verde/parkrunner/${encodeURIComponent(runner)}/" target="_blank" rel="noopener noreferrer">${esc(runner)}</a>`
+          : `<input class="vk-cell-input vk-arrival-runner-input" type="text" list="known-runners" value="${esc(runner)}" placeholder="ID o nombre" data-edit-field="runnerId" aria-label="Participante llegada ${index + 1}">`);
+    const timeCell = locked
+      ? `<span class="vk-arrival-time-text">${esc(fmtTime(Number(f.timeSeconds) || 0))}</span>`
+      : `<input class="vk-cell-input vk-cell-input--time vk-arrival-time-input" type="text" inputmode="numeric" value="${esc(fmtTime(Number(f.timeSeconds) || 0))}" data-edit-field="timeSeconds" aria-label="Tiempo llegada ${index + 1}">`;
+    const actions = locked ? '' : `<div class="vk-arrival-actions"><button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-remove-pos="${f.position}" aria-label="Quitar llegada ${f.position}">Quitar</button></div>`;
+    return `<div class="vk-arrival-row${(!runner && !isNoQr) ? ' is-pending' : ''}${isNextPending ? ' is-next' : ''}${isNoQr ? ' is-noqr' : ''}" data-row-index="${index}">
+      <div class="vk-arrival-row-top">
+        <span class="vk-arrival-pos">#${esc(f.position)}</span>
+        ${isNextPending ? '<span class="vk-arrival-next-tag">Siguiente</span>' : ''}
+        <div class="vk-arrival-time-wrap">${timeCell}<span class="vk-arrival-split">+${esc(fmtTime(split))}</span></div>
+        ${actions}
+      </div>
+      ${runnerCell ? `<div class="vk-arrival-row-bottom">${runnerCell}</div>` : ''}
+    </div>`;
+  }).join('');
+  const pendingMsg = pending
+    ? `<span class="vk-arrivals-pending"><strong>${pending}</strong> pendiente${pending === 1 ? '' : 's'}</span>`
+    : `<span class="vk-arrivals-pending is-done">Todas asignadas.</span>`;
+  host.innerHTML = `<p class="vk-help vk-arrivals-summary" id="pending-summary">${pendingMsg}</p><div class="vk-arrivals-list">${rows || '<p class="vk-help" style="margin:.5rem 0 0;">Sin llegadas.</p>'}</div>`;
+
+  host.querySelectorAll('[data-edit-field]').forEach((input) => input.addEventListener('change', () => {
+    const row = input.closest('[data-row-index]');
+    const index = Number(row?.dataset.rowIndex);
+    const field = input.getAttribute('data-edit-field');
+    const nd = loadDraft();
+    const f = nd.finishers[index];
+    if (!f) return;
+    if (field === 'timeSeconds') {
+      const seconds = parseTimeInput(input.value);
+      if (seconds === null) {
+        void showDialog({ title: 'Tiempo inválido', message: 'Escribe el tiempo como mm:ss (por ejemplo 18:30) o en segundos.', confirmText: 'Aceptar', showCancel: false });
+        renderDraft();
+        return;
+      }
+      f.timeSeconds = seconds;
+    } else if (field === 'runnerId') {
+      const runnerId = input.value.trim();
+      f.runnerId = runnerId;
+      f.isUnknown = !runnerId;
+    } else if (field === 'tokenCode') {
+      f.tokenCode = input.value.trim();
+    }
+    saveDraft(nd);
+    renderDraft();
+  }));
+
+  host.querySelectorAll('[data-mark-unknown]').forEach((btn) => btn.addEventListener('click', () => {
+    const index = Number(btn.getAttribute('data-mark-unknown'));
+    const nd = loadDraft();
+    const f = nd.finishers[index];
+    if (!f) return;
+    f.runnerId = '';
+    f.isUnknown = true;
+    f.noQr = true;
+    saveDraft(nd);
+    renderDraft();
+  }));
+
+  host.querySelectorAll('[data-unmark-unknown]').forEach((btn) => btn.addEventListener('click', () => {
+    const index = Number(btn.getAttribute('data-unmark-unknown'));
+    const nd = loadDraft();
+    const f = nd.finishers[index];
+    if (!f) return;
+    f.noQr = false;
+    f.isUnknown = true;
+    f.runnerId = '';
+    saveDraft(nd);
+    renderDraft();
+  }));
+
+  host.querySelectorAll('[data-remove-pos]').forEach((btn) => btn.addEventListener('click', () => {
+    const pos = Number(btn.getAttribute('data-remove-pos'));
+    const nd = loadDraft();
+    nd.finishers = nd.finishers.filter((f) => f.position !== pos).map((f, i) => ({ ...f, position: i + 1 }));
+    saveDraft(nd);
+    renderDraft();
+  }));
+}
+
+let lastPublishPackage = null;
+
+function publishDraftSignature(d = loadDraft()) {
+  const finishers = Array.isArray(d.finishers) ? d.finishers : [];
+  return JSON.stringify({
+    draftId: d.draftId,
+    editionNumber: d.editionNumber,
+    courseSlug: d.courseSlug || d.courseId || '',
+    date: String(d.date || '').slice(0, 10),
+    locationName: d.locationName || '',
+    distanceKm: d.distanceKm || 0,
+    volunteersCount: volunteerCountFor(d),
+    volunteers: mergeOperatorVolunteer(d.volunteers),
+    notes: d.notes || '',
+    finishers: finishers.map((f) => ({ position: f.position, runnerId: f.runnerId || '', tokenCode: f.tokenCode || '', isUnknown: !!f.isUnknown, noQr: !!f.noQr, timeSeconds: f.timeSeconds || 0 })),
+  });
+}
+
+function applyPublishRoleUi() {
+  const intro = $('publish-intro');
+  if (intro) intro.textContent = 'Revisa el resumen, valida los datos y envía al admin.';
+}
+
+function invalidatePublishReview() {
+  lastPublishPackage = null;
+  for (const id of ['publish-review-box', 'admin-publish-review-box']) {
+    const box = $(id);
+    if (box) { box.hidden = true; box.innerHTML = ''; }
+  }
+  const download = $('publish-download');
+  if (download) download.disabled = true;
+  const upload = $('publish-upload');
+  if (upload) upload.disabled = true;
+  const go = $('admin-go-publish'); if (go) go.hidden = true;
+  const msg = $('publish-msg');
+  if (msg && !/(subidos correctamente|enviados para revisión)/.test(msg.textContent || '')) msg.textContent = 'Prepara la revisión antes de enviar.';
+  const adminMsg = $('admin-publish-msg');
+  if (adminMsg && !/(publicados correctamente|subidos correctamente|publicando)/.test(adminMsg.textContent || '')) adminMsg.textContent = 'Valida los datos antes de publicar.';
+}
+
+function buildPublishPackage() {
+  const d = loadDraft();
+  const finishers = Array.isArray(d.finishers) ? d.finishers : [];
+  const warnings = [];
+  const date = String(d.date || '').slice(0, 10);
+  const editionNumber = Number(d.editionNumber);
+  const courseSlug = d.courseSlug || d.courseId || currentCourseSlug();
+  if (!courseSlug) warnings.push('Falta recorrido.');
+  if (!Number.isInteger(editionNumber) || editionNumber < 1) warnings.push('Edición inválida.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) warnings.push('Fecha inválida.');
+  if (!finishers.length) warnings.push('No hay llegadas.');
+  const pending = finishers.filter((f) => !String(f.runnerId || '').trim() && !f.noQr).length;
+  const unknown = finishers.filter((f) => !!f.noQr || (!!f.isUnknown && !String(f.runnerId || '').trim())).length;
+  if (pending > 0) warnings.push(`${pending} llegada(s) pendiente(s) de asignar.`);
+  const seenRunner = new Set();
+  const seenPos = new Set();
+  let prevTime = -1;
+  for (const f of finishers) {
+    const pos = Number(f.position);
+    if (seenPos.has(pos)) warnings.push(`Posición duplicada: ${pos}.`);
+    seenPos.add(pos);
+    const rid = String(f.runnerId || '').trim().toLowerCase();
+    if (rid) {
+      if (seenRunner.has(rid)) warnings.push(`Runner duplicado: ${f.runnerId}.`);
+      seenRunner.add(rid);
+    }
+    const t = Number(f.timeSeconds);
+    if (Number.isFinite(t) && t < prevTime) warnings.push(`Tiempo no monotónico en posición ${pos}.`);
+    if (Number.isFinite(t)) prevTime = t;
+  }
+  const payload = {
+    draftId: d.draftId,
+    editionNumber,
+    courseSlug,
+    simulated: !!d.simulated,
+    date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + 'T08:00:00Z').toISOString() : null,
+    timezone: 'Europe/Madrid',
+    locationName: d.locationName || '5K La Vuelta Verde',
+    distanceKm: Number(d.distanceKm || 5),
+    volunteersCount: volunteerCountFor(d),
+    volunteers: mergeOperatorVolunteer(d.volunteers),
+    notes: d.notes || '',
+    finishers: finishers.map((f) => ({
+      position: Number(f.position),
+      runnerId: String(f.runnerId || '').trim() || undefined,
+      tokenCode: String(f.tokenCode || '').trim() || undefined,
+      isUnknown: !!f.isUnknown || !String(f.runnerId || '').trim(),
+      timeSeconds: Number(f.timeSeconds) || 0,
+    })),
+  };
+  return {
+    generatedAt: new Date().toISOString(),
+    draftSignature: publishDraftSignature(d),
+    courseSlug,
+    editionNumber,
+    date,
+    totals: { finishers: finishers.length, assigned: finishers.length - pending, pending, unknown },
+    warnings,
+    payload,
+  };
+}
+
+function renderPublishReview(pkg) {
+  const boxes = [$('publish-review-box'), $('admin-publish-review-box')].filter(Boolean);
+  if (!boxes.length) return;
+  if (!pkg || !pkg.warnings.length) {
+    for (const box of boxes) { box.hidden = true; box.innerHTML = ''; }
+    return;
+  }
+  const html = `
+    <p style="margin:0 0 .5rem;"><strong>${pkg.warnings.length} aviso(s)</strong></p>
+    <ul class="vk-warning-list">${pkg.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>
+  `;
+  for (const box of boxes) { box.hidden = false; box.innerHTML = html; }
+}
+
+function downloadPublishPackage() {
+  if (!lastPublishPackage) return;
+  const blob = new Blob([JSON.stringify(lastPublishPackage, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `5k-verde-publicacion-${lastPublishPackage.courseSlug || 'quedada'}-ed${lastPublishPackage.editionNumber || 'x'}-${lastPublishPackage.date || 'sin-fecha'}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(a.href);
+}
+
+function renderAdminPendingApproval() {
+  const el = $('admin-pending-approval');
+  const d = loadDraft();
+  const pending = isDraftSubmitted(d) && !d.publishedAt;
+  if (el) {
+    if (!pending) { el.hidden = true; el.textContent = ''; }
+    else {
+      const date = String(d.date || '').slice(0, 10);
+      el.hidden = false;
+      el.innerHTML = `<span class="vk-warning-count">Pendiente de aprobación</span> Evento #${esc(d.editionNumber || '—')} · ${esc(d.locationName || 'Recorrido')} · ${esc(date || 'sin fecha')} enviado para revisión. <button type="button" class="vk-btn vk-btn--sm" data-open-pending-review>Revisar</button>`;
+    }
+  }
+  const tab = $('tab-admin');
+  if (tab) {
+    let badge = tab.querySelector('.vk-tab-badge');
+    if (pending) {
+      if (!badge) { badge = document.createElement('span'); badge.className = 'vk-tab-badge'; tab.appendChild(badge); }
+      badge.textContent = '1';
+      badge.hidden = false;
+      tab.classList.add('has-pending');
+    } else {
+      if (badge) badge.hidden = true;
+      tab.classList.remove('has-pending');
+    }
+  }
+}
+
+function renderAdminPublishResults() {
+  const host = $('admin-publish-results');
+  if (!host) return;
+  const d = loadDraft();
+  const finishers = Array.isArray(d.finishers) ? d.finishers : [];
+  const canEdit = !d.publishedAt && (!isDraftLockedForVolunteer(d) || isAdminField());
+  const rows = finishers.map((f, index) => {
+    const runner = String(f.runnerId || '').trim();
+    const runnerCell = canEdit
+      ? `<input class="vk-cell-input" type="text" list="known-runners" value="${esc(runner)}" placeholder="ID o nombre" data-admin-edit-field="runnerId" data-admin-index="${index}" aria-label="Participante llegada ${index + 1}">`
+      : (runner
+        ? `<a href="/5k-verde/parkrunner/${encodeURIComponent(runner)}/" target="_blank" rel="noopener noreferrer">${esc(runner)}</a>`
+        : esc((f.noQr || f.isUnknown) ? 'Sin QR / desconocido' : 'Pendiente'));
+    const timeCell = canEdit
+      ? `<input class="vk-cell-input vk-cell-input--time" type="text" inputmode="numeric" value="${esc(fmtTime(Number(f.timeSeconds) || 0))}" data-admin-edit-field="timeSeconds" data-admin-index="${index}" aria-label="Tiempo llegada ${index + 1}">`
+      : esc(fmtTime(Number(f.timeSeconds) || 0));
+    const actionCell = canEdit ? `<td data-label=""><button class="vk-btn" type="button" data-admin-remove-pos="${esc(f.position)}">Quitar</button></td>` : '';
+    return `<tr><td data-label="Pos">${esc(f.position)}</td><td data-label="Tiempo">${timeCell}</td><td data-label="ID / nombre">${runnerCell}</td>${actionCell}</tr>`;
+  }).join('');
+  host.innerHTML = `
+    <div class="vk-admin-results-head${canEdit ? '' : ' vk-admin-results-head--plain'}">
+      <div class="vk-admin-results-title">
+        <p><strong>Detalle de llegadas</strong></p>
+        ${canEdit ? `<p class="vk-help">Añadir manual: #${finishers.length + 1} · tiempo inicial ${fmtTime(Number(finishers[finishers.length - 1]?.timeSeconds) || 0)}</p>` : ''}
+      </div>
+      ${canEdit ? `<button id="admin-add-arrival" class="vk-btn vk-btn--sm" type="button" aria-label="Añadir llegada manual ${finishers.length + 1} con tiempo ${fmtTime(Number(finishers[finishers.length - 1]?.timeSeconds) || 0)}">+ Añadir llegada manual</button>` : ''}
+    </div>
+    <div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Pos</th><th>Tiempo</th><th>ID / nombre</th>${canEdit ? '<th></th>' : ''}</tr></thead><tbody>${rows || `<tr><td data-label="" colspan="${canEdit ? 4 : 3}">No hay llegadas en el borrador.</td></tr>`}</tbody></table></div>`;
+
+  if (!canEdit) return;
+  host.querySelector('#admin-add-arrival')?.addEventListener('click', () => {
+    const nd = loadDraft();
+    const nextPos = (nd.finishers?.length || 0) + 1;
+    const prev = nd.finishers?.[nd.finishers.length - 1]?.timeSeconds || 0;
+    nd.finishers = Array.isArray(nd.finishers) ? nd.finishers : [];
+    nd.finishers.push({ position: nextPos, runnerId: '', tokenCode: '', timeSeconds: prev, isUnknown: true });
+    saveDraft(nd);
+    renderDraft();
+  });
+  host.querySelectorAll('[data-admin-edit-field]').forEach((input) => input.addEventListener('change', () => {
+    const nd = loadDraft();
+    const index = Number(input.getAttribute('data-admin-index'));
+    const field = input.getAttribute('data-admin-edit-field');
+    const f = nd.finishers?.[index];
+    if (!f) return;
+    if (field === 'timeSeconds') {
+      const seconds = parseTimeInput(input.value);
+      if (seconds === null) {
+        void showDialog({ title: 'Tiempo inválido', message: 'Usa mm:ss (ej. 18:30) o segundos.', confirmText: 'Aceptar', showCancel: false });
+        renderDraft();
+        return;
+      }
+      f.timeSeconds = seconds;
+    } else if (field === 'runnerId') {
+      const runnerId = input.value.trim();
+      f.runnerId = runnerId;
+      f.isUnknown = !runnerId;
+      if (runnerId) f.noQr = false;
+    } else if (field === 'tokenCode') {
+      f.tokenCode = input.value.trim();
+    }
+    saveDraft(nd);
+    renderDraft();
+  }));
+  host.querySelectorAll('[data-admin-remove-pos]').forEach((btn) => btn.addEventListener('click', async () => {
+    const pos = Number(btn.getAttribute('data-admin-remove-pos'));
+    const nd = loadDraft();
+    const target = (nd.finishers || []).find((f) => Number(f.position) === pos);
+    if (!target) return;
+    const who = String(target.runnerId || '').trim();
+    const ok = await showDialog({
+      title: 'Quitar llegada',
+      message: `¿Quitar la llegada #${pos} (${fmtTime(Number(target.timeSeconds) || 0)})${who ? ` de ${who}` : ''}?`,
+      confirmText: 'Quitar',
+      danger: true,
+    });
+    if (!ok) return;
+    const fresh = loadDraft();
+    fresh.finishers = (fresh.finishers || []).filter((f) => Number(f.position) !== pos).map((f, i) => ({ ...f, position: i + 1 }));
+    saveDraft(fresh);
+    renderDraft();
+  }));
+}
+
+function renderAdminVolunteers() {
+  const host = $('admin-volunteers-list');
+  if (!host) return;
+  const d = loadDraft();
+  const help = document.querySelector('#admin-volunteers-block .vk-help');
+  if (d.publishedAt) {
+    if (help) help.textContent = 'Voluntarios con crédito en la edición publicada.';
+    const editionNumber = Number(d.editionNumber || 0);
+    const courseSlug = d.courseSlug || adminCourseSlug() || '';
+    const renderReadOnly = (vols) => {
+      if (!vols.length) { host.innerHTML = '<p class="vk-help">Sin voluntarios en esta edición.</p>'; return; }
+      host.innerHTML = vols.map((v) => {
+        const id = String(v.runnerId || '').trim();
+        const name = String(v.displayName || '').trim();
+        return `<div class="vk-admin-vol-row vk-admin-vol-row--readonly">
+          <span class="vk-admin-vol-person"><strong>${esc(name || `@${id}`)}</strong>${name && id ? `<span class="vk-sub">${esc(id)}</span>` : ''}</span>
+          <span class="vk-publish-volunteer-role">${esc(v.role || 'Voluntario')}</span>
+        </div>`;
+      }).join('');
+    };
+    const fallback = mergeOperatorVolunteer(d.volunteers);
+    host.innerHTML = '<p class="vk-help">Cargando voluntarios…</p>';
+    if (!Number.isInteger(editionNumber) || editionNumber < 1) { renderReadOnly(fallback); return; }
+    fetchJson(`/api/5k-verde/events/${encodeURIComponent(editionNumber)}?courseSlug=${encodeURIComponent(courseSlug)}`)
+      .then((data) => {
+        const list = Array.isArray(data?.event?.volunteers) ? data.event.volunteers : [];
+        renderReadOnly(list.length ? list : fallback);
+      })
+      .catch(() => renderReadOnly(fallback));
+    return;
+  }
+  if (help) help.textContent = 'Revisa los IDs y roles con crédito antes de publicar.';
+  const vols = mergeOperatorVolunteer(d.volunteers);
+  const canEdit = !d.publishedAt && (!isDraftLockedForVolunteer(d) || isAdminField());
+  const roles = ['Voluntario', 'Cronometrador', 'Escáner', 'Meta'];
+  const operatorIds = new Set([getVolunteerId(), sessionVolunteerId()].filter(Boolean).map((s) => s.toLowerCase()));
+  if (!vols.length) { host.innerHTML = '<p class="vk-help">Sin voluntarios.</p>'; return; }
+  const saveVols = (next) => {
+    const nd = loadDraft();
+    nd.volunteers = next.map((v) => ({ runnerId: String(v.runnerId || '').trim(), role: String(v.role || 'Voluntario') })).filter((v) => v.runnerId);
+    nd.volunteersCount = nd.volunteers.length;
+    saveDraft(nd);
+    renderDraft();
+  };
+  host.innerHTML = vols.map((v, i) => {
+    const isOp = operatorIds.has(v.runnerId.toLowerCase());
+    const roleOpts = roles.concat(roles.includes(v.role) ? [] : [v.role]).map((r) => `<option value="${esc(r)}"${r === v.role ? ' selected' : ''}>${esc(r)}</option>`).join('');
+    const dis = canEdit ? '' : ' disabled';
+    return `<div class="vk-admin-vol-row">
+      <label class="vk-admin-vol-field"><span class="vk-help">ID</span><input class="vk-cell-input" type="text" value="${esc(v.runnerId)}" data-admin-vol-id="${i}" aria-label="ID voluntario ${i + 1}"${dis}></label>
+      <label class="vk-admin-vol-field"><span class="vk-help">Rol</span><select class="vk-cell-input" data-admin-vol-role="${i}" aria-label="Rol voluntario ${i + 1}"${dis}>${roleOpts}</select></label>
+      ${isOp ? '<span class="vk-badge">Tú</span>' : ''}
+      ${canEdit && !isOp ? `<button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-admin-vol-remove="${i}">Quitar</button>` : ''}
+    </div>`;
+  }).join('');
+  if (!canEdit) return;
+  host.querySelectorAll('[data-admin-vol-id]').forEach((inp) => inp.addEventListener('change', () => {
+    const i = Number(inp.getAttribute('data-admin-vol-id'));
+    const nd = loadDraft();
+    const cur = mergeOperatorVolunteer(nd.volunteers);
+    const val = inp.value.trim();
+    if (!val) { renderAdminVolunteers(); return; }
+    saveVols(cur.map((v, idx) => idx === i ? { ...v, runnerId: val } : v));
+  }));
+  host.querySelectorAll('[data-admin-vol-role]').forEach((sel) => sel.addEventListener('change', () => {
+    const i = Number(sel.getAttribute('data-admin-vol-role'));
+    const nd = loadDraft();
+    const cur = mergeOperatorVolunteer(nd.volunteers);
+    saveVols(cur.map((v, idx) => idx === i ? { ...v, role: sel.value } : v));
+  }));
+  host.querySelectorAll('[data-admin-vol-remove]').forEach((btn) => btn.addEventListener('click', async () => {
+    const i = Number(btn.getAttribute('data-admin-vol-remove'));
+    const nd = loadDraft();
+    const cur = mergeOperatorVolunteer(nd.volunteers);
+    const vol = cur[i];
+    if (!vol) return;
+    const ok = await showDialog({
+      title: 'Quitar voluntario',
+      message: `¿Quitar a ${vol.runnerId} (${vol.role || 'Voluntario'}) del crédito de esta quedada?`,
+      confirmText: 'Quitar',
+      danger: true,
+    });
+    if (!ok) return;
+    const fresh = mergeOperatorVolunteer(loadDraft().volunteers);
+    saveVols(fresh.filter((_, idx) => idx !== i));
+  }));
+}
+
+function renderAdminPublishSummary() {
+  const host = $('admin-publish-summary');
+  if (!host) return;
+  const d = loadDraft();
+  const total = Array.isArray(d.finishers) ? d.finishers.length : 0;
+  const assigned = (d.finishers || []).filter((f) => String(f.runnerId || '').trim()).length;
+  const noQr = (d.finishers || []).filter((f) => !String(f.runnerId || '').trim() && !!f.noQr).length;
+  const pending = total - assigned - noQr;
+  const date = String(d.date || '').slice(0, 10);
+  const course = d.locationName || '5K La Vuelta Verde';
+  const reviewed = !!lastPublishPackage && lastPublishPackage.draftSignature === publishDraftSignature(d);
+  const status = d.publishedAt ? 'Publicado' : (d.lastSyncedAt ? 'Pendiente de aprobación admin' : (d.pendingSync ? 'Pendiente de envío' : 'Borrador local'));
+  const statusClass = d.publishedAt ? 'is-ok' : (d.lastSyncedAt || d.pendingSync ? 'is-warn' : '');
+  host.innerHTML = `
+    <div class="vk-publish-summary-top">
+      <div>
+        <h3 class="vk-publish-title">${esc(course)} · Edición #${esc(d.editionNumber || '—')}</h3>
+        <p class="vk-help">${esc(date || 'Sin fecha')} · ${esc(volunteerCountFor(d))} ${volunteerCountFor(d) === 1 ? 'voluntario' : 'voluntarios'}</p>
+        ${volunteerCreditLine(d)}
+      </div>
+      <span class="vk-recap-pill ${statusClass}">${esc(status)}</span>
+    </div>
+    <div class="vk-publish-stats">
+      <div class="vk-publish-stat"><span>Llegadas</span><strong>${total}</strong></div>
+      <div class="vk-publish-stat"><span>Asignadas</span><strong>${assigned}</strong></div>
+      <div class="vk-publish-stat"><span>Sin asignar</span><strong>${pending}</strong></div>
+      ${noQr > 0 ? `<div class="vk-publish-stat"><span>Sin QR</span><strong>${noQr}</strong></div>` : ''}
+    </div>
+    ${(() => {
+      const parts = [];
+      if (d.publishedAt) parts.push('<strong>Validación:</strong> publicada');
+      else if (reviewed) parts.push('<strong>Validación:</strong> lista');
+      if (d.lastSyncedAt) parts.push(`<strong>${d.publishedAt ? 'Publicado' : 'Enviado'}:</strong> ${esc(fmtDateTime(d.publishedAt || d.lastSyncedAt))}`);
+      return parts.length ? `<p class="vk-help vk-publish-meta">${parts.join(' · ')}</p>` : '';
+    })()}
+  `;
+  const view = $('publish-view-results');
+  if (view) {
+    const href = `${courseResultsBase(d.courseSlug || currentCourseSlug())}/${encodeURIComponent(date)}/`;
+    view.href = href;
+    view.hidden = !d.publishedAt;
+  }
+  // Published mode / step 4 lock
+  const postActions = $('publish-admin-actions');
+  if (postActions) {
+    const lockedPost = !d.publishedAt;
+    postActions.classList.toggle('is-locked', lockedPost);
+    postActions.querySelectorAll('button, select, input, textarea').forEach((el) => {
+      el.disabled = lockedPost;
+    });
+    postActions.querySelectorAll('[data-publish-lock-note]').forEach((n) => n.remove());
+  }
+  const uploadBtn = $('publish-upload');
+  if (uploadBtn) {
+    if (d.publishedAt) { uploadBtn.disabled = true; uploadBtn.textContent = 'Publicado'; }
+    else if (isDraftSubmitted(d) && !d.publishedAt && isAdminField()) { uploadBtn.disabled = false; uploadBtn.textContent = 'Aprobar y publicar'; }
+    else { uploadBtn.textContent = 'Publicar'; }
+  }
+  const reviewBtn = $('admin-publish-review');
+  if (reviewBtn) reviewBtn.disabled = !!d.publishedAt;
+  const reviewBlock = reviewBtn?.closest('.vk-publish-block');
+  if (reviewBlock) reviewBlock.hidden = !!d.publishedAt;
+  const step3 = $('publish-step-3');
+  if (step3) {
+    const h = step3.querySelector('h3'); if (h) h.textContent = d.publishedAt ? 'Publicado' : '3. Publicar';
+    const help = step3.querySelector('.vk-help'); if (help) help.textContent = d.publishedAt ? 'Esta edición ya está publicada en la web.' : 'Publica la edición validada en la web.';
+  }
+  const goPublish = $('admin-go-publish');
+  if (goPublish && d.publishedAt) goPublish.hidden = true;
+  renderAdminPublishResults();
+  renderAdminVolunteers();
+  renderAdminEventQr();
+}
+
+function renderAdminEventQr() {
+  const host = $('admin-event-qr');
+  if (!host) return;
+  const d = loadDraft();
+  const sel = $('admin-publish-edition');
+  let edition = Number(sel?.value || 0);
+  let date = '';
+  if (edition) {
+    const opt = Array.from(sel?.options || []).find((o) => Number(o.value) === edition);
+    date = String(opt?.dataset?.date || '').slice(0, 10);
+    if (!date && Number(d.editionNumber) === edition) date = String(d.date || '').slice(0, 10);
+  } else {
+    edition = Number(d.editionNumber || 0);
+    date = String(d.date || '').slice(0, 10);
+  }
+  const code = eventQrCode(edition, date);
+  lastEventQrCode = code;
+  const codeEl = $('admin-event-qr-code');
+  const labelEl = $('admin-event-qr-label');
+  const dlBtn = $('admin-event-qr-download');
+  const prBtn = $('admin-event-qr-print');
+  if (dlBtn) dlBtn.disabled = !code;
+  if (prBtn) prBtn.disabled = !code;
+  host.textContent = '';
+  if (!code) {
+    if (codeEl) codeEl.textContent = '';
+    if (labelEl) labelEl.textContent = 'Indica una edición y una fecha para generar el QR del evento.';
+    return;
+  }
+  try {
+    const img = document.createElement('img');
+    img.src = qrSvgDataUrl(code);
+    img.alt = `QR del evento edición ${edition}`;
+    img.className = 'vk-event-qr-img';
+    host.appendChild(img);
+    if (codeEl) codeEl.textContent = code;
+    if (labelEl) labelEl.textContent = `Edición #${edition} · ${fmtDate(date)}. El voluntario lo escanea en “Revisar y enviar”.`;
+  } catch {
+    if (codeEl) codeEl.textContent = code;
+    if (labelEl) labelEl.textContent = 'No se pudo generar el QR del evento.';
+  }
+}
+function downloadEventQrPng() {
+  if (!lastEventQrCode) return;
+  const png = qrPngDataUrl(lastEventQrCode, { scale: 8 });
+  if (!png) { toast('No se pudo generar el PNG del QR.'); return; }
+  const a = document.createElement('a');
+  a.href = png;
+  a.download = `5k-verde-qr-evento-${lastEventQrCode.replace(/[^a-zA-Z0-9_-]/g, '-')}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+function printEventQr() {
+  if (!lastEventQrCode) return;
+  const png = qrPngDataUrl(lastEventQrCode, { scale: 10 });
+  if (!png) { toast('No se pudo generar el QR para imprimir.'); return; }
+  const w = window.open('', '_blank', 'width=520,height=680');
+  if (!w) { toast('El navegador bloqueó la ventana de impresión.'); return; }
+  const title = document.title || '5K La Vuelta Verde';
+  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>QR del evento</title><style>body{font-family:system-ui,sans-serif;text-align:center;padding:24px;color:#111}h1{font-size:18px;margin:0 0 4px}img{width:320px;height:320px;max-width:80vw;image-rendering:pixelated}p{margin:8px 0;font-size:14px}code{font-size:16px;font-weight:700}</style></head><body><h1>5K La Vuelta Verde · QR del evento</h1><p>El equipo de campo lo escanea en “Revisar y enviar”.</p><img src="${png}" alt="QR del evento"><p><code>${lastEventQrCode}</code></p><script>window.onload=function(){setTimeout(function(){window.print();},200);};window.onafterprint=function(){window.close();};</script></body></html>`);
+  w.document.close();
+}
+
+const VOLUNTEER_ROLE_OPTIONS = ['Voluntario', 'Cronometrador', 'Escáner', 'Meta'];
+function parseVolunteerRoles(value) {
+  const raw = Array.isArray(value) ? value : String(value || '').split(/[\/,]/);
+  const out = [];
+  for (const item of raw) {
+    const r = String(item || '').trim();
+    if (!r) continue;
+    const match = VOLUNTEER_ROLE_OPTIONS.find((o) => o.toLowerCase() === r.toLowerCase()) || r;
+    if (!out.includes(match)) out.push(match);
+  }
+  return out.length ? out : ['Voluntario'];
+}
+function formatVolunteerRoles(value) { return parseVolunteerRoles(value).join(' / '); }
+
+function renderPublishVolunteers() {
+  const list = $('publish-volunteers-list');
+  if (!list) return;
+  const d = loadDraft();
+  const draftVols = Array.isArray(d.volunteers) ? d.volunteers : [];
+  const own = new Set(draftVols.map((v) => String(v?.runnerId || '').trim().toLowerCase()).filter(Boolean));
+  const vols = mergeOperatorVolunteer(draftVols);
+  if (!vols.length) {
+    list.innerHTML = '<p class="vk-help">Sin voluntarios todavía. Añade el primero con su QR.</p>';
+    return;
+  }
+  list.innerHTML = vols.map((v) => {
+    const id = String(v.runnerId || '');
+    const removable = own.has(id.trim().toLowerCase());
+    const selected = parseVolunteerRoles(v.role || 'Voluntario');
+    const checks = VOLUNTEER_ROLE_OPTIONS.map((r) => {
+      const checked = selected.includes(r) ? ' checked' : '';
+      return `<label class="vk-role-check"><input type="checkbox" data-volunteer-role-option="${esc(id)}" value="${esc(r)}"${checked}> ${esc(r)}</label>`;
+    }).join('');
+    return `<div class="vk-publish-volunteer-row">
+      <span class="vk-publish-volunteer-id">${esc(id)}</span>
+      <details class="vk-role-picker vk-role-picker--row" data-volunteer-role-picker="${esc(id)}">
+        <summary class="vk-role-picker-summary" aria-label="Roles de ${esc(id)}">${esc(formatVolunteerRoles(selected))}</summary>
+        <div class="vk-role-picker-popover">${checks}</div>
+      </details>
+      ${removable ? `<button type="button" class="vk-btn vk-btn--sm vk-btn--danger-outline" data-remove-volunteer="${esc(id)}" aria-label="Quitar voluntario ${esc(id)}">Quitar</button>` : `<span class="vk-badge">Tú</span>`}
+    </div>`;
+  }).join('');
+}
+
+function syncVolunteerRolePickerSummary(root) {
+  const scope = root || document;
+  const picker = scope.querySelector ? scope.querySelector('#volunteer-role-picker') || scope : scope;
+  const summary = (picker.querySelector && picker.querySelector('#volunteer-role-summary')) || document.getElementById('volunteer-role-summary');
+  if (!summary) return;
+  const checked = Array.from((picker.querySelectorAll ? picker : document).querySelectorAll('input[name="volunteer-role"]:checked')).map((c) => c.value);
+  summary.textContent = formatVolunteerRoles(checked);
+}
+function selectedVolunteerRoles() {
+  const checked = Array.from(document.querySelectorAll('#volunteer-role-picker input[name="volunteer-role"]:checked, #volunteer-role input[name="volunteer-role"]:checked')).map((c) => String(c.value || '').trim()).filter(Boolean);
+  return parseVolunteerRoles(checked);
+}
+
+function addVolunteerId(rawId, { fromQr = false, role: roleArg = '' } = {}) {
+  const msg = $('publish-volunteers-msg');
+  const id = String(rawId || '').trim().replace(/^5KVERDE:/i, '').trim();
+  const role = formatVolunteerRoles(roleArg || selectedVolunteerRoles());
+  if (!/^[A-Za-z0-9_-]{2,20}$/.test(id)) {
+    if (msg) msg.textContent = fromQr ? 'QR no válido. Escanea el QR del perfil del voluntario.' : 'ID no válido. Ejemplo: V123456.';
+    playBeep('scanErr');
+    return false;
+  }
+  const d = loadDraft();
+  const list = Array.isArray(d.volunteers) ? d.volunteers.slice() : [];
+  if (list.some((v) => String(v?.runnerId || '').trim().toLowerCase() === id.toLowerCase())
+    || sessionVolunteerId().toLowerCase() === id.toLowerCase()) {
+    if (msg) msg.textContent = `${id} ya está en la lista.`;
+    return false;
+  }
+  list.push({ runnerId: id, role });
+  d.volunteers = list;
+  d.volunteersCount = Math.max(Number(d.volunteersCount) || 0, mergeOperatorVolunteer(list).length);
+  saveDraft(d);
+  if (msg) msg.textContent = `Voluntario añadido: ${id} (${role}).`;
+  playBeep('scanOk');
+  invalidatePublishReview();
+  renderPublishSummary();
+  renderPublishVolunteers();
+  applyEventMode(loadDraft());
+  return true;
+}
+
+async function addVolunteerByQr() {
+  const msg = $('publish-volunteers-msg');
+  const raw = await scanOneQr({ title: 'QR de voluntario', hint: 'Escanea el QR del perfil del voluntario (Mi QR).' });
+  if (!raw) return;
+  if (/^5KE:/i.test(String(raw).trim())) {
+    if (msg) msg.textContent = 'Ese es el QR de la quedada, no el de un voluntario.';
+    playBeep('scanErr');
+    return;
+  }
+  addVolunteerId(raw, { fromQr: true });
+}
+
+function renderPublishSummary() {
+  const host = $('publish-summary');
+  if (!host) return;
+  applyPublishRoleUi();
+  const d = loadDraft();
+  const total = Array.isArray(d.finishers) ? d.finishers.length : 0;
+  const assigned = (d.finishers || []).filter((f) => String(f.runnerId || '').trim()).length;
+  const noQr = (d.finishers || []).filter((f) => !String(f.runnerId || '').trim() && !!f.noQr).length;
+  const pending = total - assigned - noQr;
+  const date = String(d.date || '').slice(0, 10);
+  const course = d.locationName || '5K La Vuelta Verde';
+  const notes = String(d.notes || '').trim();
+  const reviewed = !!lastPublishPackage && lastPublishPackage.draftSignature === publishDraftSignature(d);
+  if (!reviewed && lastPublishPackage) invalidatePublishReview();
+  const submitted = isDraftSubmitted(d);
+  const statusPill = d.publishedAt
+    ? '<span class="vk-recap-pill is-ok">Publicado</span>'
+    : (submitted
+      ? '<span class="vk-recap-pill is-warn">Pendiente de aprobación admin</span>'
+      : '');
+  const note = d.publishedAt || submitted
+    ? ''
+    : (pending > 0 ? 'Puedes enviar las pendientes como desconocidas, pero es mejor asignarlas.' : (noQr > 0 ? `${noQr} llegada${noQr === 1 ? '' : 's'} sin QR se enviarán como desconocidas.` : ''));
+  const volCount = volunteerCountFor(d);
+  host.innerHTML = `
+    <div class="vk-publish-summary-top">
+      <div>
+        <h3 class="vk-publish-title">${esc(course)} · Edición #${esc(d.editionNumber || '—')}</h3>
+        <p class="vk-help">${esc(date ? fmtDateWithWeekday(date) : 'Sin fecha')} · ${esc(volCount)} ${volCount === 1 ? 'voluntario' : 'voluntarios'}</p>
+        ${volunteerCreditLine(d)}
+        ${notes ? `<p class="vk-help">Notas: ${esc(notes)}</p>` : ''}
+      </div>
+      ${statusPill}
+    </div>
+    <div class="vk-publish-stats">
+      <div class="vk-publish-stat"><span>Llegadas</span><strong>${total}</strong></div>
+      <div class="vk-publish-stat"><span>Asignadas</span><strong>${assigned}</strong></div>
+      <div class="vk-publish-stat"><span>Sin asignar</span><strong>${pending}</strong></div>
+      ${noQr > 0 ? `<div class="vk-publish-stat"><span>Sin QR</span><strong>${noQr}</strong></div>` : ''}
+    </div>
+    <p class="vk-help vk-publish-note">${esc(note)}</p>
+  `;
+  const view = $('publish-view-results');
+  if (view) {
+    const href = `${courseResultsBase(d.courseSlug || currentCourseSlug())}/${encodeURIComponent(date)}/`;
+    view.href = href;
+    view.hidden = !d.publishedAt;
+  }
+  const upload = $('publish-upload');
+  if (upload) { upload.hidden = !!d.publishedAt; upload.disabled = !reviewed || !!d.publishedAt; upload.textContent = d.publishedAt ? 'Publicado' : 'Enviar para aprobación'; }
+  const download = $('publish-download');
+  if (download) download.disabled = !reviewed;
+  const reviewBtn = $('publish-review');
+  if (reviewBtn) reviewBtn.hidden = submitted;
+  const adminReviewBtn = $('admin-publish-review');
+  if (adminReviewBtn) adminReviewBtn.disabled = !!d.publishedAt;
+  const submitReviewBtn = $('publish-submit-review');
+  if (submitReviewBtn) submitReviewBtn.hidden = isDraftCaptureBlocked(d) || !!d.publishedAt;
+  renderPublishVolunteers();
+  const adminPublishEdition = $('admin-publish-edition');
+  if (adminPublishEdition && !adminPublishEdition.value && d.editionNumber) {
+    const val = String(Number(d.editionNumber) || '');
+    const existing = Array.from(adminPublishEdition.options || []).find((o) => o.value === val);
+    if (!existing && val) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = `#${val}${date ? ` · ${fmtDate(d.date)}` : ''}`;
+      opt.dataset.date = date || '';
+      adminPublishEdition.appendChild(opt);
+    }
+    if (val) adminPublishEdition.value = val;
+  }
+  const publishMsg = $('publish-msg');
+  if (publishMsg && d.publishedAt) {
+    publishMsg.innerHTML = `<span class="vk-recap-pill is-ok">${svgIcon('checkCircle')} Publicado</span> <span>Los resultados ya están en la web.</span>`;
+    publishMsg.className = 'vk-publish-status is-ok';
+  } else if (publishMsg && submitted && !reviewed) {
+    publishMsg.innerHTML = `<span class="vk-recap-pill is-warn">Enviado</span> <span>Pendiente de aprobación del admin.</span>`;
+    publishMsg.className = 'vk-publish-status is-warn';
+  } else if (publishMsg && !publishMsg.dataset.sticky) {
+    publishMsg.textContent = '';
+    publishMsg.className = 'vk-publish-status';
+    publishMsg.hidden = true;
+  }
+  const adminPublishMsg = $('admin-publish-msg');
+  if (adminPublishMsg) {
+    if (d.publishedAt) {
+      adminPublishMsg.textContent = '';
+      adminPublishMsg.className = 'vk-publish-status';
+      adminPublishMsg.hidden = true;
+    } else if (submitted) {
+      adminPublishMsg.hidden = true;
+      adminPublishMsg.className = 'vk-publish-status';
+      adminPublishMsg.textContent = '';
+    } else {
+      adminPublishMsg.textContent = '';
+      adminPublishMsg.className = 'vk-publish-status';
+      adminPublishMsg.hidden = true;
+    }
+  }
+  const publishIntro = document.querySelector('#admin-tab-publish .vk-publish-head .vk-help');
+  if (publishIntro) publishIntro.textContent = d.publishedAt
+    ? 'Esta quedada ya está publicada. Puedes revisar los resultados o hacer acciones posteriores.'
+    : (submitted
+      ? 'Borrador enviado. Revisa los datos y aprueba cuando esté listo.'
+      : 'Revisa el borrador, valida los datos y envíalo para aprobación.');
+  renderAdminPublishSummary();
+}
+
+function updateFieldStepper(draft) {
+  const d = draft || loadDraft();
+  const confirmed = !!d.eventConfirmed;
+  const hasFinishers = Array.isArray(d.finishers) && d.finishers.length > 0;
+  const synced = !!d.lastSyncedAt && !d.pendingSync;
+  const pending = Array.isArray(d.finishers) ? d.finishers.filter((f) => !String(f.runnerId || '').trim() && !f.noQr).length : 0;
+  const submitted = isDraftSubmitted(d);
+  const lockedForUser = isDraftLockedForVolunteer(d);
+  const arrivalsDone = !!d.arrivalsCompleted || submitted;
+  const activeSub = !confirmed ? 1 : (!hasFinishers ? 3 : ((pending > 0 && !arrivalsDone) ? 4 : 5));
+  const stepHints = { 1: 'Recorrido y edición', 2: 'Créditos con QR o ID', 3: 'Marca llegadas', 4: 'QR o ID', 5: 'Revisar y subir' };
+  document.querySelectorAll('[data-step]').forEach((el) => {
+    const n = Number(el.dataset.step);
+    const locked = (n > 1 && !confirmed) || (n === 5 && !hasFinishers) || (lockedForUser && (n === 3 || n === 4)) || submitted;
+    const done = !locked && (
+      n < activeSub ||
+      (n === 2 && confirmed) ||
+      (n === 3 && hasFinishers) ||
+      (n === 4 && arrivalsDone) ||
+      (n === 5 && submitted)
+    );
+    el.classList.remove('is-active'); // legacy class; current step uses is-current
+    el.classList.toggle('is-done', done);
+    el.classList.toggle('is-locked', locked);
+    if (locked) el.classList.remove('is-current');
+    if ('disabled' in el) el.disabled = locked;
+    el.setAttribute('aria-disabled', locked ? 'true' : 'false');
+    if (submitted) el.title = 'Quedada enviada: esperando aprobación del admin';
+    else if (locked) el.title = 'Completa el paso anterior primero';
+    else el.removeAttribute('title');
+    const small = el.querySelector('small');
+    if (small) small.textContent = locked ? 'Bloqueado' : (stepHints[n] || small.textContent);
+  });
+  // Keep a current marker if none is set.
+  if (!document.querySelector('.vk-stepper .vk-step.is-current:not(.is-locked)')) {
+    const current = document.querySelector(`.vk-stepper .vk-step[data-step="${activeSub}"]`);
+    if (current && !current.classList.contains('is-locked')) current.classList.add('is-current');
+  }
+  window.__vkBottomNavSync?.();
+}
+
+function renderDraft() {
+  const d = loadDraft();
+  // Recover in-progress drafts: if data already exists, don't lock the user at step 1.
+  if (!d.eventConfirmed && !d.editRequested && (d.lastSyncedAt || d.pendingSync || (Array.isArray(d.finishers) && d.finishers.length > 0))) {
+    d.eventConfirmed = true;
+    saveDraft(d);
+  }
+  applyEventMode(d);
+  renderEventSetup(d);
+  renderArrivalTable(d);
+  renderPublishSummary();
+  renderSimulatedEventSummary();
+  renderAdminPendingApproval();
+  updateFieldStepper(d);
+  // Restore selected panel so the visible content matches the stepper.
+  const _submittedPending = isDraftSubmitted(d) && !d.publishedAt;
+  if (_submittedPending) {
+    setFieldSubTab('publish', { persist: false });
+  } else if (d.eventConfirmed) {
+    let saved = 'timer';
+    try { saved = localStorage.getItem(FIELD_SUBTAB_KEY) || 'timer'; } catch {}
+    const hasFinishers = Array.isArray(d.finishers) && d.finishers.length > 0;
+    if (saved === 'publish' && !hasFinishers) saved = 'arrivals';
+    if ((saved === 'arrivals' || saved === 'scanner' || saved === 'publish') && !d.eventConfirmed) saved = 'timer';
+    setFieldSubTab(saved, { persist: false });
+  } else {
+    setFieldSubTab('timer', { persist: false });
+  }
+}
+
+let swStart = 0;
+let swElapsed = 0;
+let swTimer = null;
+const SW_KEY = '5k_verde_stopwatch_v1';
+
+const FIELD_PREFS_KEY = 'fkv_field_prefs';
+const VOL_ID_KEY = 'fkv_volunteer_id';
+const VOL_NAME_KEY = 'fkv_volunteer_name';
+const VOL_ROLE_KEY = 'fkv_volunteer_role';
+function readFieldPrefs() {
+  try { return { sound: true, vibrate: true, ...JSON.parse(localStorage.getItem(FIELD_PREFS_KEY) || '{}') }; }
+  catch { return { sound: true, vibrate: true }; }
+}
+function writeFieldPrefs(prefs) {
+  try { localStorage.setItem(FIELD_PREFS_KEY, JSON.stringify(prefs)); } catch {}
+}
+function getVolunteerId() { try { return localStorage.getItem(VOL_ID_KEY) || ''; } catch { return ''; } }
+function sessionVolunteerId() { return String(currentUser?.runnerId || '').trim(); }
+function mergeOperatorVolunteer(list) {
+  const arr = (Array.isArray(list) ? list : [])
+    .map((v) => ({ runnerId: String(v?.runnerId || '').trim(), role: formatVolunteerRoles(v?.role || 'Voluntario') }))
+    .filter((v) => v.runnerId);
+  const add = (runnerId, role) => {
+    const id = String(runnerId || '').trim();
+    if (!id) return;
+    const i = arr.findIndex((v) => v.runnerId.toLowerCase() === id.toLowerCase());
+    if (i >= 0) { if (!arr[i].role) arr[i].role = formatVolunteerRoles(role); }
+    else arr.push({ runnerId: id, role: formatVolunteerRoles(role) });
+  };
+  const storedRole = (() => { try { return localStorage.getItem(VOL_ROLE_KEY) || 'Voluntario'; } catch { return 'Voluntario'; } })();
+  const localId = getVolunteerId();
+  if (localId) add(localId, storedRole);
+  const sessionId = sessionVolunteerId();
+  if (sessionId) add(sessionId, storedRole);
+  return arr;
+}
+function volunteerCountFor(d) {
+  const merged = mergeOperatorVolunteer(d?.volunteers).length;
+  return merged > 0 ? merged : Math.max(0, Number(d?.volunteersCount) || 0);
+}
+let lastEventQrCode = '';
+function volunteerCreditLine(d) {
+  const vols = mergeOperatorVolunteer(d?.volunteers);
+  if (!vols.length) return '';
+  const chips = vols.map((v) => `<span class="vk-credit-chip"><strong>${esc(v.runnerId)}</strong><span>${esc(v.role || 'Voluntario')}</span></span>`).join('');
+  return `<div class="vk-credit-list" aria-label="Voluntarios con crédito">${chips}</div>`;
+}
+function renderVolunteerIdentity() {
+  const el = $('vol-identity');
+  const sound = $('field-sound');
+  const vibe = $('field-vibe');
+  if (el) {
+    const sessionId = sessionVolunteerId();
+    const id = sessionId || getVolunteerId();
+    let name = ''; let role = 'Voluntario';
+    try { name = localStorage.getItem(VOL_NAME_KEY) || ''; role = localStorage.getItem(VOL_ROLE_KEY) || 'Voluntario'; } catch {}
+    if (sessionId) { name = currentUser?.displayName || name; }
+    role = formatVolunteerRoles(role);
+    el.textContent = id
+      ? `${name ? `${name} · ` : ''}${id} (${role})`
+      : 'Sin ID de voluntario';
+    el.title = id ? 'Se añadirá tu crédito al enviar.' : 'Pulsa “Mi QR de voluntario” para guardar tu crédito.';
+    const volEdit = $('vol-id-edit');
+    if (volEdit) volEdit.hidden = Boolean(sessionId);
+  }
+  const prefs = readFieldPrefs();
+  if (sound) sound.checked = prefs.sound !== false;
+  if (vibe) vibe.checked = prefs.vibrate !== false;
+}
+async function setVolunteerIdentity(idInput, roleInput) {
+  const id = String(idInput || '').replace(/^5KVERDE:/i, '').trim();
+  const role = formatVolunteerRoles(roleInput || localStorage.getItem(VOL_ROLE_KEY) || 'Voluntario');
+  if (!id) return false;
+  try {
+    const data = await fetchJson(`/api/5k-verde/parkrunner/${encodeURIComponent(id)}`);
+    const r = data.runner || {};
+    localStorage.setItem(VOL_ID_KEY, r.runnerId || id);
+    localStorage.setItem(VOL_NAME_KEY, r.displayName || '');
+    localStorage.setItem(VOL_ROLE_KEY, role);
+    renderVolunteerIdentity();
+    toast(`Voluntario guardado: ${r.displayName || r.runnerId || id} (${role}).`);
+    return true;
+  } catch (e) {
+    try { localStorage.setItem(VOL_ID_KEY, id); localStorage.setItem(VOL_NAME_KEY, ''); localStorage.setItem(VOL_ROLE_KEY, role); } catch {}
+    renderVolunteerIdentity();
+    toast(e?.status === 404
+      ? `ID ${id} guardado, pero no existe un perfil con ese ID: no recibirá crédito.`
+      : `ID ${id} guardado sin validar (sin conexión).`);
+    return true;
+  }
+}
+function playBeep(kind = 'tap') {
+  const prefs = readFieldPrefs();
+  try {
+    if (prefs.vibrate !== false && navigator.vibrate) navigator.vibrate(kind === 'scanErr' ? [45, 45, 45] : 35);
+  } catch {}
+  if (prefs.sound === false) return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = playBeep.ctx || (playBeep.ctx = new Ctx());
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination);
+    const now = ctx.currentTime;
+    const presets = {
+      start: { f: 880, dur: 0.12, type: 'sine', gain: 0.07 },
+      pause: { f: 440, dur: 0.12, type: 'sine', gain: 0.06 },
+      arrival: { f: 1200, dur: 0.09, type: 'square', gain: 0.04 },
+      assign: { f: 740, dur: 0.08, type: 'sine', gain: 0.06 },
+      reset: { f: 220, dur: 0.16, type: 'triangle', gain: 0.05 },
+      done: { f: 660, dur: 0.14, type: 'sine', gain: 0.06 },
+      scanOk: { f: 1320, dur: 0.1, type: 'square', gain: 0.05 },
+      scanErr: { f: 260, dur: 0.22, type: 'sawtooth', gain: 0.05 },
+      token: { f: 990, dur: 0.08, type: 'sine', gain: 0.05 },
+    };
+    const p = presets[kind] || presets.start;
+    o.type = p.type;
+    o.frequency.setValueAtTime(p.f, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(p.gain, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + p.dur);
+    o.start(now);
+    o.stop(now + p.dur + 0.02);
+  } catch {}
+}
+function swFormat(ms) { const total = Math.floor(ms/1000); const m = Math.floor(total/60); const s = total%60; return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`; }
+function eventRecapData(d = loadDraft(), ms = (swElapsed + (swStart ? Date.now() - swStart : 0))) {
+  const total = Array.isArray(d.finishers) ? d.finishers.length : 0;
+  const pending = (d.finishers || []).filter((f) => !String(f.runnerId || '').trim() && !f.noQr).length;
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  const swLabel = ms > 0 ? `Cronómetro ${swStart ? 'en marcha' : 'en pausa'} · ${fmtTime(seconds)}` : 'Cronómetro sin iniciar';
+  const arrivalsLabel = total ? `${total} llegada(s)${pending ? ` · ${pending} pendiente(s)` : ' · todas asignadas'}` : 'Sin llegadas';
+  const statusLabel = d.publishedAt ? 'Publicado' : (d.lastSyncedAt ? 'Pendiente de aprobación admin' : (d.pendingSync ? 'Pendiente de envío' : 'Borrador local'));
+  return { swLabel, arrivalsLabel, statusLabel, pending, total, ms };
+}
+function renderEventRecapHtml(d = loadDraft(), ms = (swElapsed + (swStart ? Date.now() - swStart : 0))) {
+  const r = eventRecapData(d, ms);
+  const pendingClass = r.pending > 0 ? ' is-warn' : (r.total > 0 ? ' is-ok' : '');
+  const statusClass = d.publishedAt ? ' is-ok' : ((d.lastSyncedAt || d.pendingSync) ? ' is-warn' : '');
+  return `<span class="vk-event-recap"><span class="vk-recap-pill">${svgIcon('timer')} ${esc(r.swLabel)}</span><span class="vk-recap-pill${pendingClass}">${svgIcon('flag')} ${esc(r.arrivalsLabel)}</span><span class="vk-recap-pill${statusClass}">${svgIcon('box')} ${esc(r.statusLabel)}</span></span>`;
+}
+function syncGoAssignButton() {
+  const btn = $('sw-go-assign');
+  if (!btn) return;
+  const d = typeof loadDraft === 'function' ? loadDraft() : {};
+  const blocked = typeof isDraftCaptureBlocked === 'function' ? isDraftCaptureBlocked(d) : false;
+  const running = !!swStart;
+  const hasElapsed = (swElapsed + (swStart ? Date.now() - swStart : 0)) > 0;
+  btn.hidden = blocked || running || !hasElapsed;
+}
+function syncStopwatchUi() {
+  const ms = swElapsed + (swStart ? Date.now() - swStart : 0);
+  const label = swStart ? 'Pausar' : (swElapsed > 0 ? 'Continuar' : 'Iniciar');
+  const el = $('stopwatch'); if (el) el.textContent = swFormat(ms);
+  const mini = $('mini-stopwatch'); if (mini) mini.textContent = swFormat(ms);
+  const startBtn = $('sw-start'); if (startBtn) startBtn.textContent = label;
+  const miniToggle = $('mini-sw-toggle'); if (miniToggle) miniToggle.textContent = label;
+  const d = loadDraft();
+  const total = Array.isArray(d.finishers) ? d.finishers.length : 0;
+  const pending = (d.finishers || []).filter((f) => !String(f.runnerId || '').trim() && !f.noQr).length;
+  const countEl = $('sw-count');
+  if (countEl) countEl.textContent = `${total} llegada${total === 1 ? '' : 's'} registrada${total === 1 ? '' : 's'}${pending ? ` · ${pending} pendiente${pending === 1 ? '' : 's'} de asignar` : (total ? ' · todas asignadas' : '')}`;
+  const canLap = !!(swStart || swElapsed > 0);
+  const lapBtn = $('sw-lap'); if (lapBtn) { lapBtn.disabled = !canLap; lapBtn.title = canLap ? '' : 'Pulsa Iniciar para empezar el cronómetro'; }
+  const miniLap = $('mini-sw-lap'); if (miniLap) miniLap.disabled = !canLap;
+  const tap = $('sw-tap'); if (tap) tap.classList.toggle('is-idle', !canLap);
+}
+function swTick() {
+  const ms = swElapsed + (swStart ? Date.now() - swStart : 0);
+  syncStopwatchUi();
+  const recap = document.querySelector('#event-summary-text .vk-event-recap');
+  if (recap) {
+    const d = loadDraft();
+    recap.outerHTML = renderEventRecapHtml(d, ms);
+  }
+  syncGoAssignButton();
+}
+function swCurrentSeconds() { return Math.max(0, Math.round((swElapsed + (swStart ? Date.now() - swStart : 0)) / 1000)); }
+function saveStopwatchState() {
+  try {
+    localStorage.setItem(SW_KEY, JSON.stringify({
+      running: !!swStart,
+      elapsedMs: swElapsed,
+      startedAt: swStart || null,
+      savedAt: Date.now(),
+    }));
+  } catch {}
+}
+function loadStopwatchState() {
+  try {
+    const raw = localStorage.getItem(SW_KEY);
+    if (!raw) { swTick(); return; }
+    const s = JSON.parse(raw);
+    if (!s || typeof s !== 'object') { swTick(); return; }
+    const elapsedMs = Math.max(0, Number(s.elapsedMs) || 0);
+    if (s.running && Number(s.startedAt) > 0) {
+      swElapsed = elapsedMs;
+      swStart = Number(s.startedAt);
+      if (swTimer) clearInterval(swTimer);
+      swTimer = setInterval(swTick, 250);
+      const btn = $('sw-start'); if (btn) btn.textContent = 'Pausar';
+    } else {
+      swElapsed = elapsedMs;
+      swStart = 0;
+      const btn = $('sw-start'); if (btn) btn.textContent = elapsedMs > 0 ? 'Continuar' : 'Iniciar';
+    }
+    swTick();
+  } catch { swTick(); }
+}
+function resetStopwatch() {
+  if (swTimer) { clearInterval(swTimer); swTimer = null; }
+  swStart = 0;
+  swElapsed = 0;
+  const btn = $('sw-start'); if (btn) btn.textContent = 'Iniciar';
+  swTick();
+  saveStopwatchState();
+  playBeep('reset');
+  const splitEl = $('sw-split'); if (splitEl) splitEl.textContent = 'Cronómetro reiniciado.';
+}
+
+function showFieldStatus(text) {
+  const splitEl = $('sw-split'); if (splitEl) splitEl.textContent = text;
+  const draftMsg = $('draft-msg'); if (draftMsg) draftMsg.textContent = text;
+}
+
+function scrollToArrivalRow(position) {
+  const row = document.querySelector(`[data-remove-pos="${CSS.escape(String(position))}"]`)?.closest('tr');
+  if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function addFinisher(runnerId, tokenCode) {
+  if (isDraftCaptureBlocked()) { toast('Borrador pendiente de aprobación: no se pueden modificar llegadas.'); return; }
+  const d = loadDraft();
+  const nextPos = d.finishers.length + 1;
+  const previous = d.finishers[d.finishers.length - 1]?.timeSeconds || 0;
+  const timeSeconds = swCurrentSeconds() || previous;
+  const split = arrivalSplitSeconds(timeSeconds, previous);
+  d.finishers.push({ position: nextPos, runnerId: runnerId || '', tokenCode: tokenCode || '', timeSeconds, isUnknown: !runnerId });
+  saveDraft(d);
+  renderDraft();
+  syncStopwatchUi();
+  showFieldStatus(`Llegada #${nextPos} registrada.`);
+  playBeep('arrival');
+  scrollToArrivalRow(nextPos);
+  return { position: nextPos };
+}
+
+function assignArrival(runnerId, tokenCode) {
+  if (isDraftCaptureBlocked()) { toast('Borrador pendiente de aprobación: no se pueden modificar llegadas.'); return; }
+  const d = loadDraft();
+  const result = linkArrivalToRunner(d.finishers, runnerId, tokenCode);
+  if (!result.assigned) return null;
+  d.finishers = result.finishers;
+  saveDraft(d);
+  renderDraft();
+  syncStopwatchUi();
+  const { position } = result.assigned;
+  showFieldStatus(`Llegada #${position} asignada.`);
+  playBeep('assign');
+  scrollToArrivalRow(position);
+  return result.assigned;
+}
+
+let qrScanStarted = false;
+let qrScanStream = null;
+let qrScanRaf = 0;
+const scanPending = { runnerId: '', tokenCode: '' };
+const scanSeen = new Map();
+
+function setScanFeedback(text, ok = null) {
+  const fb = $('scan-feedback');
+  if (fb) {
+    fb.textContent = text;
+    fb.classList.toggle('is-ok', ok === true);
+    fb.classList.toggle('is-err', ok === false);
+  }
+  const rp = $('scan-runner-pending');
+  const tp = $('scan-token-pending');
+  if (rp) rp.textContent = scanPending.runnerId || '—';
+  if (tp) tp.textContent = scanPending.tokenCode || '—';
+}
+function stopQrScan() {
+  if (qrScanRaf) { cancelAnimationFrame(qrScanRaf); qrScanRaf = 0; }
+  try { qrScanStream?.getTracks?.().forEach((t) => t.stop()); } catch {}
+  qrScanStream = null;
+  if (qrScanStarted) {
+    const host = $('qr-reader');
+    if (host) host.innerHTML = '';
+  }
+  qrScanStarted = false;
+}
+function isKnownRunnerId(raw) {
+  const id = String(raw || '').replace(/^5KVERDE:/i, '').trim().toLowerCase();
+  if (!id) return false;
+  return readRunnersCache().runners.some((r) => String(r.runnerId || '').toLowerCase() === id);
+}
+function parseScanCode(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  if (/^5KE:/i.test(s)) return { kind: 'event', raw: s };
+  const m = s.match(/^5KVERDE:(.+)$/i);
+  if (m) return { kind: 'runner', runnerId: m[1].trim(), raw: s };
+  if (/^TOKEN:/i.test(s)) return { kind: 'token', tokenCode: s.replace(/^TOKEN:/i, '').trim(), raw: s };
+  if (isKnownRunnerId(s)) return { kind: 'runner', runnerId: s, raw: s };
+  return { kind: 'token', tokenCode: s.replace(/^TOKEN:/i, '').trim(), raw: s };
+}
+function handleArrivalScan(raw) {
+  if (isDraftCaptureBlocked()) { setScanFeedback('El borrador está bloqueado: no se pueden asignar llegadas.', false); playBeep('scanErr'); return; }
+  const parsed = parseScanCode(raw);
+  if (!parsed) return;
+  if (parsed.kind === 'event') {
+    setScanFeedback('Este es el QR del evento. Úsalo en “Revisar y enviar” → “Escanear QR del evento”.', false);
+    playBeep('scanErr');
+    return;
+  }
+  const finishAssign = (runnerId, tokenCode) => {
+    const linked = assignArrival(runnerId, tokenCode || null);
+    if (!linked) return false;
+    scanPending.runnerId = '';
+    scanPending.tokenCode = '';
+    setScanFeedback(`✓ ${runnerId} asignado a la llegada #${linked.position}${tokenCode ? ` (token ${tokenCode})` : ''}.`, true);
+    playBeep('scanOk');
+    return true;
+  };
+  if (parsed.kind === 'runner') {
+    if (scanPending.tokenCode && finishAssign(parsed.runnerId, scanPending.tokenCode)) return;
+    if (finishAssign(parsed.runnerId, '')) return;
+    scanPending.runnerId = parsed.runnerId;
+    setScanFeedback(`Corredor ${parsed.runnerId} guardado. Escanea el token de posición.`, null);
+    playBeep('token');
+    return;
+  }
+  if (parsed.kind === 'token') {
+    if (scanPending.runnerId && finishAssign(scanPending.runnerId, parsed.tokenCode)) return;
+    scanPending.tokenCode = parsed.tokenCode;
+    setScanFeedback(`Token ${parsed.tokenCode} guardado. Escanea el QR del corredor.`, null);
+    playBeep('token');
+  }
+}
+async function startQrScan() {
+  if (qrScanStarted) return;
+  const host = $('qr-reader');
+  if (!host || !('BarcodeDetector' in window)) {
+    if (host) host.innerHTML = '<p class="vk-help">Escáner QR no soportado en este navegador. Usa entrada manual.</p>';
+    return;
+  }
+  qrScanStarted = true;
+  try {
+    const detector = new BarcodeDetector({ formats: ['qr_code'] });
+    const video = document.createElement('video');
+    video.setAttribute('playsinline', 'true');
+    video.style.width = '100%';
+    video.style.maxWidth = '420px';
+    host.innerHTML = '';
+    host.appendChild(video);
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    qrScanStream = stream;
+    if (!qrScanStarted) { try { stream.getTracks().forEach((t) => t.stop()); } catch {} return; }
+    video.srcObject = stream;
+    await video.play();
+    const tick = async () => {
+      if (!qrScanStarted || !video.srcObject) return;
+      try {
+        const codes = await detector.detect(video);
+        const now = Date.now();
+        for (const code of codes) {
+          const raw = String(code.rawValue || '').trim();
+          if (!raw) continue;
+          if (now - (scanSeen.get(raw) || 0) < 2500) continue;
+          scanSeen.set(raw, now);
+          handleArrivalScan(raw);
+        }
+      } catch {}
+      qrScanRaf = requestAnimationFrame(tick);
+    };
+    qrScanRaf = requestAnimationFrame(tick);
+  } catch {
+    qrScanStarted = false;
+    host.innerHTML = '<p class="vk-help">No se pudo iniciar la cámara. Usa entrada manual.</p>';
+  }
+}
+async function scanOneQr({ title = 'Escanear QR', hint = '' } = {}) {
+  const hasDetector = 'BarcodeDetector' in window;
+  const hasLiveCamera = hasDetector && Boolean(navigator.mediaDevices?.getUserMedia);
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'vk-scan-overlay';
+    overlay.innerHTML = `<div class="vk-scan-modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <h2>${esc(title)}</h2>
+      ${hint ? `<p class="vk-help">${esc(hint)}</p>` : ''}
+      <video class="vk-scan-modal-video" playsinline muted ${hasLiveCamera ? '' : 'hidden'}></video>
+      <p class="vk-help vk-scan-modal-status" role="status">${hasLiveCamera ? 'Apunta al QR…' : 'Cámara no disponible en este navegador. Escribe el ID o código abajo.'}</p>
+      <div class="vk-actions vk-scan-modal-actions">
+        <button type="button" class="vk-btn" data-scan-cancel>Cancelar</button>
+      </div>
+      <div class="vk-scan-manual">
+        <label class="vk-scan-manual-field">O escribe el ID o código
+          <input type="text" class="vk-scan-manual-input" placeholder="Ej. V123456" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done">
+        </label>
+        <button type="button" class="vk-btn vk-btn--sm" data-scan-manual-ok>Aceptar</button>
+      </div>
+    </div>`;
+    document.body.appendChild(overlay);
+    let stream = null;
+    let done = false;
+    let raf = 0;
+    const status = overlay.querySelector('.vk-scan-modal-status');
+    const video = overlay.querySelector('.vk-scan-modal-video');
+    const manualInput = overlay.querySelector('.vk-scan-manual-input');
+    const setStatus = (text) => { if (status) status.textContent = text || ''; };
+    const cleanup = (value, beep = true) => {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(raf);
+      try { stream?.getTracks?.().forEach((t) => t.stop()); } catch {}
+      overlay.remove();
+      if (value && beep) playBeep('scanOk');
+      resolve(value);
+    };
+    overlay.querySelector('[data-scan-cancel]')?.addEventListener('click', () => cleanup(null));
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) cleanup(null); });
+    const submitManual = () => {
+      const raw = String(manualInput?.value || '').trim();
+      if (!raw) { manualInput?.focus(); return; }
+      cleanup(raw);
+    };
+    overlay.querySelector('[data-scan-manual-ok]')?.addEventListener('click', submitManual);
+    manualInput?.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      submitManual();
+    });
+    if (hasDetector) {
+      const detector = new BarcodeDetector({ formats: ['qr_code'] });
+      (async () => {
+        try {
+          if (!hasLiveCamera) return;
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
+          if (done) { try { stream.getTracks().forEach((t) => t.stop()); } catch {} return; }
+          if (video) {
+            video.srcObject = stream;
+            await video.play();
+            const tick = async () => {
+              if (done) return;
+              try {
+                const codes = await detector.detect(video);
+                const raw = codes.map((c) => String(c.rawValue || '').trim()).find(Boolean);
+                if (raw) { cleanup(raw); return; }
+              } catch {}
+              raf = requestAnimationFrame(tick);
+            };
+            raf = requestAnimationFrame(tick);
+          }
+        } catch {
+          if (done) return;
+          if (video) video.hidden = true;
+          setStatus('No se pudo abrir la cámara. Escribe el ID o código abajo.');
+        }
+      })();
+    }
+  });
+}
+function eventQrCode(editionNumber, dateIso) {
+  const ed = Number(editionNumber);
+  const d = String(dateIso || '').slice(0, 10).replace(/-/g, '');
+  if (!Number.isInteger(ed) || ed < 1 || d.length !== 8) return '';
+  return `5KE:${ed}:${d}`;
+}
+async function scanEventQrForPublish() {
+  const msg = $('publish-event-qr-msg');
+  const raw = await scanOneQr({ title: 'QR del evento', hint: 'Escanea el QR que muestra el admin en el panel.' });
+  if (!raw) return;
+  const m = String(raw).trim().match(/^5KE:(\d+):(\d{8})$/i);
+  if (!m) {
+    if (msg) msg.textContent = 'Ese QR no es un QR de evento (formato 5KE:edición:fecha).';
+    playBeep('scanErr');
+    return;
+  }
+  const editionNumber = Number(m[1]);
+  const date = `${m[2].slice(0, 4)}-${m[2].slice(4, 6)}-${m[2].slice(6, 8)}`;
+  const d = loadDraft();
+  const same = Number(d.editionNumber) === editionNumber && String(d.date || '').slice(0, 10) === date;
+  if (same) {
+    if (msg) msg.textContent = `QR del evento correcto: edición #${editionNumber} · ${fmtDate(date)}.`;
+    playBeep('scanOk');
+    return;
+  }
+  if (!Array.isArray(d.finishers) || !d.finishers.length) {
+    d.editionNumber = editionNumber;
+    d.date = date;
+    saveDraft(d);
+    renderDraft();
+    if (msg) msg.textContent = `Datos del evento cargados desde el QR: edición #${editionNumber} · ${fmtDate(date)}.`;
+    playBeep('scanOk');
+    return;
+  }
+  if (msg) msg.textContent = `Aviso: el QR es de la edición #${editionNumber} (${fmtDate(date)}) y el borrador es #${d.editionNumber} (${fmtDate(d.date)}). No se envió nada.`;
+  playBeep('scanErr');
+}
+async function exportResultsShare() {
+  const msg = $('publish-event-qr-msg');
+  const pkg = buildPublishPackage();
+  lastPublishPackage = pkg;
+  const d = loadDraft();
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    package: pkg,
+    results: {
+      event: { courseSlug: pkg.courseSlug, editionNumber: pkg.editionNumber, date: pkg.date },
+      volunteers: mergeOperatorVolunteer(d.volunteers),
+      finishers: (d.finishers || []).map((f) => ({
+        position: f.position,
+        runnerId: f.runnerId || '',
+        tokenCode: f.tokenCode || '',
+        isUnknown: !!f.isUnknown || !f.runnerId,
+        timeSeconds: Number(f.timeSeconds || 0),
+      })),
+    },
+  };
+  const json = JSON.stringify(payload, null, 2);
+  const filename = `5k-verde-${pkg.courseSlug || 'quedada'}-ed${pkg.editionNumber || 'x'}-${pkg.date || 'sin-fecha'}.json`;
+  try {
+    const file = new File([json], filename, { type: 'application/json' });
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ title: `Resultados 5K #${pkg.editionNumber}`, text: 'Resultados de 5K La Vuelta Verde', files: [file] });
+      if (msg) msg.textContent = 'Resultados compartidos.';
+      playBeep('done');
+      return;
+    }
+  } catch { /* fall back to download */ }
+  try {
+    const blob = new Blob([json], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(a.href);
+    if (msg) msg.textContent = `Resultados exportados (${filename}). Puedes enviarlos al admin para revisión.`;
+    playBeep('done');
+  } catch {
+    if (msg) msg.textContent = 'No se pudo exportar. Prueba con otro navegador.';
+    playBeep('scanErr');
+  }
+}
+
+function exportWhatsApp() {
+  const d = loadDraft();
+  const lines = [`5K La Vuelta Verde #${d.editionNumber} (${d.date})`, `Finishers: ${d.finishers.length}`, ''];
+  for (const f of d.finishers) lines.push(`${f.position}. ${fmtTime(f.timeSeconds)} ${f.runnerId || 'Unknown'}`);
+  const text = lines.join('\n');
+  const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+  window.open(url, '_blank', 'noopener');
+}
+
+async function syncDraft({ silent = false, _retried = false } = {}) {
+  const d = loadDraft();
+  const token = getFieldToken();
+  const msg = $('draft-msg');
+  if (!token) { if (!silent && msg) msg.textContent = 'Primero autentica con PIN.'; return { ok: false, reason: 'auth' }; }
+  if (!navigator.onLine) { if (!silent && msg) msg.textContent = 'Sin conexión. Se reintentará al volver online.'; d.pendingSync = true; saveDraft(d); try { const reg = await navigator.serviceWorker?.ready; await reg?.sync?.register('5k-verde-sync'); } catch {} return { ok: false, reason: 'offline' }; }
+  const csrf = await getCsrf();
+  try {
+    const res = await fetch('/api/5k-verde/field/events/sync', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({
+        draftId: d.draftId,
+        editionNumber: Number(d.editionNumber),
+        courseSlug: d.courseSlug || d.courseId || currentCourseSlug(),
+        simulated: !!d.simulated,
+        date: new Date(String(d.date) + 'T08:00:00Z').toISOString(),
+        timezone: 'Europe/Madrid',
+        locationName: d.locationName || '5K La Vuelta Verde',
+        distanceKm: Number(d.distanceKm || 5),
+        volunteersCount: volunteerCountFor(d),
+        volunteers: mergeOperatorVolunteer(d.volunteers),
+        notes: d.notes || '',
+        finishers: d.finishers.map((f) => ({ position: f.position, runnerId: f.runnerId || undefined, tokenCode: f.tokenCode || undefined, isUnknown: !!f.isUnknown || !f.runnerId, timeSeconds: Number(f.timeSeconds) })),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      // Same draftId was already synced with different content (edited after submit).
+      // Regenerate draftId and retry once so admin edits can be published.
+      if (data.error === 'DRAFT_CONFLICT' && !_retried) {
+        d.draftId = `draft_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        d.pendingSync = true;
+        saveDraft(d);
+        return await syncDraft({ silent, _retried: true });
+      }
+      if (res.status === 401 || data.error === 'UNAUTHORIZED') {
+        setFieldToken('', '');
+        return { ok: false, reason: 'auth', message: 'Sesión caducada. Vuelve a iniciar sesión con PIN.' };
+      }
+      if (data.error === 'SAME_DAY_CONFLICT') {
+        const ed = data.editionNumber ? ` (edición #${data.editionNumber})` : '';
+        return { ok: false, reason: 'same_day', message: `Ya existe una quedada para este recorrido en esa fecha${ed}. Elige otra fecha.` };
+      }
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
+    d.pendingSync = false;
+    d.lastSyncedAt = new Date().toISOString();
+    d.submittedForReviewAt = d.submittedForReviewAt || d.lastSyncedAt;
+    d.pendingReview = !!data.pendingReview;
+    if (data.pendingReview) {
+      delete d.publishedAt;
+    } else if (isAdminField()) {
+      d.publishedAt = d.publishedAt || d.lastSyncedAt;
+      d.pendingReview = false;
+    }
+    delete fieldCourseEvents[String(d.courseSlug || d.courseId || '').trim().toLowerCase()];
+    saveDraft(d);
+    renderSimulatedEventSummary();
+    renderPublishSummary();
+    updateFieldStepper(d);
+    if (msg) msg.textContent = data.idempotent
+      ? 'Borrador ya sincronizado (idempotente).'
+      : data.corrected
+        ? 'Evento existente actualizado correctamente.'
+        : data.pendingReview
+          ? 'Enviado para revisión del admin.'
+          : 'Resultados sincronizados correctamente.';
+    if (getFieldScope() === 'admin') loadAuditLogs();
+    return { ok: true, pendingReview: !!data.pendingReview, data };
+  } catch (err) {
+    d.pendingSync = true;
+    saveDraft(d);
+    const text = `No se pudo sincronizar: ${err?.message || 'error'}. Guardado local; se reintentará al volver online.`;
+    if (msg) msg.textContent = text;
+    if (!silent) void showDialog({ title: 'Error al sincronizar', message: text, confirmText: 'Aceptar', showCancel: false });
+    return { ok: false, reason: 'error' };
+  }
+}
+
+function bindField() {
+  // Never keep credentials in URL.
+  try {
+    const u = new URL(location.href);
+    if (u.searchParams.has('pin') || u.searchParams.has('operatorRunnerId')) {
+      u.searchParams.delete('pin');
+      u.searchParams.delete('operatorRunnerId');
+      history.replaceState(null, '', u.pathname + (u.search || '') + (u.hash || ''));
+    }
+  } catch {}
+  const authForm = $('field-auth-form');
+  if (authForm) {
+    const msg = document.createElement('p'); msg.className = 'vk-help'; msg.id = 'field-auth-msg'; msg.setAttribute('role', 'status'); authForm.appendChild(msg);
+    authForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(authForm);
+      const csrf = await getCsrf();
+      try {
+        const res = await fetch('/api/5k-verde/volunteer-auth/verify', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+          body: JSON.stringify({ pin: String(fd.get('pin') || ''), operatorRunnerId: String(fd.get('operatorRunnerId') || '') }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'AUTH_FAILED');
+        setFieldToken(data.token, data.scope);
+        if (data.operator?.runnerId) {
+          try {
+            localStorage.setItem(VOL_ID_KEY, data.operator.runnerId);
+            localStorage.setItem(VOL_NAME_KEY, data.operator.displayName || '');
+            if (!localStorage.getItem(VOL_ROLE_KEY)) localStorage.setItem(VOL_ROLE_KEY, 'Voluntario');
+          } catch {}
+        }
+        authForm.reset();
+        resetPasswordToggle(authForm.querySelector('input[name="pin"]'));
+        renderVolunteerIdentity();
+        updateFieldTools();
+        msg.textContent = `Acceso concedido (${data.scope}).`;
+        await refreshRunnersCache();
+      } catch (err) {
+        const code = String(err?.message || '');
+        const text = code === 'FIELD_AUTH_NOT_CONFIGURED'
+          ? 'Acceso de campo no configurado: faltan FIVEK_VERDE_VOLUNTEER_PIN o FIVEK_VERDE_ADMIN_PIN en el servidor.'
+          : code === 'FIELD_AUTH_CONFIG_ERROR'
+            ? 'Acceso de campo no configurado: falta FIVEK_VERDE_FIELD_TOKEN_SECRET o FIVEK_VERDE_JWT_SECRET en el servidor.'
+            : 'PIN inválido o error de acceso.';
+        msg.textContent = text;
+        void showDialog({ title: 'No se pudo entrar', message: text, confirmText: 'Aceptar', showCancel: false });
+      }
+    });
+  }
+  $('field-logout')?.addEventListener('click', () => {
+    setFieldToken('');
+    stopQrScan();
+    resetStopwatch();
+    authForm?.reset();
+    resetPasswordToggle(authForm?.querySelector('input[name="pin"]'));
+    updateFieldTools();
+    const msg = $('field-auth-msg');
+    if (msg) msg.textContent = 'Sesión de campo cerrada.';
+  });
+  $('tab-field')?.addEventListener('click', () => setFieldTab('field'));
+  $('tab-admin')?.addEventListener('click', () => {
+    setFieldTab('admin');
+    loadAuditLogs();
+    void loadPendingServerEvents();
+  });
+  $('tab-timer')?.addEventListener('click', () => setFieldSubTab('timer'));
+  $('tab-arrivals')?.addEventListener('click', () => setFieldSubTab('arrivals'));
+  $('tab-scanner')?.addEventListener('click', () => setFieldSubTab('scanner'));
+  $('tab-publish')?.addEventListener('click', () => setFieldSubTab('publish'));
+  $('open-scanner')?.addEventListener('click', () => setFieldSubTab('scanner'));
+  $('scanner-back-arrivals')?.addEventListener('click', () => setFieldSubTab('arrivals'));
+  document.querySelectorAll('.vk-stepper .vk-step[data-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const step = Number(btn.getAttribute('data-step'));
+      if (step === 1) {
+        const nd = loadDraft();
+        if (isDraftSubmitted(nd)) { toast('Evento enviado: los datos están bloqueados mientras espera aprobación.'); return; }
+        nd.eventConfirmed = false;
+        nd.editRequested = true;
+        saveDraft(nd);
+        renderDraft();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (step === 2) { renderPublishVolunteers(); setFieldSubTab('volunteers'); }
+      if (step === 3) setFieldSubTab('timer');
+      if (step === 4) setFieldSubTab('arrivals');
+      if (step === 5) { renderPublishSummary(); setFieldSubTab('publish'); }
+    });
+  });
+  $('event-edit')?.addEventListener('click', () => {
+    const nd = loadDraft();
+    if (isDraftSubmitted(nd)) { toast('Evento enviado: los datos están bloqueados mientras espera aprobación.'); return; }
+    nd.eventConfirmed = false;
+    nd.editRequested = true;
+    saveDraft(nd);
+    renderDraft();
+    setFieldTab('field');
+    const card = $('event-setup-card');
+    if (card) card.classList.remove('is-collapsed');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  $('event-new')?.addEventListener('click', async () => {
+    const d = loadDraft();
+    const published = !!d.publishedAt;
+    const ok = await showDialog({
+      title: 'Crear nueva quedada',
+      message: published
+        ? 'Se cerrará esta quedada en pantalla y se preparará una nueva. Los resultados publicados no se borran del servidor.'
+        : 'Se cerrará este borrador en pantalla y se creará uno nuevo limpio. Los resultados ya enviados no se borran del servidor.',
+      confirmText: 'Crear nueva quedada',
+      cancelText: 'Cancelar',
+    });
+    if (!ok) return;
+    localStorage.removeItem(DRAFT_KEY);
+    localStorage.removeItem(SW_KEY);
+    resetStopwatch();
+    renderDraft();
+    setFieldSubTab('timer');
+  });
+  const submitManualRunner = () => {
+    if (isDraftCaptureBlocked()) { toast('Borrador pendiente de aprobación: no se pueden modificar llegadas.'); return; }
+    const input = $('manual-runner');
+    const runnerId = input?.value?.trim() || '';
+    const linked = runnerId ? assignArrival(runnerId, null) : null;
+    if (!linked) addFinisher(runnerId, null);
+    if (input) { input.value = ''; input.focus(); }
+  };
+  $('manual-add')?.addEventListener('click', submitManualRunner);
+  $('manual-runner')?.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    submitManualRunner();
+  });
+  $('manual-mark-unknown')?.addEventListener('click', () => {
+    if (isDraftCaptureBlocked()) { toast('Borrador pendiente de aprobación: no se pueden modificar llegadas.'); return; }
+    const d = loadDraft();
+    const f = (d.finishers || []).find((x) => !String(x.runnerId || '').trim() && !x.noQr);
+    if (!f) return;
+    f.runnerId = '';
+    f.isUnknown = true;
+    f.noQr = true;
+    saveDraft(d);
+    renderDraft();
+    showFieldStatus(`Llegada #${f.position} marcada sin QR.`);
+  });
+  $('export-wa')?.addEventListener('click', () => { exportWhatsApp(); const d=loadDraft(); markPostAction(d.courseSlug||adminCourseSlug(), Number($('admin-publish-edition')?.value||d.editionNumber||0), 'whatsapp'); refreshPostActionState(); });
+  $('admin-publish-edition')?.addEventListener('change', () => { refreshPostActionState(); renderAdminEventQr(); });
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-clear-draft]');
+    if (!btn) return;
+    if (isDraftCaptureBlocked()) { toast('Este borrador está pendiente de aprobación. No se puede borrar.'); return; }
+    const d = loadDraft();
+    const count = Array.isArray(d.finishers) ? d.finishers.length : 0;
+    const ok = await showDialog({
+      title: 'Borrar borrador',
+      message: `Se borrará de este dispositivo el borrador actual: datos de la quedada, ${count} llegada(s), cronómetro y paquete de revisión. No borra resultados ya publicados en el servidor. Esta acción no se puede deshacer.`,
+      confirmText: 'Borrar borrador',
+      cancelText: 'Cancelar',
+      danger: true,
+    });
+    if (!ok) return;
+    localStorage.removeItem(DRAFT_KEY);
+    localStorage.removeItem(SW_KEY);
+    resetStopwatch();
+    renderDraft();
+    setFieldSubTab('timer');
+  });
+  if ($('stopwatch')) {
+    $('vol-id-edit')?.addEventListener('click', async () => {
+      let current = getVolunteerId();
+      let currentRole = 'Voluntario';
+      try { currentRole = localStorage.getItem(VOL_ROLE_KEY) || 'Voluntario'; } catch {}
+      const roles = ['Cronometrador', 'Escáner', 'Meta', 'Voluntario'];
+      if (!roles.includes(currentRole)) currentRole = 'Voluntario';
+      const dlgPromise = showAdminActionDialog({
+        title: 'Mi crédito de voluntario',
+        confirmText: 'Guardar',
+        cancelText: 'Cancelar',
+        bodyHtml: `<p class="vk-help" style="margin-top:0;">Tu ID se añade como crédito de voluntario al enviar los resultados.</p>
+          <div class="vk-dialog-field"><label>ID de voluntario</label><input type="text" data-field="runnerId" value="${esc(current)}" placeholder="Ej. V123456"></div>
+          <div class="vk-dialog-field"><label>Rol</label><select data-field="role">${roles.map((r) => `<option value="${r}"${r === currentRole ? ' selected' : ''}>${r}</option>`).join('')}</select></div>
+          <div class="vk-actions"><button type="button" class="vk-btn vk-btn--sm" id="vol-dlg-scan">Escanear mi QR</button></div>
+          <p class="vk-help" id="vol-dlg-msg" role="status"></p>`,
+      });
+      const dlgs = document.querySelectorAll('.vk-dialog');
+      const dialogEl = dlgs[dlgs.length - 1];
+      dialogEl?.querySelector('#vol-dlg-scan')?.addEventListener('click', async () => {
+        const raw = await scanOneQr({ title: 'Mi QR de voluntario', hint: 'Escanea el QR de tu perfil (Mi QR).' });
+        if (!raw) return;
+        const id = String(raw).replace(/^5KVERDE:/i, '').trim();
+        const input = dialogEl.querySelector('[data-field="runnerId"]');
+        if (input) input.value = id;
+        const msgEl = dialogEl.querySelector('#vol-dlg-msg');
+        if (msgEl) msgEl.textContent = `QR leído: ${id}. Pulsa Guardar.`;
+      });
+      const dlg = await dlgPromise;
+      if (!dlg?.ok) return;
+      const id = String(dlg.values?.runnerId || '').trim();
+      const role = String(dlg.values?.role || 'Voluntario');
+      if (!id) {
+        try { localStorage.removeItem(VOL_ID_KEY); localStorage.removeItem(VOL_NAME_KEY); localStorage.removeItem(VOL_ROLE_KEY); } catch {}
+        renderVolunteerIdentity();
+        toast('ID de voluntario borrado.');
+        return;
+      }
+      await setVolunteerIdentity(id, role);
+      renderPublishSummary();
+    });
+    $('field-sound')?.addEventListener('change', (e) => {
+      writeFieldPrefs({ ...readFieldPrefs(), sound: !!e.target.checked });
+    });
+    $('field-vibe')?.addEventListener('change', (e) => {
+      writeFieldPrefs({ ...readFieldPrefs(), vibrate: !!e.target.checked });
+    });
+    const tapStopwatch = () => {
+      if (isDraftCaptureBlocked()) { toast('Borrador pendiente de aprobación: no se pueden registrar llegadas.'); return; }
+      if (!swStart) {
+        toast(swElapsed > 0 ? 'Reanuda el cronómetro para registrar llegadas con el toque.' : 'Pulsa Iniciar para empezar el cronómetro.');
+        return;
+      }
+      addFinisher('', null);
+    };
+    $('sw-tap')?.addEventListener('click', tapStopwatch);
+    $('sw-tap')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapStopwatch(); }
+    });
+    $('sw-start')?.addEventListener('click', async () => {
+      if (isDraftCaptureBlocked()) { toast('Borrador pendiente de aprobación: cronómetro bloqueado.'); return; }
+      if (draftCourseStatus.state === 'cancelled' && !swStart) {
+        await showAdminActionDialog({
+          title: 'Recorrido cancelado',
+          bodyHtml: `<p style="margin:0 0 .5rem 0;">Este recorrido está cancelado. No se puede iniciar el cronómetro.</p>${draftCourseStatus.message ? `<p style="margin:0 0 .75rem 0;"><strong>Aviso:</strong> ${esc(draftCourseStatus.message)}</p>` : ''}<p style="margin:0;"><a class="vk-btn vk-btn--sm" href="/5k-verde/contact">Contactar admin</a></p>`,
+          showCancel: false,
+          confirmText: 'Cerrar',
+        });
+        return;
+      }
+      if (swStart) {
+        swElapsed += Date.now() - swStart;
+        swStart = 0;
+        $('sw-start').textContent = 'Continuar';
+        if (swTimer) { clearInterval(swTimer); swTimer = null; }
+        playBeep('pause');
+        showFieldStatus('Cronómetro en pausa. Asigna llegadas o pulsa Continuar.');
+      } else {
+        swStart = Date.now();
+        $('sw-start').textContent = 'Pausar';
+        if (swTimer) clearInterval(swTimer);
+        swTimer = setInterval(swTick, 250);
+        playBeep('start');
+      }
+      swTick();
+      saveStopwatchState();
+    });
+    $('sw-lap')?.addEventListener('click', () => {
+      if (isDraftCaptureBlocked()) { toast('Borrador pendiente de aprobación: no se pueden registrar llegadas.'); return; }
+      if (!(swStart || swElapsed > 0)) { toast('Pulsa Iniciar para empezar el cronómetro.'); return; }
+      addFinisher('', null);
+    });
+    $('mini-sw-toggle')?.addEventListener('click', () => $('sw-start')?.click());
+    $('mini-sw-lap')?.addEventListener('click', () => $('sw-lap')?.click());
+    $('sw-reset')?.addEventListener('click', async () => {
+      if (isDraftCaptureBlocked()) { toast('Borrador pendiente de aprobación: no se puede reiniciar.'); return; }
+      const d = loadDraft();
+      const count = Array.isArray(d.finishers) ? d.finishers.length : 0;
+      const ok = await showDialog({
+        title: 'Reiniciar cronómetro y llegadas',
+        message: `Se reiniciará el cronómetro a 00:00 y se borrarán ${count} llegada(s) registrada(s) de este borrador local. Esta acción no se puede deshacer.`,
+        confirmText: 'Reiniciar y borrar llegadas',
+        cancelText: 'Cancelar',
+        danger: true,
+      });
+      if (!ok) return;
+      const nd = loadDraft();
+      nd.finishers = [];
+      nd.pendingSync = false;
+      delete nd.lastSyncedAt;
+      saveDraft(nd);
+      resetStopwatch();
+      renderDraft();
+      showFieldStatus('Cronómetro y llegadas reiniciados.');
+    });
+    $('sw-go-assign')?.addEventListener('click', () => setFieldSubTab('arrivals'));
+    loadStopwatchState();
+  }
+  $('admin-event-qr-download')?.addEventListener('click', downloadEventQrPng);
+  $('admin-event-qr-print')?.addEventListener('click', printEventQr);
+  $('publish-scan-event')?.addEventListener('click', () => { void scanEventQrForPublish(); });
+  $('publish-export')?.addEventListener('click', () => { void exportResultsShare(); });
+  $('publish-add-volunteer-qr')?.addEventListener('click', () => { void addVolunteerByQr(); });
+  const volManualInput = $('volunteer-manual-id');
+  const volManualBtn = $('volunteer-manual-add');
+  const syncVolManualBtn = () => {
+    if (volManualBtn) volManualBtn.disabled = !String(volManualInput?.value || '').trim();
+  };
+  $('volunteer-role-picker')?.addEventListener('change', (e) => {
+    if (!e.target.closest('input[name="volunteer-role"]')) return;
+    const checked = Array.from(document.querySelectorAll('#volunteer-role-picker input[name="volunteer-role"]:checked')).map((c) => c.value);
+    const summary = $('volunteer-role-summary');
+    if (summary) summary.textContent = formatVolunteerRoles(checked);
+  });
+  const submitVolManual = () => {
+    if (!addVolunteerId(volManualInput?.value || '')) return false;
+    if (volManualInput) { volManualInput.value = ''; volManualInput.focus(); }
+    syncVolManualBtn();
+    return true;
+  };
+  volManualInput?.addEventListener('input', syncVolManualBtn);
+  volManualBtn?.addEventListener('click', submitVolManual);
+  volManualInput?.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    submitVolManual();
+  });
+  syncVolManualBtn();
+  $('volunteers-continue')?.addEventListener('click', () => {
+    setFieldSubTab('timer');
+  });
+  $('publish-volunteers-list')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-remove-volunteer]');
+    if (!btn) return;
+    const removeId = String(btn.dataset.removeVolunteer || '').toLowerCase();
+    const d = loadDraft();
+    const next = (Array.isArray(d.volunteers) ? d.volunteers : []).filter((v) => String(v?.runnerId || '').trim().toLowerCase() !== removeId);
+    d.volunteers = next;
+    saveDraft(d);
+    const msg = $('publish-volunteers-msg');
+    if (msg) msg.textContent = `Voluntario quitado: ${btn.dataset.removeVolunteer}.`;
+    invalidatePublishReview();
+    renderPublishSummary();
+    renderPublishVolunteers();
+    applyEventMode(loadDraft());
+  });
+  $('publish-volunteers-list')?.addEventListener('change', (e) => {
+    const opt = e.target.closest('[data-volunteer-role-option]');
+    if (!opt) return;
+    const targetId = String(opt.dataset.volunteerRoleOption || '').trim();
+    if (!targetId) return;
+    const picker = opt.closest('[data-volunteer-role-picker]');
+    const checked = Array.from(picker?.querySelectorAll('[data-volunteer-role-option]:checked') || []).map((c) => c.value);
+    const role = formatVolunteerRoles(checked);
+    const summary = picker?.querySelector('.vk-role-picker-summary');
+    if (summary) summary.textContent = role;
+
+    const d = loadDraft();
+    const list = Array.isArray(d.volunteers) ? d.volunteers.slice() : [];
+    const idx = list.findIndex((v) => String(v?.runnerId || '').trim().toLowerCase() === targetId.toLowerCase());
+    if (idx >= 0) list[idx] = { ...list[idx], role };
+    else list.push({ runnerId: targetId, role }); // upsert (covers "Tú" operator row)
+    d.volunteers = list;
+    d.volunteersCount = Math.max(Number(d.volunteersCount) || 0, mergeOperatorVolunteer(list).length);
+    saveDraft(d);
+
+    const opIds = [getVolunteerId(), sessionVolunteerId()].filter(Boolean).map((s) => s.toLowerCase());
+    if (opIds.includes(targetId.toLowerCase())) {
+      try { localStorage.setItem(VOL_ROLE_KEY, role); } catch {}
+      renderVolunteerIdentity();
+    }
+    const msg = $('publish-volunteers-msg');
+    if (msg) msg.textContent = `Roles actualizados: ${targetId} (${role}).`;
+    invalidatePublishReview();
+    renderPublishSummary();
+    applyEventMode(loadDraft());
+  });
+  $('sync-draft')?.addEventListener('click', () => {
+    if (isDraftCaptureBlocked()) { toast('Borrador pendiente de aprobación.'); return; }
+    const d = loadDraft();
+    d.arrivalsCompleted = true;
+    saveDraft(d);
+    renderPublishSummary();
+    renderDraft();
+    setFieldSubTab('publish');
+  });
+  $('admin-go-publish')?.addEventListener('click', () => {
+    $('publish-step-3')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('publish-upload')?.focus?.({ preventScroll: true });
+  });
+  $('admin-publish-review')?.addEventListener('click', () => {
+    const msg = $('admin-publish-msg');
+    const pkg = buildPublishPackage();
+    lastPublishPackage = pkg;
+    renderPublishSummary();
+    renderAdminPublishSummary();
+    const blocking = pkg.warnings.filter((w) => w === 'Falta recorrido.' || w === 'Edición inválida.' || w === 'Fecha inválida.' || w === 'No hay llegadas.');
+    if (blocking.length) {
+      lastPublishPackage = null;
+      renderPublishReview(null);
+      renderPublishSummary();
+      renderAdminPublishSummary();
+      const upload = $('publish-upload'); if (upload) upload.disabled = true;
+      if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.innerHTML = `<span class="vk-recap-pill is-warn">${svgIcon('xCircle')} No se puede enviar</span> ${esc(blocking.join(' '))}`; }
+      return;
+    }
+    renderPublishReview(pkg);
+    const upload = $('publish-upload'); if (upload) upload.disabled = !!loadDraft().publishedAt;
+    if (msg) { msg.hidden = false; msg.className = pkg.warnings.length ? 'vk-publish-status is-warn' : 'vk-publish-status is-ok'; msg.innerHTML = pkg.warnings.length
+      ? `<span class="vk-recap-pill is-warn">${svgIcon('alert')} ${pkg.warnings.length} aviso(s)</span> Revisa antes de aprobar.`
+      : `<span class="vk-recap-pill is-ok">${svgIcon('checkCircle')} Validado</span> Listo para aprobar.`; }
+  });
+  $('publish-review')?.addEventListener('click', async () => {
+    const msg = $('publish-msg');
+    const btn = $('publish-review');
+    const pkg = buildPublishPackage();
+    lastPublishPackage = pkg;
+    renderPublishReview(pkg);
+    renderPublishSummary();
+    const blocking = pkg.warnings.filter((w) => w === 'Falta recorrido.' || w === 'Edición inválida.' || w === 'Fecha inválida.' || w === 'No hay llegadas.');
+    if (blocking.length) {
+      lastPublishPackage = null;
+      renderPublishReview(null);
+      renderPublishSummary();
+      if (msg) msg.textContent = `No se puede enviar: ${blocking.join(' ')}`;
+      return;
+    }
+    const warningCount = pkg.warnings.length;
+    const ok = await showDialog({
+      title: 'Enviar para revisión',
+      message: warningCount
+        ? `Vas a enviar la edición #${pkg.editionNumber} para revisión del admin con ${warningCount} aviso(s):`
+        : `Vas a enviar la edición #${pkg.editionNumber} (${pkg.date}) para revisión del admin. ¿Continuar?`,
+      details: warningCount ? pkg.warnings : [],
+      confirmText: 'Enviar',
+      cancelText: 'Cancelar',
+    });
+    if (!ok) {
+      if (msg) msg.textContent = pkg.warnings.length
+        ? `Revisión lista con ${pkg.warnings.length} aviso(s). Puedes descargar el JSON o enviar para revisión.`
+        : 'Revisión lista. Puedes descargar el JSON o enviar para revisión.';
+      return;
+    }
+    if (btn) btn.disabled = true;
+    if (msg) { msg.className = 'vk-publish-status'; msg.hidden = false; msg.textContent = 'Enviando para revisión…'; }
+    const result = await syncDraft({ silent: false });
+    renderPublishSummary();
+    if (msg) msg.textContent = result?.ok ? 'Enviado para revisión del admin.' : (result?.reason === 'offline' ? 'Sin conexión: se reintentará al volver online.' : 'No se pudo enviar. Revisa el estado.');
+    if (btn) btn.disabled = false;
+  });
+  $('publish-download')?.addEventListener('click', () => {
+    if (!lastPublishPackage) {
+      const msg = $('publish-msg');
+      if (msg) msg.textContent = 'Primero prepara la revisión.';
+      return;
+    }
+    downloadPublishPackage();
+  });
+  $('publish-upload')?.addEventListener('click', async () => {
+    const msg = $('admin-publish-msg');
+    const btn = $('publish-upload');
+    const d = loadDraft();
+    const admin = isAdminField();
+    const pendingApproval = isDraftSubmitted(d) && !d.publishedAt;
+    // Validate again right before publish/approve so recent edits cannot slip through.
+    const pkg = buildPublishPackage();
+    lastPublishPackage = pkg;
+    renderPublishReview(pkg);
+    renderPublishSummary();
+    renderAdminPublishSummary();
+    const blockingNow = pkg.warnings.filter((w) => w === 'Falta recorrido.' || w === 'Edición inválida.' || w === 'Fecha inválida.' || w === 'No hay llegadas.');
+    if (blockingNow.length) {
+      lastPublishPackage = null;
+      renderPublishReview(null);
+      renderPublishSummary();
+      renderAdminPublishSummary();
+      if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.innerHTML = `<span class="vk-recap-pill is-warn">${svgIcon('xCircle')} No se puede publicar</span> ${esc(blockingNow.join(' '))}`; }
+      return;
+    }
+    if (pkg.warnings.length && msg) {
+      msg.hidden = false;
+      msg.className = 'vk-publish-status is-warn';
+      msg.innerHTML = `<span class="vk-recap-pill is-warn">${svgIcon('alert')} ${pkg.warnings.length} aviso(s)</span> Revisa las advertencias antes de continuar.`;
+    }
+
+    if (admin && pendingApproval) {
+      const ok = await showDialog({
+        title: 'Aprobar y publicar',
+        message: pkg.warnings.length
+          ? `¿Aprobar y publicar la edición #${d.editionNumber || '—'} con ${pkg.warnings.length} aviso(s)? Pasará a ser visible en resultados públicos.`
+          : `¿Aprobar y publicar la edición #${d.editionNumber || '—'}? Pasará a ser visible en resultados públicos.`,
+        details: pkg.warnings,
+        confirmText: 'Aprobar y publicar',
+        cancelText: 'Cancelar',
+      });
+      if (!ok) return;
+      if (btn) btn.disabled = true;
+      if (msg) { msg.className = 'vk-publish-status'; msg.hidden = false; msg.textContent = 'Aprobando y publicando…'; }
+      try {
+        const csrf = await getCsrf();
+        const res = await fetch('/api/5k-verde/admin/events/approve', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          body: JSON.stringify({ editionNumber: Number(d.editionNumber), courseSlug: d.courseSlug || adminCourseSlug() || '' }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'APPROVE_FAILED');
+        const nd = loadDraft();
+        nd.publishedAt = new Date().toISOString();
+        nd.pendingReview = false;
+        nd.pendingSync = false;
+        saveDraft(nd);
+        renderDraft();
+        void loadPendingServerEvents();
+        void renderAdminPublishedList();
+        if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-ok'; msg.innerHTML = `<span class="vk-recap-pill is-ok">${svgIcon('checkCircle')} Aprobado y publicado</span> Los resultados ya están en la web.`; }
+        toast('Quedada aprobada y publicada.');
+        playBeep('done');
+      } catch (err) {
+        if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.textContent = `No se pudo aprobar: ${err?.message || 'error'}`; }
+        toast('No se pudo aprobar la quedada.');
+      }
+      if (btn) btn.disabled = false;
+      return;
+    }
+
+    const warningCount = pkg.warnings.length;
+    const ok = await showDialog({
+      title: admin ? 'Publicar quedada' : 'Enviar para aprobación',
+      message: warningCount
+        ? `Vas a ${admin ? 'publicar' : 'enviar para aprobación'} la edición #${pkg.editionNumber} con ${warningCount} aviso(s). ${admin ? '' : 'No se publicará hasta que un admin la apruebe.'}`
+        : `Vas a ${admin ? 'publicar' : 'enviar para aprobación'} la edición #${pkg.editionNumber} (${pkg.date}). ${admin ? '' : 'No se publicará hasta que un admin la apruebe.'}`,
+      details: pkg.warnings,
+      confirmText: admin ? 'Publicar' : 'Enviar para aprobación',
+      cancelText: 'Cancelar',
+    });
+    if (!ok) return;
+    if (btn) btn.disabled = true;
+    if (msg) { msg.className = 'vk-publish-status'; msg.hidden = false; msg.textContent = 'Enviando para aprobación…'; }
+    const result = await syncDraft({ silent: false });
+    let publishedNow = false;
+    if (result?.ok) {
+      let nd = loadDraft();
+      // Admin publishing from admin panel: approve immediately after sync.
+      if (admin) {
+        try {
+          const csrf = await getCsrf();
+          const res = await fetch('/api/5k-verde/admin/events/approve', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+            body: JSON.stringify({ editionNumber: Number(nd.editionNumber), courseSlug: nd.courseSlug || adminCourseSlug() || '' }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || 'APPROVE_FAILED');
+          nd = loadDraft();
+          nd.publishedAt = new Date().toISOString();
+          nd.pendingReview = false;
+          nd.pendingSync = false;
+          saveDraft(nd);
+          publishedNow = true;
+        } catch (err) {
+          if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.textContent = `Enviado, pero no se pudo publicar: ${err?.message || 'error'}`; }
+          toast('No se pudo publicar la quedada.');
+          renderPublishSummary(); renderDraft(); if (btn) btn.disabled = false; return;
+        }
+      } else {
+        nd.pendingReview = true;
+        delete nd.publishedAt;
+        nd.lastSyncedAt = nd.lastSyncedAt || new Date().toISOString();
+        nd.pendingSync = false;
+        saveDraft(nd);
+      }
+    }
+    renderPublishSummary();
+    renderDraft();
+    void loadPendingServerEvents();
+    void renderAdminPublishedList();
+    if (result?.ok) {
+      if (publishedNow) {
+        if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-ok'; msg.innerHTML = `<span class="vk-recap-pill is-ok">${svgIcon('checkCircle')} Publicado</span> Los resultados ya están en la web.`; }
+        toast('Resultados publicados correctamente.');
+        playBeep('done');
+      } else {
+        if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.innerHTML = '<span class="vk-recap-pill is-warn">Enviado para revisión</span> El admin debe aprobarlo antes de publicarlo.'; }
+        toast('Quedada enviada para revisión del admin.');
+        playBeep('done');
+      }
+    } else {
+      if (msg) { msg.className = 'vk-publish-status is-warn'; msg.hidden = false; msg.textContent = result?.reason === 'offline' ? 'Sin conexión: se reintentará al volver online.' : 'No se pudo publicar. Revisa el estado.'; }
+      toast('No se pudo publicar.');
+    }
+    if (btn) btn.disabled = false;
+  });
+  postActionKey = (course, edition, action) => `fkv_action_${String(course||'').toLowerCase()}_${Number(edition)||0}_${action}`;
+  markPostAction = (course, edition, action) => { try { localStorage.setItem(postActionKey(course,edition,action), new Date().toISOString()); } catch {} };
+  getPostAction = (course, edition, action) => { try { return localStorage.getItem(postActionKey(course,edition,action)); } catch { return null; } };
+  function refreshPostActionState() {
+    const d = loadDraft();
+    const course = d.courseSlug || adminCourseSlug() || '';
+    const edition = Number($('admin-publish-edition')?.value || d.editionNumber || 0);
+    [['export-wa','whatsapp','WhatsApp exportado','Exportar WhatsApp'],['publish-generate-report','report','Informe generado','Generar informe'],['publish-send-emails','emails','Emails enviados','Enviar emails a finishers']].forEach(([id, action, label, idleLabel]) => {
+      const btn = $(id); if (!btn) return;
+      const at = getPostAction(course, edition, action);
+      btn.title = at ? `${label} (${fmtDateTime(at)})` : '';
+      const textEl = btn.querySelector('.vk-btn-label');
+      if (textEl) textEl.textContent = action === 'report' ? (at ? 'Editar informe' : 'Generar informe') : idleLabel;
+      let badge = btn.querySelector('.vk-btn-done');
+      if (at) { if (!badge) { badge = document.createElement('span'); badge.className='vk-btn-done'; badge.textContent=' ✓'; btn.appendChild(badge); } }
+      else if (badge) badge.remove();
+    });
+  }
+
+  function ensureAdminPublishedList() {
+    let host = $('admin-published-list');
+    if (host) {
+      // Move legacy block out of hidden review-detail so list stays visible.
+      const wrap = host.closest('#admin-published-block');
+      const detail = $('admin-publish-detail');
+      if (wrap && detail && detail.contains(wrap)) detail.parentNode.insertBefore(wrap, detail);
+      const title = wrap?.querySelector('h3'); if (title) title.textContent = 'Quedadas y envíos';
+      if (wrap && !wrap.querySelector('[data-status-note]')) {
+        const note = document.createElement('p'); note.className = 'vk-help'; note.dataset.statusNote = '1'; note.style.margin = '.35rem 0 0';
+        note.textContent = 'Pendientes de aprobación y quedadas publicadas. El informe/emails marcan lo realizado desde este dispositivo.';
+        const head = wrap.querySelector('.vk-actions') || wrap.firstChild;
+        head?.after(note);
+      }
+      // refresh button removed
+      return host;
+    }
+    const anchor = $('admin-publish-detail') || $('admin-publish-summary');
+    if (!anchor) return null;
+    const wrap = document.createElement('div');
+    wrap.className = 'vk-card vk-publish-block vk-card--inset';
+    wrap.id = 'admin-published-block';
+    wrap.style.marginTop = '.75rem';
+    wrap.innerHTML = `<div class="vk-actions vk-actions--between" style="align-items:center;gap:.75rem;"><div><p class="vk-kicker" style="margin:0;">Recorrido</p><h3 style="margin:.15rem 0 0;">Quedadas y envíos</h3></div></div><p class="vk-help" data-status-note="1" style="margin:.35rem 0 0;">Pendientes de aprobación y quedadas publicadas. El informe/emails marcan lo realizado desde este dispositivo.</p><div id="admin-published-list" class="vk-publish-results" style="margin-top:.75rem;"><p class="vk-help">Cargando…</p></div>`;
+    anchor.parentNode.insertBefore(wrap, anchor);
+    return $('admin-published-list');
+  }
+  _adminPendingEventsCache = [];
+  renderAdminPublishedList = async (pendingOverride) => {
+    const host = ensureAdminPublishedList();
+    if (!host) return;
+    host.innerHTML = '<p class="vk-help">Cargando…</p>';
+    try {
+      const course = adminCourseSlug() || '';
+      const pubData = await fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(course)}`);
+      const pendingEvents = Array.isArray(pendingOverride) ? pendingOverride : (Array.isArray(_adminPendingEventsCache) ? _adminPendingEventsCache : []);
+      const events = Array.isArray(pubData.results) ? pubData.results : [];
+      // Keep post-publish edition selector in sync with server-published events.
+      const sel = $('admin-publish-edition');
+      if (sel && sel.tagName === 'SELECT') {
+        const current = sel.value;
+        const d = loadDraft();
+        const localEd = Number(d.editionNumber || 0);
+        const localPublished = !!d.publishedAt && String(d.courseSlug || '') === String(course || '');
+        sel.innerHTML = `<option value="">Selecciona una edición…</option>` + events.map((ev) => {
+          const n = Number(ev.editionNumber);
+          const date = fmtDate(ev.date);
+          const isoDate = String(ev.date || '').slice(0, 10);
+          return `<option value="${esc(n)}" data-date="${esc(isoDate)}">#${esc(n)} · ${esc(date)}</option>`;
+        }).join('');
+        if (localPublished && localEd && !Array.from(sel.options).some((o) => Number(o.value) === localEd)) {
+          const opt = document.createElement('option');
+          opt.value = String(localEd);
+          opt.dataset.date = String(d.date || '').slice(0, 10);
+          opt.textContent = `#${localEd} · ${fmtDate(d.date)} (borrador local)`;
+          sel.appendChild(opt);
+        }
+        if (current && Array.from(sel.options).some((o) => o.value === current)) sel.value = current;
+        else if (localPublished && localEd) sel.value = String(localEd);
+        renderAdminEventQr();
+      }
+
+      const rows = [];
+      pendingEvents.forEach((ev) => rows.push({ kind: 'pending', ev }));
+      events.forEach((ev) => rows.push({ kind: 'published', ev }));
+      if (!rows.length) { host.innerHTML = '<p class="vk-help">No hay quedadas todavía.</p>'; return; }
+
+      const statusCell = (kind) => kind === 'pending'
+        ? '<span class="vk-recap-pill is-warn">Pendiente</span>'
+        : '<span class="vk-recap-pill is-ok">Publicada</span>';
+      const markCell = (kind, ev, action, label) => {
+        if (kind !== 'published') return '<span class="vk-help">—</span>';
+        const at = getPostAction(ev.courseSlug || course, ev.editionNumber, action);
+        return at ? `<span class="vk-recap-pill is-ok" title="${esc(fmtDateTime(at))}">✓</span>` : `<span class="vk-help">—</span>`;
+      };
+
+      host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Edición</th><th>Fecha</th><th>Estado</th><th>Informe</th><th>Emails</th><th></th></tr></thead><tbody>${rows.map(({ kind, ev }) => {
+        const url = `/5k-verde/events/${encodeURIComponent(ev.editionNumber)}?courseSlug=${encodeURIComponent(ev.courseSlug || course || '')}`;
+        const evCourse = ev.courseSlug || course || '';
+        const reportDone = kind === 'published' && !!getPostAction(evCourse, ev.editionNumber, 'report');
+        const actions = kind === 'pending'
+          ? `<div class="vk-actions" style="gap:.4rem;"><button class="vk-btn vk-btn--sm vk-btn-primary" type="button" data-review-pending="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}">Revisar</button></div>`
+          : `<div class="vk-actions" style="gap:.4rem;flex-wrap:wrap;">
+              <button class="vk-btn vk-btn--sm" type="button" data-generate-report="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">${reportDone ? 'Editar informe' : 'Crear informe'}</button>
+              <button class="vk-btn vk-btn--sm" type="button" data-send-emails="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">Emails</button>
+              <a class="vk-btn vk-btn--sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ver</a>
+            </div>`;
+        const rowAttrs = kind === 'pending'
+          ? ` class="vk-row-select" tabindex="0" role="button" data-review-pending="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}" aria-label="Seleccionar quedada #${esc(ev.editionNumber)} para revisar"`
+          : '';
+        return `<tr${rowAttrs}><td data-label="Edición">#${esc(ev.editionNumber)}</td><td data-label="Fecha">${esc(fmtDate(ev.date))}</td><td data-label="Estado">${statusCell(kind)}</td><td data-label="Informe">${markCell(kind, ev, 'report', 'Informe')}</td><td data-label="Emails">${markCell(kind, ev, 'emails', 'Emails')}</td><td data-label="">${actions}</td></tr>`;
+      }).join('')}</tbody></table></div>`;
+
+      // Select a pending row (or its Revisar button) to open it for review.
+      const openPendingReview = (row) => {
+        const ed = Number(row.getAttribute('data-review-pending'));
+        const evCourse = row.getAttribute('data-review-course') || adminCourseSlug() || '';
+        host.querySelectorAll('tr.is-selected').forEach((r) => { r.classList.remove('is-selected'); r.removeAttribute('aria-current'); });
+        row.classList.add('is-selected');
+        row.setAttribute('aria-current', 'true');
+        const d = loadDraft();
+        const same = Number(d.editionNumber) === ed && String(d.courseSlug || '') === String(adminCourseSlug() || '');
+        document.querySelector('[data-admin-tab="publish"]')?.click();
+        setAdminPublishReviewMode(true);
+        if (!same) toast(`Revisando borrador local (#${d.editionNumber || '—'}). La quedada pendiente #${ed} se aprobó desde otro dispositivo; recarga la lista tras aprobarla.`);
+        setTimeout(() => $('admin-publish-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+      };
+      host.querySelectorAll('tr[data-review-pending]').forEach((row) => {
+        row.addEventListener('click', () => openPendingReview(row));
+        row.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPendingReview(row); }
+        });
+      });
+
+      host.querySelectorAll('[data-generate-report]').forEach((btn) => btn.addEventListener('click', async () => {
+        const editionNumber = Number(btn.getAttribute('data-generate-report'));
+        const courseSlug = btn.getAttribute('data-course') || adminCourseSlug() || '';
+        btn.disabled = true;
+        try { await openReportDialog(editionNumber, courseSlug); }
+        catch (err) { toast(`No se pudo generar el informe (${err?.message || 'error'}).`); }
+        finally { btn.disabled = false; }
+      }));
+
+      host.querySelectorAll('[data-send-emails]').forEach((btn) => btn.addEventListener('click', async () => {
+        const editionNumber = Number(btn.getAttribute('data-send-emails'));
+        const courseSlug = btn.getAttribute('data-course') || adminCourseSlug() || '';
+        btn.disabled = true;
+        try { await openEmailDialog(editionNumber, courseSlug); }
+        catch (err) { toast(`No se pudieron enviar los emails (${err?.message || 'error'}).`); }
+        finally { btn.disabled = false; }
+      }));
+
+      refreshPostActionState();
+    } catch { host.innerHTML = '<p class="vk-help">No se pudieron cargar.</p>'; }
+  }
+
+  loadPendingServerEvents = async () => {
+    const host = $('admin-pending-list');
+    const msg = $('admin-pending-msg');
+    const inline = $('admin-pending-inline');
+    try {
+      const pendingRes = await fetchAdminPending(adminCourseSlug() || '');
+      const res = { status: pendingRes.status, ok: pendingRes.status >= 200 && pendingRes.status < 300 };
+      const data = pendingRes.data || {};
+      if (res.status === 401 || data.error === 'UNAUTHORIZED') {
+        setFieldToken('', '');
+        const count = $('admin-pending-count'); if (count) { count.textContent = ''; count.style.display = 'none'; }
+        if (inline) { inline.hidden = true; inline.innerHTML = ''; inline.dataset.hasPending = '0'; }
+        if (msg) msg.textContent = 'Sesión caducada. Vuelve a iniciar sesión como admin.';
+        if (host) host.innerHTML = '<p class="vk-help">Inicia sesión como admin para ver pendientes.</p>';
+        _adminPendingEventsCache = [];
+        void renderAdminPublishedList();
+        return;
+      }
+      if (res.status === 429 || data.error === 'RATE_LIMITED') {
+        if (msg) msg.textContent = 'Demasiadas peticiones. Espera un minuto y vuelve a intentar.';
+        return;
+      }
+      if (!res.ok) throw new Error(data.error || 'PENDING_EVENTS_FAILED');
+      const events = Array.isArray(data.events) ? data.events : [];
+      _adminPendingEventsCache = events;
+      const count = $('admin-pending-count');
+      if (count) { count.textContent = events.length ? String(events.length) : ''; count.style.display = events.length ? '' : 'none'; }
+      const approvalEl = $('admin-pending-approval');
+      if (approvalEl) {
+        if (events.length) { approvalEl.hidden = false; approvalEl.innerHTML = `<span class="vk-warning-count">Pendiente de aprobación</span> ${events.length} quedada(s) pendiente(s) de revisar.`; }
+        else { renderAdminPendingApproval(); }
+      }
+      const tabBtn = $('tab-admin');
+      if (tabBtn) {
+        let badge = tabBtn.querySelector('.vk-tab-badge');
+        if (events.length) { if (!badge) { badge = document.createElement('span'); badge.className='vk-tab-badge'; tabBtn.appendChild(badge);} badge.textContent=String(events.length); badge.hidden=false; tabBtn.classList.add('has-pending'); }
+        else { renderAdminPendingApproval(); }
+      }
+      if (msg) { msg.hidden = false; msg.textContent = events.length ? `${events.length} pendiente(s) de aprobación.` : 'No hay quedadas pendientes de aprobación.'; }
+      // Unified list is rendered by renderAdminPublishedList(); keep inline block hidden to avoid duplicate lists.
+      if (inline) { inline.hidden = true; inline.innerHTML = ''; inline.dataset.hasPending = events.length ? '1' : '0'; }
+      if (host) host.innerHTML = '';
+      void renderAdminPublishedList(events);
+    } catch (err) {
+      _adminPendingEventsCache = _adminPendingEventsCache || [];
+      if (msg) msg.textContent = `No se pudieron cargar pendientes: ${err?.message || 'error'}`;
+      if (host) host.innerHTML = '<p class="vk-help">No se pudieron cargar pendientes.</p>';
+      void renderAdminPublishedList(_adminPendingEventsCache);
+    }
+  }
+  // Initial load (publish tab is default).
+  void loadPendingServerEvents();
+
+  let adminPublishReviewMode = false;
+  function setAdminPublishReviewMode(on) {
+    adminPublishReviewMode = !!on;
+    const detail = $('admin-publish-detail');
+    const nav = $('admin-publish-nav');
+    const publishedBlock = $('admin-published-block');
+    if (detail) detail.hidden = !adminPublishReviewMode;
+    if (nav) nav.hidden = !adminPublishReviewMode;
+    if (publishedBlock) publishedBlock.hidden = adminPublishReviewMode;
+  }
+  $('admin-publish-back')?.addEventListener('click', () => setAdminPublishReviewMode(false));
+
+  $('admin-load-pending')?.addEventListener('click', () => { void loadPendingServerEvents(); });
+  $('publish-pending-server')?.addEventListener('toggle', (e) => {
+    if (e.target?.open) void loadPendingServerEvents();
+  });
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-open-pending-review]');
+    if (!btn) return;
+    document.querySelector('[data-admin-tab="publish"]')?.click();
+    const back = $('admin-publish-back');
+    if (back && !back.hidden) back.click();
+    setTimeout(() => {
+      const inline = $('admin-pending-inline');
+      const target = (inline && !inline.hidden) ? inline : $('publish-pending-server');
+      if (target?.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  });
+
+  $('publish-validate')?.addEventListener('click', () => {
+    const msg = $('publish-msg');
+    const submit = $('publish-submit-review');
+    const pkg = buildPublishPackage();
+    lastPublishPackage = pkg;
+    renderPublishReview(pkg);
+    renderPublishSummary();
+    const blocking = pkg.warnings.filter((w) => w === 'Falta recorrido.' || w === 'Edición inválida.' || w === 'Fecha inválida.' || w === 'No hay llegadas.');
+    if (blocking.length) {
+      lastPublishPackage = null;
+      renderPublishReview(null);
+      if (submit) { submit.disabled = false; submit.textContent = 'Enviar para revisión del admin'; }
+      if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.innerHTML = `<span class="vk-recap-pill is-warn">${svgIcon('xCircle')} No se puede enviar</span> ${esc(blocking.join(' '))}`; }
+      return;
+    }
+    if (submit) {
+      submit.disabled = false;
+      submit.textContent = pkg.warnings.length ? `Enviar igualmente (${pkg.warnings.length} aviso${pkg.warnings.length === 1 ? '' : 's'})` : 'Enviar para revisión del admin';
+    }
+    if (msg) { msg.hidden = false; msg.className = pkg.warnings.length ? 'vk-publish-status is-warn' : 'vk-publish-status is-ok'; msg.innerHTML = pkg.warnings.length ? `<span class="vk-recap-pill is-warn">${svgIcon('alert')} ${pkg.warnings.length} aviso(s)</span> Revisa antes de enviar.` : `<span class="vk-recap-pill is-ok">${svgIcon('checkCircle')} Todo validado</span> Listo para enviar al admin.`; }
+  });
+
+  $('publish-submit-review')?.addEventListener('click', async () => {
+    const msg = $('publish-msg');
+    const btn = $('publish-submit-review');
+    const d = loadDraft();
+    if (isDraftCaptureBlocked(d)) { if (msg) msg.textContent = 'Este borrador ya está enviado/publicado.'; return; }
+    const pkg = buildPublishPackage();
+    const blocking = pkg.warnings.filter((w) => w === 'Falta recorrido.' || w === 'Edición inválida.' || w === 'Fecha inválida.' || w === 'No hay llegadas.');
+    if (blocking.length) {
+      lastPublishPackage = null;
+      renderPublishReview(null);
+      if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.innerHTML = `<span class="vk-recap-pill is-warn">${svgIcon('xCircle')} No se puede enviar</span> ${esc(blocking.join(' '))}`; }
+      return;
+    }
+    lastPublishPackage = pkg;
+    renderPublishReview(pkg);
+    const warningCount = pkg.warnings.length;
+    const ok = await showDialog({
+      title: 'Enviar para revisión',
+      message: warningCount
+        ? `Vas a enviar la quedada #${d.editionNumber || '—'} (${String(d.date || '').slice(0,10) || 'sin fecha'}) con ${warningCount} aviso(s). No se publicará hasta que el admin la apruebe.`
+        : `Vas a enviar la quedada #${d.editionNumber || '—'} (${String(d.date || '').slice(0,10) || 'sin fecha'}) para revisión del admin. No se publicará hasta que el admin la apruebe.`,
+      details: warningCount ? pkg.warnings : [],
+      confirmText: warningCount ? 'Enviar igualmente' : 'Enviar para revisión',
+      cancelText: 'Cancelar',
+    });
+    if (!ok) return;
+    if (btn) btn.disabled = true;
+    if (msg) msg.textContent = 'Enviando para revisión…';
+    const result = await syncDraft({ silent: false });
+    renderPublishSummary();
+    renderDraft();
+    if (msg) {
+      msg.hidden = false;
+      msg.className = result?.ok ? 'vk-publish-status is-ok' : 'vk-publish-status is-warn';
+      msg.textContent = result?.ok
+        ? 'Enviado para revisión del admin. Pendiente de aprobación.'
+        : (result?.message || (result?.reason === 'offline' ? 'Sin conexión: se reintentará al volver online.' : (result?.reason === 'auth' ? 'Sesión caducada. Vuelve a iniciar sesión con PIN.' : 'No se pudo enviar. Revisa el estado.')));
+    }
+    if (!result?.ok && result?.reason === 'auth') {
+      const pin = document.getElementById('field-pin') || document.querySelector('[name="pin"]');
+      if (pin && typeof pin.focus === 'function') pin.focus();
+      toast('Sesión caducada. Inicia sesión con PIN.');
+    }
+    if (btn) btn.disabled = false;
+  });
+
+  $('publish-generate-report')?.addEventListener('click', async () => {
+    const msg = $('publish-post-msg');
+    const d = loadDraft();
+    const editionNumber = Number($('admin-publish-edition')?.value || d.editionNumber);
+    const courseSlug = adminCourseSlug() || d.courseSlug || '';
+    if (!Number.isInteger(editionNumber) || editionNumber < 1) { if (msg) msg.textContent = 'No hay edición publicada seleccionada.'; return; }
+    try { await openReportDialog(editionNumber, courseSlug); if (msg) msg.textContent = ''; }
+    catch (err) { if (msg) msg.textContent = `No se pudo generar el informe (${err?.message || 'error'}).`; }
+  });
+  $('publish-send-emails')?.addEventListener('click', async () => {
+    const msg = $('publish-post-msg');
+    const d = loadDraft();
+    const editionNumber = Number($('admin-publish-edition')?.value || d.editionNumber);
+    const courseSlug = adminCourseSlug() || d.courseSlug || '';
+    if (!Number.isInteger(editionNumber) || editionNumber < 1) { if (msg) msg.textContent = 'No hay edición publicada seleccionada.'; return; }
+    try { await openEmailDialog(editionNumber, courseSlug); if (msg) msg.textContent = ''; }
+    catch (err) { if (msg) msg.textContent = `No se pudieron enviar los emails (${err?.message || 'error'}).`; }
+  });
+  const simulateBtn = $('simulate-event');
+  if (simulateBtn) {
+    simulateBtn.addEventListener('click', async () => {
+      const ok = await showDialog({
+        title: 'Simular quedada completada',
+        message: 'Se reemplazará el borrador actual por 8 participantes ficticios (SIM01–SIM08) y 2 voluntarios simulados con perfiles de prueba: género, edad, categoría, club, marcas e hitos. Después podrás revisar edición, fecha y recorrido antes de subir la quedada.',
+        confirmText: 'Simular quedada',
+        danger: true,
+      });
+      if (!ok) return;
+      try {
+        simulateBtn.disabled = true;
+        await seedSimulatedRunners();
+        applySimulatedEvent();
+      } catch (err) {
+        const text = String(err?.message || '') === 'SIM_ID_CONFLICT'
+          ? 'Los IDs SIM01–SIM08 ya existen como cuentas reales. Cambia esos IDs antes de simular.'
+          : 'No se pudieron preparar los corredores simulados. Comprueba la conexión e inténtalo de nuevo.';
+        void showDialog({ title: 'No se pudo simular', message: text, confirmText: 'Aceptar', showCancel: false });
+      } finally {
+        simulateBtn.disabled = false;
+      }
+    });
+  }
+
+  const deleteSimEventBtn = $('delete-sim-event-btn');
+  if (deleteSimEventBtn) {
+    deleteSimEventBtn.addEventListener('click', async () => {
+      const edition = Number($('delete-sim-event-edition')?.value);
+      const msg = $('delete-sim-msg');
+      if (!Number.isInteger(edition) || edition < 1) {
+        if (msg) msg.textContent = 'Indica un número de edición válido.';
+        return;
+      }
+      const ok = await showDialog({
+        title: `Eliminar quedada simulada #${edition}`,
+        message: `Se eliminará la edición simulada #${edition} y se recalcularán las estadísticas. Solo se permite borrar quedadas simuladas. Esta acción no se puede deshacer.`,
+        confirmText: 'Eliminar quedada simulada',
+        danger: true,
+      });
+      if (!ok) return;
+      try {
+        deleteSimEventBtn.disabled = true;
+        const csrf = await getCsrf();
+        const res = await fetch(`/api/5k-verde/admin/events/${edition}?courseSlug=${encodeURIComponent(adminCourseSlug())}`, {
+          method: 'DELETE',
+          credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = data.error === 'ONLY_SIMULATED_EVENT_DELETE_ALLOWED'
+            ? 'Solo se pueden eliminar quedadas simuladas. Esta quedada no es simulada.'
+            : data.error === 'NOT_FOUND'
+              ? `No se encontró la edición #${edition}.`
+              : 'No se pudo eliminar la quedada.';
+          if (msg) msg.textContent = err;
+          return;
+        }
+        if (msg) msg.textContent = `Evento simulado #${edition} eliminado.`;
+        await loadAdminSimEvents();
+        await loadAuditLogs();
+      } catch {
+        if (msg) msg.textContent = 'No se pudo eliminar la quedada. Comprueba la conexión.';
+      } finally {
+        deleteSimEventBtn.disabled = false;
+      }
+    });
+  }
+
+  const deleteSimUsersBtn = $('delete-sim-users-btn');
+  if (deleteSimUsersBtn) {
+    deleteSimUsersBtn.addEventListener('click', async () => {
+      const msg = $('delete-sim-msg');
+      const ok = await showDialog({
+        title: 'Eliminar usuarios simulados',
+        message: 'Se eliminarán todos los usuarios marcados como simulados (SIM01–SIM08, etc.). Los usuarios reales no se borran. Esta acción no se puede deshacer.',
+        confirmText: 'Eliminar usuarios simulados',
+        danger: true,
+      });
+      if (!ok) return;
+      try {
+        deleteSimUsersBtn.disabled = true;
+        const csrf = await getCsrf();
+        const res = await fetch('/api/5k-verde/admin/simulated-users', {
+          method: 'DELETE',
+          credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (msg) msg.textContent = 'No se pudieron eliminar los usuarios simulados.';
+          return;
+        }
+        if (msg) msg.textContent = `Usuarios simulados eliminados: ${Number(data.deleted) || 0}.`;
+        await loadAuditLogs();
+      } catch {
+        if (msg) msg.textContent = 'No se pudieron eliminar los usuarios simulados. Comprueba la conexión.';
+      } finally {
+        deleteSimUsersBtn.disabled = false;
+      }
+    });
+  }
+
+  const courseStatusEditor = $('course-status-editor');
+  const courseStatusEdit = $('course-status-edit');
+  const courseStatusCancel = $('course-status-cancel');
+  if (courseStatusEdit && courseStatusEditor) {
+    courseStatusEdit.addEventListener('click', () => {
+      const open = courseStatusEditor.hidden;
+      courseStatusEditor.hidden = !open;
+      courseStatusEdit.textContent = open ? 'Cerrar editor' : 'Editar estado';
+      if (open) $('news-status-state')?.focus();
+    });
+  }
+  if (courseStatusCancel && courseStatusEditor) {
+    courseStatusCancel.addEventListener('click', () => {
+      courseStatusEditor.hidden = true;
+      if (courseStatusEdit) courseStatusEdit.textContent = 'Editar estado';
+      const msg = $('news-status-msg'); if (msg) msg.textContent = '';
+    });
+  }
+
+  const newsStatusSave = $('news-status-save');
+  if (newsStatusSave) {
+    newsStatusSave.addEventListener('click', async () => {
+      const msg = $('news-status-msg');
+      const state = $('news-status-state')?.value || 'normal';
+      const message = $('news-status-message')?.value || '';
+      try {
+        newsStatusSave.disabled = true;
+        const csrf = await getCsrf();
+        const res = await fetch('/api/5k-verde/admin/status', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          body: JSON.stringify({ state, message, courseSlug: adminCourseSlug() }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { if (msg) msg.textContent = 'No se pudo guardar el estado.'; return; }
+        if (msg) msg.textContent = state === 'normal' ? 'Estado normal guardado.' : 'Aviso publicado en Noticias.';
+        const badge = $('admin-course-status-badge');
+        if (badge) {
+          const label = state === 'cancelled' ? 'Cancelado' : state === 'ongoing' ? 'En curso' : 'Normal';
+          badge.textContent = label;
+          badge.className = 'vk-badge ' + (state === 'cancelled' ? 'vk-status--cancelled' : state === 'ongoing' ? 'vk-status--ongoing' : '');
+        }
+        const editor = $('course-status-editor');
+        const editBtn = $('course-status-edit');
+        if (editor) editor.hidden = true;
+        if (editBtn) editBtn.textContent = 'Editar estado';
+      } catch {
+        if (msg) msg.textContent = 'No se pudo guardar el estado.';
+      } finally {
+        newsStatusSave.disabled = false;
+      }
+    });
+  }
+
+  const eventStatusSave = $('event-status-save');
+  if (eventStatusSave) {
+    eventStatusSave.addEventListener('click', async () => {
+      const msg = $('event-status-msg');
+      const eventDate = $('event-status-date')?.value || '';
+      const editionNumber = null;
+      const state = $('event-status-state')?.value || 'normal';
+      const message = $('event-status-message')?.value || '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) { if (msg) msg.textContent = 'Selecciona la fecha de la quedada.'; return; }
+      try {
+        eventStatusSave.disabled = true;
+        const csrf = await getCsrf();
+        const res = await fetch('/api/5k-verde/admin/event-status', {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          body: JSON.stringify({ courseSlug: adminCourseSlug(), eventDate, editionNumber, state, message }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (msg) msg.textContent = 'No se pudo guardar el estado de la quedada.';
+          return;
+        }
+        if (msg) msg.textContent = `Estado de la quedada ${eventDate} guardado.`;
+        await loadAdminSimEvents();
+      } catch {
+        if (msg) msg.textContent = 'No se pudo guardar el estado de la quedada.';
+      } finally {
+        eventStatusSave.disabled = false;
+      }
+    });
+  }
+
+  const rosterAddBtn = $('roster-add');
+  if (rosterAddBtn) {
+    const dateInput = $('roster-date');
+    if (dateInput && !dateInput.min) dateInput.min = new Date().toISOString().slice(0, 10);
+    rosterAddBtn.addEventListener('click', async () => {
+      const msg = $('roster-msg');
+      const date = $('roster-date')?.value || '';
+      const role = ($('roster-role')?.value || '').trim();
+      const runnerId = ($('roster-runner-id')?.value || '').trim();
+      const name = ($('roster-name')?.value || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { if (msg) msg.textContent = 'Selecciona la fecha de la quedada.'; return; }
+      if (!role) { if (msg) msg.textContent = 'Escribe un rol.'; return; }
+      if (!runnerId && !name) { if (msg) msg.textContent = 'Escribe un ID o un nombre visible.'; return; }
+      try {
+        rosterAddBtn.disabled = true;
+        const csrf = await getCsrf();
+        const res = await fetch('/api/5k-verde/admin/volunteer-roster', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          body: JSON.stringify({ courseSlug: adminCourseSlug(), date, role, runnerId, name }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = data.error === 'PAST_DATE_NOT_ALLOWED' ? 'La fecha debe ser hoy o una fecha futura.'
+            : data.error === 'RUNNER_NOT_FOUND' ? 'No existe un usuario con ese ID.'
+            : data.error === 'DUPLICATE_ROSTER_ENTRY' ? 'Esa persona ya está en ese rol para esa fecha.'
+            : data.error === 'UNAUTHORIZED' ? 'Sesión caducada. Vuelve a iniciar sesión.'
+            : 'No se pudo añadir al roster.';
+          if (msg) msg.textContent = err;
+          return;
+        }
+        if (msg) msg.textContent = 'Voluntario añadido al roster.';
+        const r = $('roster-role'); if (r) r.value = '';
+        const rid = $('roster-runner-id'); if (rid) rid.value = '';
+        const nm = $('roster-name'); if (nm) nm.value = '';
+        await loadAdminRoster();
+        void loadAuditLogs();
+      } catch {
+        if (msg) msg.textContent = 'No se pudo añadir al roster.';
+      } finally {
+        rosterAddBtn.disabled = false;
+      }
+    });
+  }
+
+  const backupBtn = $('backup-download-btn');
+  if (backupBtn) {
+    backupBtn.addEventListener('click', async () => {
+      const msg = $('backup-msg');
+      try {
+        backupBtn.disabled = true;
+        if (msg) msg.textContent = 'Preparando backup…';
+        const res = await fetch('/api/5k-verde/admin/backup', {
+          credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'Authorization': `Bearer ${getFieldToken()}` },
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          if (msg) msg.textContent = data.error === 'DB_NOT_READY' ? 'BD no disponible.' : 'No se pudo generar el backup.';
+          return;
+        }
+        const blob = await res.blob();
+        const name = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || '5k-la-vuelta-verde-backup.json';
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (msg) msg.textContent = 'Backup descargado.';
+      } catch {
+        if (msg) msg.textContent = 'No se pudo descargar el backup.';
+      } finally {
+        backupBtn.disabled = false;
+      }
+    });
+  }
+
+  
+
+  $('audit-refresh-btn')?.addEventListener('click', () => { void loadAuditLogs(); });
+
+  const auditPruneBtn = $('audit-prune-btn');
+  if (auditPruneBtn) {
+    auditPruneBtn.addEventListener('click', async () => {
+      const msg = $('audit-prune-msg');
+      const ok = await showDialog({
+        title: 'Limpiar auditoría',
+        message: 'Se borrarán los registros de auditoría antiguos según la retención configurada. Esta acción no se puede deshacer.',
+        confirmText: 'Limpiar registros',
+        danger: true,
+      });
+      if (!ok) return;
+      try {
+        auditPruneBtn.disabled = true;
+        if (msg) msg.textContent = 'Limpiando…';
+        const csrf = await getCsrf();
+        const res = await fetch('/api/5k-verde/admin/audit-logs/prune', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          body: JSON.stringify({}),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { if (msg) msg.textContent = 'No se pudo limpiar la auditoría.'; return; }
+        if (msg) msg.textContent = `Auditoría limpiada: ${data.deleted ?? 0} registros antiguos eliminados.`;
+        await loadAuditLogs();
+      } catch { if (msg) msg.textContent = 'No se pudo limpiar la auditoría.'; }
+      finally { auditPruneBtn.disabled = false; }
+    });
+  }
+
+  const newsManualPublish = $('news-manual-publish');
+  if (newsManualPublish) {
+    newsManualPublish.addEventListener('click', async () => {
+      const msg = $('news-manual-msg');
+      const title = ($('news-manual-title')?.value || '').trim();
+      const body = ($('news-manual-body')?.value || '').trim();
+      if (!title) { if (msg) msg.textContent = 'Escribe un título.'; return; }
+      try {
+        newsManualPublish.disabled = true;
+        const csrf = await getCsrf();
+        const res = await fetch('/api/5k-verde/admin/news', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          body: JSON.stringify({ title, body, kind: 'notice', courseSlug: adminCourseSlug(), published: true }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { if (msg) msg.textContent = 'No se pudo publicar la noticia.'; return; }
+        const t = $('news-manual-title'); if (t) t.value = '';
+        const b = $('news-manual-body'); if (b) b.value = '';
+        if (msg) msg.textContent = 'Noticia publicada.';
+        await loadAdminNews();
+      } catch {
+        if (msg) msg.textContent = 'No se pudo publicar la noticia.';
+      } finally {
+        newsManualPublish.disabled = false;
+      }
+    });
+  }
+
+
+  updateFieldTools();
+  window.addEventListener('online', () => {
+    const d = loadDraft();
+    if (d.pendingSync) syncDraft({ silent: false });
+    if (getFieldToken()) refreshRunnersCache();
+  });
+  navigator.serviceWorker?.addEventListener?.('message', (event) => {
+    if (event?.data?.type === '5k-verde-sync') {
+      const d = loadDraft();
+      if (d.pendingSync) syncDraft({ silent: true });
+    }
+  });
+  populateRunnersDatalist();
+  updateRunnersCacheStatus();
+  if (getFieldToken() && navigator.onLine) refreshRunnersCache();
+  renderDraft();
+  loadFieldCourses();
+  renderVolunteerIdentity();
+  // Try pending sync once if online.
+  const d = loadDraft();
+  if (d.pendingSync && navigator.onLine) syncDraft({ silent: true });
+}
+
+function renderCourseCardMap(el, cfg) {
+  if (!el) return;
+  const mapCfg = cfg.map || {};
+  const lat = Number(mapCfg.centerLat);
+  const lon = Number(mapCfg.centerLon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || typeof L === 'undefined') {
+    el.classList.add('is-empty');
+    return;
+  }
+  const map = L.map(el, { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false, keyboard: false }).setView([lat, lon], Number(mapCfg.zoom) || 14);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+  const coords = Array.isArray(cfg?.coordinates) ? cfg.coordinates.map((p) => [Number(p[0]), Number(p[1])]).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) : [];
+  if (coords.length) {
+    const line = L.polyline(coords, { color: '#1f7a45', weight: 4, opacity: 0.9 }).addTo(map);
+    map.fitBounds(line.getBounds().pad(0.15));
+  }
+  setTimeout(() => map.invalidateSize(), 60);
+}
+
+async function loadCourses() {
+  const host = $('courses-list');
+  if (!host) return;
+  try {
+    const data = await fetchJson('/api/5k-verde/courses');
+    const courses = Array.isArray(data.courses) ? data.courses : [];
+    if (!courses.length) { host.innerHTML = '<div class="vk-card"><p class="vk-help">No hay recorridos todavía.</p></div>'; return; }
+    host.innerHTML = courses.map((c) => {
+      const slug = esc(c.slug || c.id || '');
+      const name = esc(c.name || c.locationName || 'Recorrido');
+      const km = c.distanceKm ? `${esc(c.distanceKm)} km` : '5 km';
+      return `<article class="vk-card vk-course-card">
+        <div class="vk-course-card-map" id="course-map-${slug}" aria-label="Mapa de ${name}" role="img"></div>
+        <div class="vk-course-card-body">
+          <p class="vk-eyebrow">Recorrido</p>
+          <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15"/><path d="M15 6v15"/></svg></span>${name}</h2>
+          <p class="vk-help">${km} · Caminos de tierra</p>
+          <div class="vk-actions"><a class="vk-btn vk-btn-primary" href="/5k-verde/course/${slug}/"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>Ver recorrido</a><a class="vk-btn" href="/5k-verde/course/${slug}/results/"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg>Resultados</a></div>
+        </div>
+      </article>`;
+    }).join('');
+
+    for (const c of courses) {
+      const slug = String(c.slug || c.id || '').trim();
+      const el = document.getElementById(`course-map-${slug}`);
+      if (!el) continue;
+      try {
+        const detail = await fetchJson(`/api/5k-verde/course?courseSlug=${encodeURIComponent(slug)}`);
+        renderCourseCardMap(el, detail.course || {});
+      } catch {
+        el.classList.add('is-empty');
+      }
+    }
+  } catch {
+    host.innerHTML = '<div class="vk-card"><p class="vk-help">No se pudieron cargar los recorridos.</p></div>';
+  }
+}
+
+async function loadFooter() {
+  try {
+    const data = await fetchJson('/api/5k-verde/course');
+    const cfg = data.course || {};
+    const footer = cfg.footer || {};
+    const sponsors = $('vk-sponsors');
+    if (sponsors) {
+      const configured = Array.isArray(footer.sponsors) ? footer.sponsors : [];
+      const list = [
+        ...configured,
+        { name: 'Trip Dialer', logoUrl: '/5k-verde/assets/trip-dialer-logo.svg', url: 'https://trip-dialed-app.onrender.com/' },
+      ];
+      const block = sponsors.closest('.vk-footer-block');
+      if (block) block.hidden = false;
+      sponsors.innerHTML = list.map((sp) => {
+        const name = esc(sp.name || 'Sponsor');
+        const logo = sp.logoUrl ? `<img src="${esc(sp.logoUrl)}" alt="${name}">` : name;
+        return sp.url ? `<a href="${esc(sp.url)}" target="_blank" rel="noopener noreferrer">${logo}</a>` : `<span>${logo}</span>`;
+      }).join('');
+    }
+    const social = footer.social || {};
+    const socialLinks = document.querySelectorAll('[data-social]');
+    socialLinks.forEach((a) => {
+      const key = a.getAttribute('data-social');
+      const url = social[key];
+      if (url) { a.href = url; a.hidden = false; }
+      else { a.hidden = true; }
+    });
+    const socialNav = document.querySelector('.vk-footer-social');
+    if (socialNav) socialNav.hidden = !Array.from(socialLinks).some((a) => !a.hidden);
+    const contact = footer.contact || {};
+    if (contact.email) {
+      const emailEl = $('contact-email');
+      if (emailEl) { emailEl.textContent = ''; const a = document.createElement('a'); a.href = `mailto:${contact.email}`; a.textContent = contact.email; emailEl.appendChild(a); }
+      document.querySelectorAll('a[href="/5k-verde/contact"]').forEach((a) => { if (!a.dataset.fixed && a.closest('.vk-footer')) a.href = `mailto:${contact.email}`; });
+    }
+  } catch {}
+}
+
+if ('serviceWorker' in navigator && location.pathname.startsWith('/5k-verde')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/5k-verde/sw.js', { scope: '/5k-verde/' }).catch(() => {});
+  });
+}
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('#results-help-btn');
+  if (!btn) return;
+  void showAdminActionDialog({
+    title: 'Ayuda',
+    showCancel: false,
+    confirmText: 'Cerrar',
+    bodyHtml: `<ul style="margin:0;padding-left:1.2rem;line-height:1.6;">
+      <li><strong>Age Grade:</strong> porcentaje relativo a la marca estándar de tu edad y género.</li>
+      <li><strong>New PB:</strong> marca personal mejorada respecto a ediciones anteriores.</li>
+      <li><strong>First Timer:</strong> primera participación completada en 5K La Vuelta Verde.</li>
+      <li><strong>Hitos:</strong> 10, 25, 50, 100, 250 y 500 quedadas completadas.</li>
+    </ul>`
+  });
+});
+
+document.addEventListener('click', async (e) => {
+  const badge = e.target.closest('#draft-course-status-badge');
+  if (!badge) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const state = badge.dataset.statusState || 'normal';
+  const message = badge.dataset.statusMessage || '';
+  const titles = { normal: 'Recorrido normal', cancelled: 'Recorrido cancelado', ongoing: 'Quedada en curso' };
+  const defaults = {
+    normal: 'No hay avisos activos para este recorrido.',
+    cancelled: 'Este recorrido está cancelado. No se puede iniciar el cronómetro.',
+    ongoing: 'Hay una quedada en curso para este recorrido.',
+  };
+  const contact = state === 'cancelled'
+    ? `<p style="margin:.75rem 0 0 0;"><a class="vk-btn vk-btn--sm" href="/5k-verde/contact">Contactar admin</a></p>`
+    : '';
+  const body = `<p style="margin:0 0 .5rem 0;">${esc(defaults[state] || defaults.normal)}</p>${message ? `<p style="margin:0;"><strong>Aviso:</strong> ${esc(message)}</p>` : ''}${contact}`;
+  await showAdminActionDialog({ title: titles[state] || 'Estado del recorrido', bodyHtml: body, showCancel: false, confirmText: 'Cerrar' });
+});
+
+function initSessionBarScrollHide() {
+  const bar = document.querySelector('.vk-session-bar');
+  if (!bar) return;
+  let lastY = window.scrollY || 0;
+  let ticking = false;
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      const y = window.scrollY || 0;
+      const delta = y - lastY;
+      if (Math.abs(delta) > 8) {
+        const hide = delta > 0 && y > 140;
+        bar.classList.toggle('is-scroll-hidden', hide);
+        lastY = y;
+      }
+      ticking = false;
+    });
+  }, { passive: true });
+}
+
+const PLANNER_KEY = 'fkv_planner';
+function plannerKey(slug = currentCourseSlug()) { return `${PLANNER_KEY}:${slug}`; }
+function readPlanner(slug = currentCourseSlug()) {
+  try {
+    const key = plannerKey(slug);
+    let raw = localStorage.getItem(key);
+    // Migrate legacy shared list to the default course.
+    if (raw == null && slug === DEFAULT_COURSE_SLUG) raw = localStorage.getItem(PLANNER_KEY);
+    const v = JSON.parse(raw || '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch { return []; }
+}
+function writePlanner(list, slug = currentCourseSlug()) {
+  try { localStorage.setItem(plannerKey(slug), JSON.stringify([...new Set(list)].sort())); } catch {}
+}
+function isoDate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function upcomingSaturdays(count) {
+  const out = [];
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7));
+  for (let i = 0; i < count; i++) { out.push(new Date(d)); d.setDate(d.getDate() + 7); }
+  return out;
+}
+
+function progressHtml(label, valueText, percent) {
+  const p = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+  return `<div class="vk-progress">
+    <div class="vk-progress-head"><span>${esc(label)}</span><span>${esc(valueText)}</span></div>
+    <div class="vk-progress-bar" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}"><span style="width:${p}%"></span></div>
+  </div>`;
+}
+
+function googleCalendarUrl(iso, course) {
+  const compact = (hhmmss) => `${String(iso).replace(/-/g, '')}T${hhmmss}`;
+  const name = course?.name || '5K La Vuelta Verde';
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: `5K La Vuelta Verde · ${name}`,
+    dates: `${compact('090000')}/${compact('110000')}`,
+    ctz: 'Europe/Madrid',
+    details: 'Quedada gratuita de 5 km de 5K La Vuelta Verde. Corre, trota o camina a tu ritmo. Llega unos minutos antes.',
+    location: course?.location || name,
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+function initPlanner() {
+  const host = $('home-planner');
+  if (!host) return;
+  let shownCount = 5;
+  const state = {
+    loading: true,
+    courseSlug: currentCourseSlug(),
+    catalog: [],
+    course: { name: 'Ciudad Real - Playa Park', location: 'Playa Park, Ciudad Real' },
+    courseState: { state: 'normal', message: '' },
+    statuses: {},
+  };
+  const effectiveStatus = (iso) => {
+    const ds = state.statuses[iso];
+    if (ds && ds.state && ds.state !== 'normal' && ds.state !== 'unknown') return ds;
+    if (state.courseState.state && state.courseState.state !== 'normal') return state.courseState;
+    return { state: 'normal', message: '' };
+  };
+  const statusLabel = (st) => (st.state === 'cancelled' ? 'Cancelada' : st.state === 'ongoing' ? 'En curso' : '');
+  const fmtChipDate = (iso) => {
+    const d = new Date(`${iso}T12:00:00`);
+    return d.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+  };
+  const render = () => {
+    const planned = readPlanner().filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso));
+    const plannedSet = new Set(planned);
+    const todayIso = isoDate(new Date());
+    const dates = upcomingSaturdays(shownCount).map(isoDate);
+    const extraPlanned = planned.filter((iso) => !dates.includes(iso) && iso >= todayIso);
+    const allChips = [...new Set([...dates, ...extraPlanned])].sort();
+    const chips = allChips.map((iso) => {
+      const d = new Date(`${iso}T12:00:00`);
+      const st = effectiveStatus(iso);
+      const cancelled = st.state !== 'normal';
+      const on = plannedSet.has(iso) && !cancelled;
+      const flag = statusLabel(st);
+      const wd = d.toLocaleDateString('es-ES', { weekday: 'short' }).replace('.', '');
+      const mon = d.toLocaleDateString('es-ES', { month: 'short' }).replace('.', '');
+      return `<button type="button" class="vk-planner-chip${on ? ' is-active' : ''}${cancelled ? ' is-cancelled' : ''}" data-planner-date="${iso}" aria-pressed="${on ? 'true' : 'false'}"${cancelled ? ` aria-disabled="true" title="${esc(flag || 'Aviso')}"` : ''}>
+        <span class="vk-planner-day">${esc(wd)}</span>
+        <span class="vk-planner-num">${d.getDate()}</span>
+        <span class="vk-planner-mon">${esc(mon)}</span>
+        ${flag ? `<span class="vk-planner-flag">${esc(flag)}</span>` : ''}
+      </button>`;
+    }).join('');
+    const alerts = allChips.filter((iso) => effectiveStatus(iso).state !== 'normal').map((iso) => {
+      const st = effectiveStatus(iso);
+      return `<p class="vk-planner-alert${st.state === 'cancelled' ? ' is-cancelled' : ''}"><strong>${esc(fmtChipDate(iso))}:</strong> ${esc(statusLabel(st) || 'Aviso')}${st.message ? ` — ${esc(st.message)}` : '.'}${st.state === 'cancelled' ? ' No se puede añadir al plan ni al calendario.' : ''}</p>`;
+    }).join('');
+    const plannedFuture = planned.filter((iso) => iso >= todayIso).sort();
+    const planRows = plannedFuture.map((iso) => {
+      const st = effectiveStatus(iso);
+      const normal = st.state === 'normal';
+      return `<li class="vk-planner-plan-row${normal ? '' : ' is-cancelled'}">
+        <div class="vk-planner-plan-info">
+          <strong>${esc(fmtChipDate(iso))}</strong>
+          <span class="vk-help">9:00 · ${esc(state.course.name)}${normal ? '' : ` · ${esc(statusLabel(st) || 'Aviso')}`}</span>
+        </div>
+        <div class="vk-actions vk-planner-plan-actions">
+          ${normal ? `<a class="vk-btn vk-btn--sm" href="${esc(googleCalendarUrl(iso, state.course))}" target="_blank" rel="noopener noreferrer">Google Calendar</a>` : ''}
+          <button type="button" class="vk-btn vk-btn--sm" data-planner-remove="${iso}">Quitar</button>
+        </div>
+      </li>`;
+    }).join('');
+    host.hidden = false;
+    const courseOptions = (state.catalog.length ? state.catalog : [{ slug: state.courseSlug, name: state.course.name }])
+      .map((c) => `<option value="${esc(c.slug)}"${c.slug === state.courseSlug ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+    host.innerHTML = `
+      <div class="vk-planner-head">
+        <h2 id="planner-title" class="vk-section-title">Próximas quedadas</h2>
+        <button type="button" class="vk-btn vk-btn--sm vk-btn--subtle" data-planner-add ${shownCount >= 8 ? 'disabled' : ''}>Ver más fechas</button>
+      </div>
+      <div class="vk-planner-course-row">
+        <label class="vk-planner-course-label" for="planner-course">
+          <span class="vk-help">Recorrido</span>
+          <select id="planner-course" aria-label="Elegir recorrido">${courseOptions}</select>
+        </label>
+        <a class="vk-help vk-planner-course-link" href="${courseBase(state.courseSlug)}/">Ver recorrido</a>
+      </div>
+      <p class="vk-help vk-planner-hint">Toca un sábado para añadirlo o quitarlo de tu plan. Se guarda en este dispositivo.</p>
+      ${state.courseState.state !== 'normal' ? `<p class="vk-planner-alert${state.courseState.state === 'cancelled' ? ' is-cancelled' : ''}"><strong>Estado de la convocatoria:</strong> ${esc(statusLabel(state.courseState) || 'Aviso')}${state.courseState.message ? ` — ${esc(state.courseState.message)}` : '.'}</p>` : ''}
+      <div class="vk-planner-strip" role="group" aria-label="Próximos sábados">${chips}</div>
+      ${alerts ? `<div class="vk-planner-alerts">${alerts}</div>` : ''}
+      ${planRows ? `<div class="vk-planner-plan">
+        <h3 class="vk-planner-plan-title">Tu plan</h3>
+        <ul class="vk-planner-plan-list">${planRows}</ul>
+      </div>` : ''}`;
+  };
+  const load = async () => {
+    state.courseSlug = currentCourseSlug();
+    state.loading = true;
+    render();
+    const courseSlug = state.courseSlug;
+    const catalog = await loadCourseCatalog();
+    state.catalog = catalog.length ? catalog : [{ slug: courseSlug, name: state.course.name }];
+    const selected = state.catalog.find((c) => c.slug === courseSlug);
+    if (selected?.name) state.course.name = selected.name;
+    const chipIsos = upcomingSaturdays(shownCount).map(isoDate);
+    const plannedIsos = readPlanner().filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso));
+    const need = [...new Set([...chipIsos, ...plannedIsos])].filter((iso) => !state.statuses[iso]);
+    await Promise.all([
+      fetchJson(`/api/5k-verde/course/${encodeURIComponent(courseSlug)}`).then((data) => {
+        const cfg = data.course || {};
+        const c = cfg.course || {};
+        const start = cfg.map?.osm?.start || {};
+        if (c.name) state.course.name = c.name;
+        const locParts = [];
+        if (start.label) locParts.push(start.label);
+        if (c.name) locParts.push(c.name);
+        if (start.lat != null && start.lng != null) locParts.push(`${start.lat},${start.lng}`);
+        state.course.location = locParts.join(', ') || state.course.name;
+      }).catch(() => {}),
+      fetchJson(`/api/5k-verde/news?courseSlug=${encodeURIComponent(courseSlug)}`).then((data) => {
+        const st = data.status || {};
+        state.courseState = { state: st.state || 'normal', message: String(st.message || '').trim() };
+      }).catch(() => {}),
+      ...need.map(async (iso) => {
+        try {
+          const data = await fetchJson(`/api/5k-verde/event-status?courseSlug=${encodeURIComponent(courseSlug)}&date=${encodeURIComponent(iso)}`);
+          state.statuses[iso] = data.status || { state: 'normal', message: '' };
+        } catch {
+          state.statuses[iso] = { state: 'unknown', message: '' };
+        }
+      }),
+    ]);
+    state.loading = false;
+    render();
+  };
+  host.addEventListener('change', (e) => {
+    if (e.target?.id !== 'planner-course') return;
+    const slug = e.target.value;
+    rememberSelectedCourse(slug);
+    state.courseSlug = slug;
+    state.course = { name: state.catalog.find((c) => c.slug === slug)?.name || 'Recorrido', location: '' };
+    state.courseState = { state: 'normal', message: '' };
+    state.statuses = {};
+    void load();
+    void loadHome();
+  });
+  host.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-planner-date]');
+    if (chip) {
+      const iso = chip.getAttribute('data-planner-date');
+      const st = effectiveStatus(iso);
+      if (st.state !== 'normal') {
+        toast(`${fmtChipDate(iso)}: ${statusLabel(st) || 'Aviso'}${st.message ? ` — ${st.message}` : '.'}`);
+        return;
+      }
+      const list = readPlanner();
+      const i = list.indexOf(iso);
+      if (i >= 0) list.splice(i, 1); else list.push(iso);
+      writePlanner(list);
+      render();
+      return;
+    }
+    const removeBtn = e.target.closest('[data-planner-remove]');
+    if (removeBtn) {
+      const iso = removeBtn.getAttribute('data-planner-remove');
+      writePlanner(readPlanner().filter((x) => x !== iso));
+      render();
+      return;
+    }
+    if (e.target.closest('[data-planner-add]')) {
+      if (shownCount >= 8) return;
+      shownCount = Math.min(8, shownCount + 1);
+      void load();
+    }
+  });
+  void load();
+}
+
+async function loadPersonalHome() {
+  const host = $('home-personal');
+  if (!host) return;
+  try {
+    const data = await fetchJson('/api/5k-verde/me/stats', { credentials: 'same-origin' });
+    const r = data.runner || {};
+    const latest = data.latest;
+    const runs = Number(r.totalRuns) || 0;
+    const locs = Number(r.totalLocations) || 0;
+    const pbText = r.pbSeconds != null ? ` · Mejor marca ${fmtTime(r.pbSeconds)}${r.pbCourseName ? ` en ${r.pbCourseName}` : ''}` : '';
+    const progress = [];
+    if (r.nextMilestone) {
+      progress.push(progressHtml(`Hito de ${r.nextMilestone} quedadas`, `${r.runsUntilNextMilestone} más`, Math.round((runs / r.nextMilestone) * 100)));
+    } else if (r.milestone) {
+      progress.push(progressHtml(`Hito ${r.milestone} completado`, 'Hecho', 100));
+    }
+    if (r.volunteerNextMilestone) {
+      progress.push(progressHtml(`Voluntariado · hito ${r.volunteerNextMilestone}`, `${r.volunteerUntilNextMilestone} más`, Math.round(((Number(r.volunteerCount) || 0) / r.volunteerNextMilestone) * 100)));
+    } else {
+      progress.push(progressHtml('Voluntariado', `${Number(r.volunteerCount) || 0} veces`, Number(r.volunteerCount) > 0 ? 100 : 0));
+    }
+    const latestHtml = latest ? `<div class="vk-latest-card">
+        <div class="vk-latest-head">
+          <span class="vk-latest-date">${esc(fmtDate(latest.date))}</span>
+          <a href="/5k-verde/events/${encodeURIComponent(latest.editionNumber)}?courseSlug=${encodeURIComponent(latest.courseSlug || currentCourseSlug())}">Edición #${esc(latest.editionNumber)}</a>
+        </div>
+        <div class="vk-latest-grid">
+          <div><span>Recorrido</span><strong>${esc(latest.locationName || 'Recorrido')}</strong></div>
+          <div><span>Tiempo</span><strong>${fmtTime(latest.timeSeconds)}</strong></div>
+          <div><span>Posición</span><strong>${latest.position ?? '—'}</strong></div>
+          <div><span>Ritmo</span><strong>${fmtPace(latest.paceSecondsPerKm)}</strong></div>
+        </div>
+        <div class="vk-activity-badges">${latest.isEventPB ? '<span class="vk-badge vk-badge--pb">Mejor en recorrido</span>' : ''}${latest.isPB ? '<span class="vk-badge vk-badge--pb">Mejor marca</span>' : ''}${latest.isFirstTimer ? '<span class="vk-badge vk-badge--first">Primera vez</span>' : ''}</div>
+      </div>` : '';
+    host.hidden = false;
+    const hasActivity = runs > 0 || Number(r.volunteerCount) > 0;
+    host.innerHTML = `
+      <p class="vk-eyebrow">Tu resumen</p>
+      <h2 class="vk-home-greeting">Hola ${esc(r.displayName || r.runnerId || '')}</h2>
+      <p class="vk-help vk-home-meta">${runs} quedada${runs === 1 ? '' : 's'} en ${locs} recorrido${locs === 1 ? '' : 's'}${esc(pbText)}</p>
+      ${latestHtml}
+      ${hasActivity
+        ? `<div class="vk-progress-list">${progress.join('')}</div>`
+        : '<p class="vk-home-empty">Aún no tienes quedadas. Cuando termines una, verás aquí tu resumen y tu progreso.</p>'}`;
+  } catch {
+    host.hidden = true;
+  }
+}
+
+let _myActivities = [];
+let _myVolunteerHistory = [];
+function renderActivities() {
+  const host = $('activities-list');
+  if (!host) return;
+  const q = String($('activities-search')?.value || '').trim().toLowerCase();
+  const rows = _myActivities.filter((h) => {
+    if (!q) return true;
+    return [h.locationName, fmtDate(h.date), String(h.editionNumber), h.courseSlug].some((v) => String(v || '').toLowerCase().includes(q));
+  });
+  const count = $('activities-count');
+  if (count) count.textContent = `${rows.length} de ${_myActivities.length} elementos`;
+  host.innerHTML = rows.length ? rows.map((h) => {
+    const slug = String(h.courseSlug || '').trim();
+    const eventHref = `/5k-verde/events/${encodeURIComponent(h.editionNumber)}?courseSlug=${encodeURIComponent(slug || currentCourseSlug())}`;
+    const courseHref = slug ? `/5k-verde/course/${encodeURIComponent(slug)}/` : '/5k-verde/course';
+    return `<article class="vk-activity-card">
+      <div class="vk-activity-head">
+        <span class="vk-activity-date">${esc(fmtDateWithWeekday(h.date))}</span>
+        <a href="${eventHref}">Edición #${esc(h.editionNumber)}</a>
+      </div>
+      <div class="vk-activity-grid">
+        <div><span>Recorrido</span><strong><a href="${courseHref}">${esc(h.locationName || 'Recorrido')}</a></strong></div>
+        <div><span>Tiempo</span><strong>${fmtTime(h.timeSeconds)}</strong></div>
+        <div><span>Posición</span><strong>${h.position ?? '—'}</strong></div>
+        <div><span>Ritmo</span><strong>${fmtPace(h.paceSecondsPerKm)}</strong></div>
+        <div><span>Age Grade</span><strong>${h.ageGrade ? Number(h.ageGrade).toFixed(2) + '%' : '—'}</strong></div>
+        <div><span>Evento</span><strong>#${esc(h.editionNumber)}</strong></div>
+      </div>
+      <div class="vk-activity-badges">${h.isEventPB ? '<span class="vk-badge vk-badge--pb">Mejor en recorrido</span>' : ''}${h.isPB ? '<span class="vk-badge vk-badge--pb">Mejor marca</span>' : ''}${h.isFirstTimer ? '<span class="vk-badge vk-badge--first">Primera vez</span>' : ''}</div>
+    </article>`;
+  }).join('') : '<div class="vk-card"><p class="vk-help">No hay actividades que coincidan.</p></div>';
+}
+async function loadActivities() {
+  const host = $('activities-list');
+  if (!host) return;
+  const authBox = $('activities-auth');
+  try {
+    const data = await fetchJson('/api/5k-verde/me/stats', { credentials: 'same-origin' });
+    if (authBox) authBox.hidden = true;
+    $('activities-content')?.removeAttribute('hidden');
+    _myActivities = Array.isArray(data.history) ? data.history : [];
+    _myVolunteerHistory = Array.isArray(data.volunteerHistory) ? data.volunteerHistory : [];
+    renderActivities();
+    $('activities-search')?.addEventListener('input', renderActivities);
+    const volHost = $('activities-volunteer');
+    const volSection = $('activities-volunteer-section');
+    if (volHost && volSection) {
+      if (_myVolunteerHistory.length) {
+        volSection.hidden = false;
+        volHost.innerHTML = _myVolunteerHistory.map((v) => {
+          const slug = String(v.courseSlug || '').trim();
+          return `<article class="vk-activity-card vk-activity-card--volunteer">
+            <div class="vk-activity-head"><span class="vk-activity-date">${esc(fmtDateWithWeekday(v.date))}</span><a href="/5k-verde/events/${encodeURIComponent(v.editionNumber)}?courseSlug=${encodeURIComponent(slug || currentCourseSlug())}">Edición #${esc(v.editionNumber)}</a></div>
+            <div class="vk-activity-grid">
+              <div><span>Recorrido</span><strong>${esc(v.locationName || 'Recorrido')}</strong></div>
+              <div><span>Rol</span><strong>${esc(v.role || 'Voluntario')}</strong></div>
+            </div>
+          </article>`;
+        }).join('');
+      } else volSection.hidden = true;
+    }
+  } catch (e) {
+    if (e?.status === 401) {
+      if (authBox) authBox.hidden = false;
+      $('activities-content')?.setAttribute('hidden', '');
+    } else {
+      host.innerHTML = '<div class="vk-card"><p class="vk-help">No se pudieron cargar las actividades.</p></div>';
+    }
+  }
+}
+
+function renderMilestoneCatalog() {
+  const runHost = $('milestones-runners');
+  const volHost = $('milestones-volunteers');
+  if (!runHost || !volHost) return;
+  const milestones = [10, 25, 50, 100, 250, 500];
+  runHost.innerHTML = milestones.map((n) => milestoneBadge(n, { className: 'vk-milestone--lg' })).join('');
+  volHost.innerHTML = milestones.map((n) => milestoneBadge(n, { className: 'vk-milestone--lg', type: 'volunteer' })).join('');
+}
+
+async function loadChallenges() {
+  const host = $('challenges-list');
+  if (!host) return;
+  const authBox = $('challenges-auth');
+  try {
+    const data = await fetchJson('/api/5k-verde/me/stats', { credentials: 'same-origin' });
+    if (authBox) authBox.hidden = true;
+    const list = Array.isArray(data.challenges) ? data.challenges : [];
+    host.innerHTML = list.length ? list.map((c) => {
+      const valueText = c.unit === '%' ? `${c.value}%` : `${c.value} / ${c.target}`;
+      return `<article class="vk-challenge-card${c.done ? ' is-done' : ''}">
+        <div class="vk-challenge-head"><h2>${esc(c.title)}</h2><span class="vk-challenge-pct">${c.percent}%</span></div>
+        <p class="vk-help">${esc(c.description)}</p>
+        <div class="vk-progress-bar" role="progressbar" aria-label="${esc(c.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${c.percent}"><span style="width:${c.percent}%"></span></div>
+        <p class="vk-help vk-challenge-meta">${esc(valueText)}${c.done ? ' · Completado' : ''}</p>
+      </article>`;
+    }).join('') : '<div class="vk-card"><p class="vk-help">No hay retos todavía.</p></div>';
+  } catch (e) {
+    if (e?.status === 401) {
+      if (authBox) authBox.hidden = false;
+      host.innerHTML = '';
+    } else {
+      host.innerHTML = '<div class="vk-card"><p class="vk-help">No se pudieron cargar los retos.</p></div>';
+    }
+  }
+}
+
+async function loadBarcode() {
+  const host = $('barcode-card');
+  if (!host) return;
+  try {
+    const data = await fetchJson('/api/5k-verde/me', { credentials: 'same-origin' });
+    const u = data.user || {};
+    $('barcode-loading')?.remove();
+    const nameEl = $('barcode-name'); if (nameEl) nameEl.textContent = u.displayName || u.runnerId || '';
+    const idEl = $('barcode-id'); if (idEl) idEl.textContent = u.runnerId ? `ID ${u.runnerId}` : '';
+    const qrEl = $('barcode-qr');
+    if (qrEl && u.runnerId) {
+      qrEl.textContent = '';
+      const qrText = `5KVERDE:${u.runnerId}`;
+      const img = document.createElement('img');
+      img.className = 'vk-qr-img vk-barcode-img';
+      img.src = qrSvgDataUrl(qrText);
+      img.alt = `Código QR de ${u.runnerId}`;
+      const code = document.createElement('code');
+      code.className = 'vk-runner-code';
+      code.textContent = qrText;
+      qrEl.appendChild(img);
+      qrEl.appendChild(code);
+    }
+    const fs = $('barcode-fullscreen');
+    if (fs) fs.addEventListener('click', () => {
+      const el = $('barcode-stage') || host;
+      if (document.fullscreenElement) document.exitFullscreen?.();
+      else el.requestFullscreen?.().catch(() => {});
+    });
+  } catch (e) {
+    if (e?.status === 401) { location.replace('/5k-verde/login'); return; }
+    const loading = $('barcode-loading');
+    if (loading) loading.textContent = 'No se pudo cargar tu QR.';
+  }
+}
+
+function initDesktopNavExtras() {
+  const nav = document.querySelector('.vk-nav');
+  if (!nav) return;
+  const account = nav.querySelector('.vk-nav-account');
+  const add = (href, label) => {
+    if (nav.querySelector(`a[href="${href}"]`)) return;
+    const a = document.createElement('a');
+    a.href = href;
+    a.textContent = label;
+    if (account) nav.insertBefore(a, account); else nav.appendChild(a);
+  };
+  if (!nav.querySelector('a[href="/5k-verde/"]')) {
+    const home = document.createElement('a');
+    home.href = '/5k-verde/';
+    home.textContent = 'Inicio';
+    if (location.pathname === '/5k-verde/' || location.pathname === '/5k-verde') home.setAttribute('aria-current', 'page');
+    nav.insertBefore(home, nav.firstElementChild);
+  }
+  add('/5k-verde/activities', 'Actividades');
+  add('/5k-verde/challenges', 'Retos');
+  // Account-only links stay hidden until updateAccountNav() confirms login.
+  nav.querySelectorAll('a').forEach((a) => {
+    const href = (a.getAttribute('href') || '').replace(/\/+$/, '');
+    if (AUTH_NAV_HREFS.includes(href)) { a.hidden = true; a.style.display = 'none'; }
+  });
+}
+
+initThemeToggle();
+initMobileBottomNav();
+initDesktopNavExtras();
+const _sessionBar = document.querySelector('.vk-session-bar');
+const _header = document.querySelector('.vk-header');
+if (_sessionBar && _header && window.matchMedia('(max-width: 760px)').matches) _header.appendChild(_sessionBar);
+initSessionBarScrollHide();
+const year = $('vk-year');
+if (year) year.textContent = String(new Date().getFullYear());
+async function loadVolunteerRoster() {
+  const host = $('volunteer-roster');
+  const section = $('volunteer-roster-section');
+  if (!host || !section) return;
+  try {
+    const data = await fetchJson('/api/5k-verde/volunteer-roster');
+    const dates = Array.isArray(data.dates) ? data.dates : [];
+    if (!dates.length) { section.hidden = true; return; }
+    const roles = [];
+    for (const d of dates) {
+      for (const v of (d.volunteers || [])) {
+        if (!roles.includes(v.role)) roles.push(v.role);
+      }
+    }
+    const head = `<tr><th scope="col">Rol</th>${dates.map((d) => `<th scope="col">${esc(fmtDateWithWeekday(d.date))}</th>`).join('')}</tr>`;
+    const rows = roles.map((role) => {
+      const cells = dates.map((d) => {
+        const names = (d.volunteers || []).filter((v) => v.role === role).map((v) => esc(v.displayName || 'Voluntario'));
+        return `<td data-label="${esc(fmtDate(d.date))}">${names.length ? names.map((n) => `<span class="vk-roster-name">${n}</span>`).join('') : '<span class="vk-help">—</span>'}</td>`;
+      }).join('');
+      return `<tr><th scope="row">${esc(role)}</th>${cells}</tr>`;
+    }).join('');
+    host.innerHTML = `<div class="vk-table-wrap vk-roster-wrap"><table class="vk-table vk-roster-table"><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
+    const help = $('volunteer-roster-help');
+    if (help) help.textContent = `Equipo previsto para las próximas quedadas (${dates.length} ${dates.length === 1 ? 'fecha' : 'fechas'}).`;
+    section.hidden = false;
+  } catch {
+    section.hidden = true;
+  }
+}
+
+async function loadAdminRoster() {
+  const host = $('admin-roster-list');
+  if (!host) return;
+  const token = getFieldToken();
+  if (!token) { host.innerHTML = '<p class="vk-help">Inicia sesión como admin para ver el roster.</p>'; return; }
+  host.innerHTML = '<p class="vk-help">Cargando…</p>';
+  try {
+    const res = await fetch(`/api/5k-verde/admin/volunteer-roster?courseSlug=${encodeURIComponent(adminCourseSlug())}`, {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 || data.error === 'UNAUTHORIZED') {
+      setFieldToken('', '');
+      host.innerHTML = '<p class="vk-help">Sesión caducada. Vuelve a iniciar sesión como admin.</p>';
+      return;
+    }
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const dates = Array.isArray(data.dates) ? data.dates : [];
+    const rows = [];
+    for (const d of dates) {
+      for (const v of (d.volunteers || [])) {
+        rows.push(`<tr><td data-label="Fecha">${esc(fmtDateWithWeekday(d.date))}</td><td data-label="Rol">${esc(v.role)}</td><td data-label="Voluntario">${esc(v.displayName)}${v.runnerId ? ` <span class="vk-help">(${esc(v.runnerId)})</span>` : ''}</td><td data-label=""><button class="vk-btn vk-btn--danger-outline vk-btn--sm" type="button" data-roster-delete="${esc(v.id)}">Quitar</button></td></tr>`);
+      }
+    }
+    if (!rows.length) {
+      host.innerHTML = '<p class="vk-help">No hay voluntarios asignados a fechas futuras.</p>';
+      return;
+    }
+    host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Fecha</th><th scope="col">Rol</th><th scope="col">Voluntario</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+    host.querySelectorAll('[data-roster-delete]').forEach((btn) => btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-roster-delete');
+      if (!id) return;
+      const ok = await showDialog({ title: 'Quitar del roster', message: 'Se quitará esta persona del roster futuro.', confirmText: 'Quitar', danger: true });
+      if (!ok) return;
+      try {
+        btn.disabled = true;
+        const csrf = await getCsrf();
+        const delRes = await fetch(`/api/5k-verde/admin/volunteer-roster/${encodeURIComponent(id)}`, {
+          method: 'DELETE', credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+        });
+        const delData = await delRes.json().catch(() => ({}));
+        if (!delRes.ok) { toast(delData.error === 'UNAUTHORIZED' ? 'Sesión caducada.' : 'No se pudo quitar del roster.'); return; }
+        await loadAdminRoster();
+        void loadAuditLogs();
+      } catch { toast('No se pudo quitar del roster.'); }
+    }));
+  } catch {
+    host.innerHTML = '<p class="vk-help">No se pudo cargar el roster.</p>';
+  }
+}
+
+function activateAdminTab(tab, focus = false) {
+  const buttons = Array.from(document.querySelectorAll('[data-admin-tab]'));
+  if (!buttons.length) return;
+  const next = buttons.some((b) => b.dataset.adminTab === tab) ? tab : buttons[0].dataset.adminTab;
+  buttons.forEach((b) => {
+    const on = b.dataset.adminTab === next;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+    b.tabIndex = on ? 0 : -1;
+    if (on && focus) b.focus();
+  });
+  document.querySelectorAll('[data-admin-panel]').forEach((p) => { p.hidden = p.dataset.adminPanel !== next; });
+  if (next === 'publish') { renderPublishSummary(); renderAdminPublishSummary(); }
+  if (next === 'roster') void loadAdminRoster();
+}
+document.querySelectorAll('[data-admin-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => activateAdminTab(btn.dataset.adminTab));
+  btn.addEventListener('keydown', (event) => {
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const buttons = Array.from(document.querySelectorAll('[data-admin-tab]'));
+    const index = buttons.indexOf(btn);
+    let nextIndex = index;
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % buttons.length;
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + buttons.length) % buttons.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = buttons.length - 1;
+    activateAdminTab(buttons[nextIndex].dataset.adminTab, true);
+  });
+});
+bindAuth();
+bindField();
+loadHome();
+loadPersonalHome();
+initPlanner();
+renderMilestoneCatalog();
+loadChallenges();
+loadActivities();
+loadBarcode();
+loadEvents();
+loadEventDetail();
+loadRunner();
+loadCourse();
+loadCourses();
+loadNews();
+updateAccountNav();
+loadProfile();
+loadFooter();
+loadVolunteerRoster();

@@ -1,0 +1,908 @@
+import express from 'express';
+import { z } from 'zod';
+import { createSimpleRateLimit } from '../middleware/rate-limit.mjs';
+import { createRateLimitStore } from '../middleware/rate-limit-store.mjs';
+import { syncEventSchema, adminEventUpdateSchema, isValidCalendarDate } from '../schemas/sync.schemas.mjs';
+import { createFieldAuthMiddleware } from '../middleware/field-auth.mjs';
+import { signFieldToken, verifyPin, isFieldAuthConfigured } from '../services/field-auth.service.mjs';
+import { syncEventDraft, assertUniqueFinishers, buildFinisherDocs, safeName } from '../services/sync.service.mjs';
+import { recalcAllStats } from '../services/recalc.service.mjs';
+import { eventsRepo } from '../repositories/events.repo.mjs';
+import { usersRepo } from '../repositories/users.repo.mjs';
+import { auditRepo } from '../repositories/audit.repo.mjs';
+import { logFiveKEvent } from '../services/log.service.mjs';
+import { seedSimulatedRunners } from '../services/simulate.service.mjs';
+import { newsRepo } from '../repositories/news.repo.mjs';
+import { volunteerRosterRepo } from '../repositories/volunteer-roster.repo.mjs';
+import { buildRosterDates } from '../services/volunteer-roster.service.mjs';
+import { buildResultsReadyEmail } from '../services/email.service.mjs';
+import { FiveKVerdeEventStatus } from '../models/FiveKVerdeEventStatus.mjs';
+import { FiveKVerdeEvent } from '../models/FiveKVerdeEvent.mjs';
+import { loadCourses } from '../services/courses.service.mjs';
+import { getFiveKDb } from '../db.mjs';
+
+const verifyPinSchema = z.object({
+  pin: z.string().min(1).max(100),
+  operatorRunnerId: z.string().trim().max(20).optional().default(''),
+});
+const auditQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+});
+const auditPruneSchema = z.object({
+  olderThanDays: z.coerce.number().int().min(1).max(3650).optional(),
+});
+const newsPostSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  body: z.string().trim().max(20000).optional().default(''),
+  kind: z.enum(['report', 'notice']).optional().default('notice'),
+  editionNumber: z.number().int().min(1).optional().nullable(),
+  courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
+  published: z.boolean().optional().default(true),
+});
+const newsStatusSchema = z.object({
+  state: z.enum(['normal', 'ongoing', 'cancelled']),
+  message: z.string().trim().max(500).optional().default(''),
+  courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
+});
+const generateReportSchema = z.object({
+  editionNumber: z.number().int().min(1),
+  courseSlug: z.string().trim().min(1).max(80).optional(),
+  title: z.string().trim().min(1).max(200).optional(),
+  body: z.string().trim().max(20000).optional(),
+});
+const eventStatusSchema = z.object({
+  courseSlug: z.string().trim().min(1).max(80).optional(),
+  state: z.enum(['normal', 'warning', 'cancelled']),
+  message: z.string().trim().max(500).optional().default(''),
+});
+const eventStatusByDateSchema = z.object({
+  courseSlug: z.string().trim().min(1).max(80).optional(),
+  eventDate: z.string().trim().refine(isValidCalendarDate, { message: 'INVALID_DATE' }),
+  editionNumber: z.number().int().min(1).optional().nullable(),
+  state: z.enum(['normal', 'warning', 'cancelled']),
+  message: z.string().trim().max(500).optional().default(''),
+});
+const rosterEntrySchema = z.object({
+  courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
+  date: z.string().trim().refine(isValidCalendarDate, { message: 'INVALID_DATE' }),
+  role: z.string().trim().min(1).max(60),
+  runnerId: z.string().trim().max(20).optional().default(''),
+  name: z.string().trim().max(120).optional().default(''),
+}).refine((v) => !!(v.runnerId || v.name), { message: 'runnerId or name required' });
+const rosterIdSchema = z.string().trim().regex(/^[a-f0-9]{24}$/i);
+
+export function createFieldRoutes(deps = {}) {
+  const router = express.Router();
+  const env = deps.env || process.env;
+  const { requireFieldAuth, requireAdminFieldAuth } = createFieldAuthMiddleware(env);
+  const rateStore = createRateLimitStore(env);
+  const onRateLimited = () => logFiveKEvent('rate_limit.blocked', { code: 'RATE_LIMITED' });
+  const pinLimit = createSimpleRateLimit({ windowMs: 15 * 60_000, max: 20, keyPrefix: '5kv-pin', store: rateStore, onLimited: onRateLimited });
+  const syncLimit = createSimpleRateLimit({ windowMs: 60_000, max: 30, keyPrefix: '5kv-sync', store: rateStore, onLimited: onRateLimited });
+  const adminLimit = createSimpleRateLimit({ windowMs: 60_000, max: 60, keyPrefix: '5kv-admin', store: rateStore, onLimited: onRateLimited });
+
+  router.post('/volunteer-auth/verify', pinLimit, async (req, res) => {
+    const parsed = verifyPinSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    if (!isFieldAuthConfigured(env)) {
+      logFiveKEvent('field.auth_not_configured', { code: 'FIELD_AUTH_NOT_CONFIGURED' });
+      return res.status(503).json({ ok: false, error: 'FIELD_AUTH_NOT_CONFIGURED' });
+    }
+    const hit = verifyPin(parsed.data.pin, env);
+    if (!hit) return res.status(401).json({ ok: false, error: 'INVALID_PIN' });
+    try {
+      const operatorRunnerId = String(parsed.data.operatorRunnerId || '').trim();
+      let operator = null;
+      if (operatorRunnerId) {
+        const u = await usersRepo.findByNormalizedRunnerId(operatorRunnerId.toLowerCase());
+        if (u) operator = { runnerId: u.runnerId, displayName: safeName(u) };
+      }
+      const token = signFieldToken({
+        scope: hit.scope,
+        runnerId: operatorRunnerId,
+        exp: Date.now() + (1000 * 60 * 60 * 12), // 12h
+      }, env);
+      return res.json({ ok: true, token, scope: hit.scope, expiresInSeconds: 43200, operator });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'FIELD_AUTH_CONFIG_ERROR' });
+    }
+  });
+
+  router.get('/field/runners', requireFieldAuth, async (_req, res) => {
+    try {
+      const users = await usersRepo.listFieldRunners();
+      const runners = users.map((u) => {
+        const full = [u.firstName, u.lastName].filter(Boolean).join(' ').trim();
+        return { runnerId: u.runnerId, displayName: (u.showFullName && full) ? full : `@${u.runnerId}` };
+      });
+      res.json({ ok: true, runners });
+    } catch {
+      logFiveKEvent('field.runners_failed', { code: 'RUNNERS_FAILED' });
+      res.status(500).json({ ok: false, error: 'RUNNERS_FAILED' });
+    }
+  });
+
+  async function notifyFinishersResultsReady(event, payload) {
+    if (!deps.emailService || !event || event.simulated || payload?.simulated) return { sent: 0 };
+    const finishers = Array.isArray(event.finishers) ? event.finishers : [];
+    const userIds = [...new Set(finishers.map((f) => f && f.user).filter(Boolean).map((id) => String(id)))];
+    if (!userIds.length) return { sent: 0 };
+    const users = await usersRepo.findByIdsWithEmail(userIds);
+    const base = String(env.APP_BASE_URL || env.BASE_URL || '').replace(/\/+$/, '');
+    const date = new Date(event.date).toISOString().slice(0, 10);
+    const resultsUrl = base ? `${base}/5k-verde/results/${date}/` : `/5k-verde/results/${date}/`;
+    let sent = 0;
+    await Promise.allSettled((users || []).filter((u) => u && u.email).map(async (u) => {
+      const { subject, html, text } = buildResultsReadyEmail({
+        runnerId: u.runnerId || '',
+        displayName: safeName(u),
+        editionNumber: event.editionNumber,
+        date,
+        resultsUrl,
+        subject: payload?.subject || '',
+        text: payload?.text || '',
+      });
+      await deps.emailService.send({ to: u.email, subject, html, text });
+      sent += 1;
+    }));
+    return { sent };
+  }
+
+  router.post('/field/events/sync', requireFieldAuth, syncLimit, async (req, res) => {
+    const parsed = syncEventSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY', issues: parsed.error.issues?.slice(0, 20) });
+    try {
+      const result = await syncEventDraft(parsed.data, req.fivekField || {});
+      logFiveKEvent('field.sync_ok', {
+        editionNumber: result.event.editionNumber,
+        idempotent: !!result.idempotent,
+        pendingReview: !!result.pendingReview,
+        finishers: Array.isArray(parsed.data.finishers) ? parsed.data.finishers.length : 0,
+      });
+      if (!result.idempotent && !result.corrected && !result.pendingReview) {
+        notifyFinishersResultsReady(result.event, parsed.data).then((r) => {
+          if (r?.sent) logFiveKEvent('field.results_email_sent', { editionNumber: result.event.editionNumber, sent: r.sent });
+        }).catch(() => {
+          logFiveKEvent('field.results_email_failed', { code: 'RESULTS_EMAIL_FAILED', editionNumber: result.event.editionNumber });
+        });
+      }
+      return res.status(result.idempotent || result.corrected ? 200 : 201).json({
+        ok: true,
+        idempotent: result.idempotent,
+        corrected: !!result.corrected,
+        pendingReview: !!result.pendingReview,
+        event: { editionNumber: result.event.editionNumber, date: result.event.date, status: result.event.status || (result.pendingReview ? 'pending_review' : 'published') },
+      });
+    } catch (err) {
+      const code = String(err?.code || err?.message || 'SYNC_FAILED');
+      const safeCode = ['EDITION_CONFLICT', 'DRAFT_CONFLICT', 'DUPLICATE_POSITION', 'DUPLICATE_RUNNER', 'SAME_DAY_CONFLICT'].includes(code) ? code : 'SYNC_FAILED';
+      logFiveKEvent('field.sync_failed', { code: safeCode });
+      const status = ['EDITION_CONFLICT', 'DRAFT_CONFLICT', 'DUPLICATE_POSITION', 'DUPLICATE_RUNNER', 'SAME_DAY_CONFLICT'].includes(code) ? 409 : 500;
+      const payload = { ok: false, error: code };
+      if (code === 'SAME_DAY_CONFLICT' && err?.editionNumber) payload.editionNumber = err.editionNumber;
+      return res.status(status).json(payload);
+    }
+  });
+
+  router.post('/admin/recalc-stats', requireAdminFieldAuth, adminLimit, async (_req, res) => {
+    try {
+      const stats = await recalcAllStats();
+      logFiveKEvent('admin.recalc_ok', { events: stats.events, users: stats.users });
+      return res.json({ ok: true, recalc: stats });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'RECALC_FAILED' });
+    }
+  });
+
+  router.post('/admin/simulate-runners', requireAdminFieldAuth, adminLimit, async (_req, res) => {
+    try {
+      const result = await seedSimulatedRunners();
+      return res.json({ ok: true, runners: result.runners });
+    } catch (err) {
+      if (err?.code === 'SIM_ID_CONFLICT') return res.status(409).json({ ok: false, error: 'SIM_ID_CONFLICT' });
+      logFiveKEvent('admin.simulate_runners_failed', { code: 'SIMULATE_RUNNERS_FAILED' });
+      return res.status(500).json({ ok: false, error: 'SIMULATE_RUNNERS_FAILED' });
+    }
+  });
+
+  router.put('/admin/events/:editionNumber', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const editionNumber = Number(req.params.editionNumber);
+    if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
+    const parsed = adminEventUpdateSchema.safeParse({ ...req.body, editionNumber });
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY', issues: parsed.error.issues?.slice(0, 20) });
+    const courseSlug = String(parsed.data?.courseSlug || req.query?.courseSlug || req.body?.courseSlug || '').trim().toLowerCase();
+    try {
+      const ev = await eventsRepo.findByEditionNumber(editionNumber, courseSlug);
+      if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+
+      const nextDate = new Date(parsed.data.date);
+      if (nextDate.toISOString().slice(0, 10) !== new Date(ev.date).toISOString().slice(0, 10)) {
+        const start = new Date(nextDate.toISOString().slice(0, 10) + 'T00:00:00.000Z');
+        const end = new Date(nextDate.toISOString().slice(0, 10) + 'T23:59:59.999Z');
+        const conflict = await eventsRepo.findAnyByDateRange(start, end, ev.courseSlug || courseSlug);
+        if (conflict && Number(conflict.editionNumber) !== editionNumber) {
+          return res.status(409).json({ ok: false, error: 'SAME_DAY_CONFLICT' });
+        }
+      }
+
+      const finishersInput = Array.isArray(parsed.data.finishers) ? parsed.data.finishers : [];
+      const runnerIds = assertUniqueFinishers(finishersInput);
+      const users = await usersRepo.findByNormalizedRunnerIds(runnerIds);
+      const byNorm = new Map(users.map((u) => [String(u.normalizedRunnerId), u]));
+
+      ev.date = new Date(parsed.data.date);
+      ev.timezone = parsed.data.timezone || ev.timezone || 'Europe/Madrid';
+      ev.locationName = parsed.data.locationName || ev.locationName;
+      ev.distanceKm = parsed.data.distanceKm || ev.distanceKm || 5;
+      ev.volunteersCount = parsed.data.volunteersCount ?? ev.volunteersCount ?? 0;
+      ev.volunteers = Array.isArray(parsed.data.volunteers) ? parsed.data.volunteers : [];
+      ev.notes = parsed.data.notes || '';
+      ev.finishers = buildFinisherDocs(finishersInput, byNorm, ev.distanceKm);
+      ev.status = 'corrected';
+      await eventsRepo.saveEvent(ev);
+
+      const stats = await recalcAllStats();
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'event.correct',
+          targetType: 'event',
+          targetId: String(editionNumber),
+          summary: `Admin corrected event #${editionNumber}`,
+          metadata: { finishers: ev.finishers.length, recalc: stats, eventDate: ev.date.toISOString().slice(0, 10) },
+        });
+      } catch {
+        // audit failure should not hide the saved event
+      }
+      logFiveKEvent('field.admin_correct_ok', { editionNumber, finishers: ev.finishers.length });
+      return res.json({ ok: true, event: { editionNumber: ev.editionNumber, date: ev.date }, recalc: stats });
+    } catch (err) {
+      const code = String(err?.code || '');
+      if (code === 'SAME_DAY_CONFLICT') return res.status(409).json({ ok: false, error: 'SAME_DAY_CONFLICT' });
+      if (['DUPLICATE_POSITION', 'DUPLICATE_RUNNER'].includes(code)) {
+        logFiveKEvent('field.admin_correct_failed', { code });
+        return res.status(409).json({ ok: false, error: code });
+      }
+      logFiveKEvent('field.admin_correct_failed', { code: 'ADMIN_UPDATE_FAILED' });
+      return res.status(500).json({ ok: false, error: 'ADMIN_UPDATE_FAILED' });
+    }
+  });
+
+  router.post('/admin/audit-logs/prune', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = auditPruneSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    const envDays = Number(env.FIVEK_VERDE_AUDIT_RETENTION_DAYS);
+    const days = parsed.data.olderThanDays
+      ?? (Number.isInteger(envDays) && envDays >= 1 && envDays <= 3650 ? envDays : 180);
+    try {
+      const result = await auditRepo.pruneOlderThan(days);
+      const deleted = Number(result?.deletedCount || 0);
+      logFiveKEvent('admin.audit_pruned', { days, deleted });
+      return res.json({ ok: true, olderThanDays: days, deleted });
+    } catch {
+      logFiveKEvent('admin.audit_prune_failed', { code: 'AUDIT_PRUNE_FAILED' });
+      return res.status(500).json({ ok: false, error: 'AUDIT_PRUNE_FAILED' });
+    }
+  });
+
+  router.put('/admin/event-status', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = eventStatusByDateSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const courseSlug = String(parsed.data.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+      const courses = loadCourses();
+      if (courses.length && !courses.some((c) => String(c.slug || '').toLowerCase() === courseSlug)) {
+        return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      }
+      const eventDate = parsed.data.eventDate;
+      const status = await FiveKVerdeEventStatus.findOneAndUpdate(
+        { courseSlug, eventDate },
+        { $set: { courseSlug, eventDate, editionNumber: parsed.data.editionNumber ?? null, state: parsed.data.state, message: parsed.data.state === 'normal' ? '' : (parsed.data.message || ''), updatedByRunnerId: req.fivekField?.runnerId || '' } },
+        { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+      ).lean();
+
+      // If a published event exists for this course+date, update it too.
+      const start = new Date(eventDate + 'T00:00:00.000Z');
+      const end = new Date(eventDate + 'T23:59:59.999Z');
+      const ev = await FiveKVerdeEvent.findOne({ courseSlug, date: { $gte: start, $lte: end } });
+      if (ev) {
+        ev.publicStatus = parsed.data.state;
+        ev.publicStatusMessage = parsed.data.state === 'normal' ? '' : (parsed.data.message || '');
+        await ev.save();
+      }
+
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'event.status_change',
+          targetType: 'event_status',
+          targetId: `${courseSlug}:${eventDate}`,
+          summary: `Admin set event status ${parsed.data.state} for ${courseSlug} ${eventDate}`,
+          metadata: { courseSlug, eventDate, editionNumber: parsed.data.editionNumber ?? null, state: parsed.data.state },
+        });
+      } catch { /* ignore */ }
+      return res.json({ ok: true, status: { courseSlug, eventDate, state: status.state, message: status.message || '' } });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'EVENT_STATUS_UPDATE_FAILED' });
+    }
+  });
+
+  router.put('/admin/events/:editionNumber/status', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const editionNumber = Number(req.params.editionNumber);
+    if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
+    const parsed = eventStatusSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const ev = await eventsRepo.findByEditionNumber(editionNumber, parsed.data.courseSlug || '');
+      if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      ev.publicStatus = parsed.data.state;
+      ev.publicStatusMessage = parsed.data.state === 'normal' ? '' : (parsed.data.message || '');
+      await eventsRepo.saveEvent(ev);
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'event.status_change',
+          targetType: 'event',
+          targetId: String(editionNumber),
+          summary: `Admin set event #${editionNumber} status to ${parsed.data.state}`,
+          metadata: { courseSlug: ev.courseSlug || '', editionNumber, state: parsed.data.state, hasMessage: !!ev.publicStatusMessage },
+        });
+      } catch { /* ignore */ }
+      return res.json({ ok: true, event: { editionNumber: ev.editionNumber, courseSlug: ev.courseSlug, publicStatus: ev.publicStatus, publicStatusMessage: ev.publicStatusMessage || '' } });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'EVENT_STATUS_UPDATE_FAILED' });
+    }
+  });
+
+  router.delete('/admin/events/:editionNumber', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const editionNumber = Number(req.params.editionNumber);
+    if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
+    const courseSlug = String(req.query?.courseSlug || req.body?.courseSlug || '').trim().toLowerCase();
+    try {
+      const ev = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
+      if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      const isSimulated = !!ev.simulated || String(ev.draftId || '').startsWith('draft_sim_') || String(ev.notes || '').includes('Evento simulado');
+      if (!isSimulated) return res.status(403).json({ ok: false, error: 'ONLY_SIMULATED_EVENT_DELETE_ALLOWED' });
+      const deleted = await eventsRepo.deleteByEditionNumber(editionNumber, courseSlug || ev.courseSlug || '');
+      if (!deleted) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      const stats = await recalcAllStats();
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'event.delete_simulated',
+          targetType: 'event',
+          targetId: String(editionNumber),
+          summary: `Admin deleted simulated event #${editionNumber}`,
+          metadata: { editionNumber, simulated: true, eventDate: new Date(ev.date).toISOString().slice(0, 10), finishers: Array.isArray(ev.finishers) ? ev.finishers.length : 0, recalc: stats },
+        });
+      } catch {
+        // audit failure should not hide the deletion
+      }
+      logFiveKEvent('field.admin_delete_ok', { editionNumber, simulated: true });
+      return res.json({ ok: true, deleted: { editionNumber, date: ev.date, simulated: true }, recalc: stats });
+    } catch {
+      logFiveKEvent('field.admin_delete_failed', { code: 'ADMIN_DELETE_FAILED', editionNumber });
+      return res.status(500).json({ ok: false, error: 'ADMIN_DELETE_FAILED' });
+    }
+  });
+
+  router.delete('/admin/simulated-users', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const result = await usersRepo.deleteSimulatedUsers();
+      const deleted = Number(result?.deletedCount || 0);
+      // Recalc in case simulated users were referenced in stats snapshots
+      const stats = await recalcAllStats();
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'users.delete_simulated',
+          targetType: 'users',
+          targetId: 'simulated',
+          summary: `Admin deleted ${deleted} simulated user(s)`,
+          metadata: { deleted, simulated: true, recalc: stats },
+        });
+      } catch { /* ignore */ }
+      logFiveKEvent('field.admin_delete_simulated_users_ok', { deleted });
+      return res.json({ ok: true, deleted, recalc: stats });
+    } catch {
+      logFiveKEvent('field.admin_delete_simulated_users_failed', { code: 'ADMIN_DELETE_SIMULATED_USERS_FAILED' });
+      return res.status(500).json({ ok: false, error: 'ADMIN_DELETE_SIMULATED_USERS_FAILED' });
+    }
+  });
+
+  router.post('/admin/news', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = newsPostSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const post = await newsRepo.createPost({
+        ...parsed.data,
+        authorRunnerId: req.fivekField?.runnerId || '',
+        publishedAt: parsed.data.published ? new Date() : null,
+      });
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'news.create',
+          targetType: 'news_post',
+          targetId: String(post._id),
+          summary: `Admin published news: ${post.title || ''}`.slice(0, 200),
+          metadata: { courseSlug: post.courseSlug || parsed.data.courseSlug || '', kind: post.kind || 'notice' },
+        });
+      } catch { /* ignore */ }
+      return res.status(201).json({ ok: true, post: { id: String(post._id), title: post.title } });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'NEWS_CREATE_FAILED' });
+    }
+  });
+
+  router.delete('/admin/news/:id', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const id = String(req.params.id || '').trim();
+    if (!/^[a-fA-F0-9]{24}$/.test(id)) return res.status(400).json({ ok: false, error: 'INVALID_ID' });
+    try {
+      const deleted = await newsRepo.deletePost(id);
+      if (!deleted) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'news.delete',
+          targetType: 'news_post',
+          targetId: id,
+          summary: `Admin deleted news post ${id}`,
+          metadata: { courseSlug: deleted.courseSlug || '' },
+        });
+      } catch { /* ignore */ }
+      return res.json({ ok: true });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'NEWS_DELETE_FAILED' });
+    }
+  });
+
+  router.put('/admin/status', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = newsStatusSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const status = await newsRepo.upsertStatus({
+        state: parsed.data.state,
+        message: parsed.data.state === 'normal' ? '' : (parsed.data.message || ''),
+        updatedByRunnerId: req.fivekField?.runnerId || '',
+        courseSlug: parsed.data.courseSlug,
+      });
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'course.status_change',
+          targetType: 'course_status',
+          targetId: String(parsed.data.courseSlug || status.courseSlug || ''),
+          summary: `Admin set course status to ${parsed.data.state}`,
+          metadata: { courseSlug: parsed.data.courseSlug || '', state: parsed.data.state, hasMessage: !!(parsed.data.message || '') },
+        });
+      } catch { /* ignore */ }
+      return res.json({ ok: true, status: { state: status.state, message: status.message || '', updatedAt: status.updatedAt || null } });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'STATUS_UPDATE_FAILED' });
+    }
+  });
+
+  router.get('/admin/events/pending', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
+      const events = await eventsRepo.listPendingLean(courseSlug);
+      res.json({ ok: true, events: (events || []).map((ev) => ({
+        editionNumber: ev.editionNumber,
+        courseSlug: ev.courseSlug || 'ciudad-real-playa-park',
+        date: ev.date,
+        locationName: ev.locationName || '',
+        volunteersCount: ev.volunteersCount || 0,
+        finishersCount: Array.isArray(ev.finishers) ? ev.finishers.length : 0,
+        recordedByRunnerId: ev.recordedByRunnerId || '',
+        simulated: !!ev.simulated,
+        status: ev.status,
+        updatedAt: ev.updatedAt || ev.createdAt || null,
+      })) });
+    } catch (err) {
+      console.warn('[5k-verde] admin.events.pending failed', err?.message || err);
+      res.status(500).json({ ok: false, error: 'PENDING_EVENTS_FAILED' });
+    }
+  });
+
+  router.post('/admin/events/approve', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const editionNumber = Number(req.body?.editionNumber);
+      let courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
+      if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
+      let ev = null;
+      if (!courseSlug) {
+        const matches = await eventsRepo.listPendingByEditionNumber(editionNumber);
+        if (matches.length > 1) return res.status(400).json({ ok: false, error: 'COURSE_REQUIRED' });
+        ev = matches[0] ? await eventsRepo.findPendingByEditionNumber(editionNumber, matches[0].courseSlug) : null;
+      } else {
+        ev = await eventsRepo.findPendingByEditionNumber(editionNumber, courseSlug);
+      }
+      if (!ev) {
+        const existing = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
+        if (existing && (existing.status === 'published' || existing.status === 'corrected')) {
+          return res.json({ ok: true, alreadyPublished: true, editionNumber, courseSlug: existing.courseSlug || courseSlug });
+        }
+        return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      }
+      ev.status = 'published';
+      await eventsRepo.saveEvent(ev);
+      await recalcAllStats();
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'event.publish',
+          targetType: 'event',
+          targetId: String(editionNumber),
+          summary: `Admin approved and published event #${editionNumber}`,
+          metadata: { courseSlug: ev.courseSlug || courseSlug, finishers: Array.isArray(ev.finishers) ? ev.finishers.length : 0 },
+        });
+      } catch {}
+      res.json({ ok: true, editionNumber, courseSlug: ev.courseSlug || courseSlug, status: 'published' });
+    } catch {
+      res.status(500).json({ ok: false, error: 'APPROVE_FAILED' });
+    }
+  });
+
+  function maskEmail(email) {
+    const e = String(email || '');
+    const at = e.indexOf('@');
+    if (at <= 1) return e ? '***' : '';
+    return `${e.slice(0, 1)}***${e.slice(at - 1)}`;
+  }
+
+  async function buildNotifyPreview(ev) {
+    const finishers = Array.isArray(ev?.finishers) ? ev.finishers : [];
+    const userIds = [...new Set(finishers.map((f) => f && f.user).filter(Boolean).map((id) => String(id)))];
+    const users = userIds.length ? await usersRepo.findByIdsWithEmail(userIds) : [];
+    const base = String((env.APP_BASE_URL || env.BASE_URL || '')).replace(/\/+$/, '');
+    const date = new Date(ev.date).toISOString().slice(0, 10);
+    const resultsUrl = base ? `${base}/5k-verde/results/${date}/` : `/5k-verde/results/${date}/`;
+    const recipients = (users || []).filter((u) => u && u.email).map((u) => ({
+      runnerId: u.runnerId || '',
+      displayName: safeName(u),
+      emailMasked: maskEmail(u.email),
+    }));
+    const sample = recipients[0] || { runnerId: '', displayName: 'corredor/a', emailMasked: '' };
+    const email = buildResultsReadyEmail({
+      runnerId: sample.runnerId,
+      displayName: sample.displayName,
+      editionNumber: ev.editionNumber,
+      date,
+      resultsUrl,
+    });
+    return { sent: 0, recipientsCount: recipients.length, recipients, subject: email.subject, html: email.html, text: email.text, resultsUrl, date };
+  }
+
+  router.post('/admin/events/notify-results/preview', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const editionNumber = Number(req.body?.editionNumber);
+    if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
+    const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
+    try {
+      const ev = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
+      if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      const preview = await buildNotifyPreview(ev);
+      return res.json({ ok: true, editionNumber, ...preview });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'NOTIFY_PREVIEW_FAILED' });
+    }
+  });
+
+  router.post('/admin/events/notify-results', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const editionNumber = Number(req.body?.editionNumber);
+    if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
+    const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
+    try {
+      const ev = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
+      if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      const result = await notifyFinishersResultsReady(ev, { simulated: !!ev.simulated, subject: String(req.body?.subject || '').slice(0, 200), text: String(req.body?.text || '').slice(0, 20000) });
+      logFiveKEvent('field.results_email_manual', { editionNumber, sent: result?.sent || 0 });
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'event.notify_results',
+          targetType: 'event',
+          targetId: String(editionNumber),
+          summary: `Admin sent results emails for event #${editionNumber} (${result?.sent || 0})`,
+          metadata: { courseSlug: ev.courseSlug || courseSlug || '', editionNumber, sent: result?.sent || 0 },
+        });
+      } catch { /* ignore */ }
+      return res.json({ ok: true, sent: result?.sent || 0 });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'NOTIFY_RESULTS_FAILED' });
+    }
+  });
+
+  async function buildReportDraft(ev) {
+    const finishers = Array.isArray(ev.finishers) ? ev.finishers : [];
+    const volsRaw = (Array.isArray(ev.volunteers) ? ev.volunteers : [])
+      .map((v) => ({ runnerId: String(v?.runnerId || '').trim(), role: String(v?.role || 'Voluntario').trim() || 'Voluntario' }))
+      .filter((v) => v.runnerId);
+    let userMap = new Map();
+    if (volsRaw.length) {
+      const users = await usersRepo.findByNormalizedRunnerIds(volsRaw.map((v) => v.runnerId.toLowerCase()), { runnerId: 1, firstName: 1, lastName: 1, showFullName: 1 }).catch(() => []);
+      for (const u of users || []) userMap.set(String(u.runnerId || '').toLowerCase(), u);
+    }
+    const volunteers = volsRaw.map((v) => {
+      const u = userMap.get(v.runnerId.toLowerCase());
+      const full = [u?.firstName, u?.lastName].filter(Boolean).join(' ').trim();
+      return { runnerId: v.runnerId, name: (u?.showFullName && full) ? full : (u ? `@${u.runnerId}` : v.runnerId), role: v.role };
+    });
+    const date = new Date(ev.date).toISOString().slice(0, 10);
+    const male = finishers.find((f) => f.genderSnapshot === 'Male' && f.genderPosition === 1);
+    const female = finishers.find((f) => f.genderSnapshot === 'Female' && f.genderPosition === 1);
+    const fmt = (sec) => {
+      const total = Math.round(Number(sec) || 0);
+      const m = Math.floor(total / 60);
+      const s = total % 60;
+      return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    };
+    const top = finishers.slice().sort((a,b)=> (a.position||0)-(b.position||0)).slice(0, 10);
+    const lines = [];
+    lines.push(`Edición #${ev.editionNumber} de 5K La Vuelta Verde (${date}).`);
+    lines.push('');
+    lines.push(`Finishers: ${finishers.length}. Voluntarios: ${volunteers.length || Number(ev.volunteersCount) || 0}.`);
+    if (male) lines.push(`Primer hombre: ${male.displayNameSnapshot || male.runnerIdSnapshot || '—'} (${fmt(male.timeSeconds)}).`);
+    if (female) lines.push(`Primera mujer: ${female.displayNameSnapshot || female.runnerIdSnapshot || '—'} (${fmt(female.timeSeconds)}).`);
+    if (top.length) {
+      lines.push('');
+      lines.push('Top 10:');
+      for (const f of top) {
+        lines.push(`${f.position}. ${f.displayNameSnapshot || f.runnerIdSnapshot || 'Unknown'} — ${fmt(f.timeSeconds)}`);
+      }
+    }
+    if (volunteers.length) {
+      lines.push('');
+      lines.push(`Voluntarios (${volunteers.length}):`);
+      for (const v of volunteers) lines.push(`- ${v.name} (${v.runnerId}) — ${v.role}`);
+      lines.push('');
+      lines.push('¡Gracias a todas las personas voluntarias que hicieron posible esta quedada!');
+    }
+    lines.push('');
+    lines.push('Gracias a todas las personas que participaron.');
+    return {
+      title: `Informe de carrera — Edición #${ev.editionNumber} (${date})`,
+      body: lines.join('\n'),
+      editionNumber: ev.editionNumber,
+      date,
+      finishersCount: finishers.length,
+    };
+  }
+
+  router.post('/admin/news/preview-report', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = generateReportSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const ev = await eventsRepo.findByEditionNumberLean(parsed.data.editionNumber, parsed.data.courseSlug || '');
+      if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      const courseSlug = parsed.data.courseSlug || ev.courseSlug || 'ciudad-real-playa-park';
+      const draft = await buildReportDraft(ev);
+      const existing = await newsRepo.findReportForEvent(ev.editionNumber, courseSlug).catch(() => null);
+      if (existing) {
+        return res.json({ ok: true, report: { ...draft, title: existing.title || draft.title, body: existing.body || draft.body, courseSlug, existingPostId: String(existing._id) } });
+      }
+      return res.json({ ok: true, report: { ...draft, courseSlug } });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'REPORT_PREVIEW_FAILED' });
+    }
+  });
+
+  router.post('/admin/news/generate-report', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = generateReportSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const ev = await eventsRepo.findByEditionNumberLean(parsed.data.editionNumber, parsed.data.courseSlug || '');
+      if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      const draft = await buildReportDraft(ev);
+      const courseSlug = parsed.data.courseSlug || ev.courseSlug || 'ciudad-real-playa-park';
+      const title = String(parsed.data.title || '').trim() || draft.title;
+      const body = String(parsed.data.body || '').trim() || draft.body;
+      const existing = await newsRepo.findReportForEvent(ev.editionNumber, courseSlug).catch(() => null);
+      let post;
+      let updated = false;
+      if (existing?._id) {
+        post = await newsRepo.updatePost(existing._id, { title, body, published: true, publishedAt: existing.publishedAt || new Date() });
+        updated = true;
+      } else {
+        post = await newsRepo.createPost({
+          title,
+          body,
+          kind: 'report',
+          editionNumber: ev.editionNumber,
+          courseSlug,
+          published: true,
+          publishedAt: new Date(),
+          authorRunnerId: req.fivekField?.runnerId || '',
+        });
+      }
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: updated ? 'news.update_report' : 'news.generate_report',
+          targetType: 'news_post',
+          targetId: String(post._id),
+          summary: `${updated ? 'Admin updated' : 'Admin generated'} race report for edition #${ev.editionNumber}`,
+          metadata: { courseSlug, editionNumber: ev.editionNumber },
+        });
+      } catch { /* ignore */ }
+      return res.status(updated ? 200 : 201).json({ ok: true, updated, post: { id: String(post._id), title: post.title, editionNumber: ev.editionNumber } });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'REPORT_GENERATE_FAILED' });
+    }
+  });
+
+  router.get('/admin/volunteer-roster', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const courseSlug = String(req.query?.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+      const today = new Date().toISOString().slice(0, 10);
+      const entries = await volunteerRosterRepo.listFrom(courseSlug, today);
+      const dates = await buildRosterDates(entries);
+      return res.json({ ok: true, courseSlug, today, dates });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'ROSTER_FAILED' });
+    }
+  });
+
+  router.post('/admin/volunteer-roster', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = rosterEntrySchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    const courseSlug = parsed.data.courseSlug.trim().toLowerCase() || 'ciudad-real-playa-park';
+    if (parsed.data.date < new Date().toISOString().slice(0, 10)) {
+      return res.status(400).json({ ok: false, error: 'PAST_DATE_NOT_ALLOWED' });
+    }
+    try {
+      let runnerId = String(parsed.data.runnerId || '').trim();
+      let name = String(parsed.data.name || '').trim();
+      let normalizedRunnerId = '';
+      if (runnerId) {
+        normalizedRunnerId = runnerId.toLowerCase();
+        const user = await usersRepo.findByNormalizedRunnerId(normalizedRunnerId, { runnerId: 1 });
+        if (!user) return res.status(404).json({ ok: false, error: 'RUNNER_NOT_FOUND' });
+        runnerId = String(user.runnerId || runnerId);
+        normalizedRunnerId = runnerId.toLowerCase();
+        name = '';
+      }
+      const duplicate = await volunteerRosterRepo.findDuplicate({ courseSlug, date: parsed.data.date, role: parsed.data.role, normalizedRunnerId, name });
+      if (duplicate) return res.status(409).json({ ok: false, error: 'DUPLICATE_ROSTER_ENTRY' });
+      const doc = await volunteerRosterRepo.create({
+        courseSlug,
+        date: parsed.data.date,
+        role: parsed.data.role,
+        runnerId,
+        normalizedRunnerId,
+        name: runnerId ? '' : name,
+        createdByRunnerId: req.fivekField?.runnerId || '',
+      });
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'roster.add',
+          targetType: 'volunteer_roster',
+          targetId: String(doc._id),
+          summary: `Admin added ${runnerId || name} as ${parsed.data.role} on ${parsed.data.date}`,
+          metadata: { courseSlug, date: parsed.data.date, role: parsed.data.role },
+        });
+      } catch { /* ignore audit errors */ }
+      return res.status(201).json({ ok: true, entry: { id: String(doc._id) } });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'ROSTER_ADD_FAILED' });
+    }
+  });
+
+  router.delete('/admin/volunteer-roster/:id', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsedId = rosterIdSchema.safeParse(req.params.id);
+    if (!parsedId.success) return res.status(400).json({ ok: false, error: 'INVALID_ID' });
+    try {
+      const result = await volunteerRosterRepo.deleteById(parsedId.data);
+      if (!result?.deletedCount) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'roster.remove',
+          targetType: 'volunteer_roster',
+          targetId: parsedId.data,
+          summary: 'Admin removed a future volunteer assignment',
+          metadata: {},
+        });
+      } catch { /* ignore audit errors */ }
+      return res.json({ ok: true });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'ROSTER_DELETE_FAILED' });
+    }
+  });
+
+  router.get('/admin/backup', requireAdminFieldAuth, adminLimit, async (_req, res) => {
+    try {
+      const db = getFiveKDb();
+      if (!db) return res.status(503).json({ ok: false, error: 'DB_NOT_READY' });
+      // Rate-limit keys contain client IPs and are ephemeral, so they are not exported.
+      const names = ['fivek_verde_users', 'fivek_verde_events', 'fivek_verde_event_statuses', 'fivek_verde_news_posts', 'fivek_verde_site_status', 'fivek_verde_volunteer_roster', 'fivek_verde_audit_logs'];
+      const out = { exportedAt: new Date().toISOString(), app: '5k-la-vuelta-verde', collections: {} };
+      for (const name of names) {
+        const docs = await db.collection(name).find({}).toArray();
+        out.collections[name] = docs.map((doc) => {
+          const d = { ...doc };
+          if (name === 'fivek_verde_users') {
+            delete d.passwordHash;
+            delete d.resetPasswordTokenHash;
+            delete d.resetPasswordExpiresAt;
+          }
+          return d;
+        });
+      }
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Disposition', `attachment; filename="5k-la-vuelta-verde-backup-${stamp}.json"`);
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'admin.backup_export',
+          targetType: 'backup',
+          targetId: stamp,
+          summary: 'Admin exported 5K backup JSON',
+          metadata: { collections: Object.keys(out.collections) },
+        });
+      } catch { /* ignore */ }
+      return res.status(200).send(JSON.stringify(out, null, 2));
+    } catch {
+      logFiveKEvent('admin.backup_failed', { code: 'BACKUP_FAILED' });
+      return res.status(500).json({ ok: false, error: 'BACKUP_FAILED' });
+    }
+  });
+
+  router.get('/admin/audit-logs', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = auditQuerySchema.safeParse(req.query || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_QUERY' });
+    try {
+      const logs = await auditRepo.listRecent(parsed.data.limit);
+      const validDate = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : null);
+      const missingEditions = [...new Set(logs
+        .filter((log) => log.targetType === 'event' && /^\d+$/.test(String(log.targetId || '')) && !validDate(log.metadata?.eventDate))
+        .map((log) => Number(log.targetId)))];
+      const events = missingEditions.length
+        ? await Promise.all(missingEditions.map((edition) => eventsRepo.findByEditionNumberLean(edition).catch(() => null)))
+        : [];
+      const dateByEdition = new Map(events.filter(Boolean).map((ev) => [Number(ev.editionNumber), new Date(ev.date).toISOString().slice(0, 10)]));
+      return res.json({
+        ok: true,
+        logs: logs.map((log) => {
+          const eventDate = validDate(log.metadata?.eventDate)
+            || (log.targetType === 'event' ? dateByEdition.get(Number(log.targetId)) : null);
+          return {
+            id: String(log._id || ''),
+            createdAt: log.createdAt || null,
+            actorType: log.actorType || '',
+            actorRunnerId: log.actorRunnerId || '',
+            action: log.action || '',
+            targetType: log.targetType || '',
+            targetId: log.targetId || '',
+            summary: log.summary || '',
+            metadata: log.metadata || {},
+            eventDate: eventDate || null,
+            url: eventDate ? `/5k-verde/results/${eventDate}/` : null,
+          };
+        }),
+      });
+    } catch {
+      logFiveKEvent('admin.audit_failed', { code: 'AUDIT_LOGS_FAILED' });
+      return res.status(500).json({ ok: false, error: 'AUDIT_LOGS_FAILED' });
+    }
+  });
+
+  return router;
+}

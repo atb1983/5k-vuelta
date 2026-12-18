@@ -1,0 +1,396 @@
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import { eventsRepo } from '../repositories/events.repo.mjs';
+import { usersRepo } from '../repositories/users.repo.mjs';
+import { createSimpleRateLimit } from '../middleware/rate-limit.mjs';
+import { createRateLimitStore } from '../middleware/rate-limit-store.mjs';
+import { logFiveKEvent } from '../services/log.service.mjs';
+import { loadCourses } from '../services/courses.service.mjs';
+import { verifyTurnstileToken } from '../services/turnstile.service.mjs';
+import { courseConfigSchema } from '../schemas/course-config.schemas.mjs';
+import { nextMilestone, milestone, volunteerMilestone, nextVolunteerMilestone } from '../services/stats.service.mjs';
+import { buildRunnerStats } from '../services/runner-stats.service.mjs';
+import { isValidCalendarDate } from '../schemas/sync.schemas.mjs';
+import { newsRepo } from '../repositories/news.repo.mjs';
+import { volunteerRosterRepo } from '../repositories/volunteer-roster.repo.mjs';
+import { buildRosterDates } from '../services/volunteer-roster.service.mjs';
+import { FiveKVerdeEventStatus } from '../models/FiveKVerdeEventStatus.mjs';
+import { getFiveKReadyState } from '../db.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const courseConfigPath = path.resolve(__dirname, '../../data/course-config.json');
+
+function loadCourseConfigRaw() {
+  try {
+    return JSON.parse(fs.readFileSync(courseConfigPath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function normalizeCourseConfig(raw) {
+  if (!raw) return { course: {}, safety: {}, map: {}, description: {}, facilities: {}, gettingThere: {}, postRunCoffee: {}, footer: { sponsors: [], social: {} } };
+  // Multi-course shape: { defaultCourseSlug, courses: [ ...courseConfig ] }
+  if (Array.isArray(raw.courses)) {
+    const def = raw.defaultCourseSlug || raw.courses[0]?.course?.slug || 'ciudad-real-playa-park';
+    return { ...raw, defaultCourseSlug: def };
+  }
+  // Legacy single-course shape
+  const parsed = courseConfigSchema.safeParse(raw);
+  const one = parsed.success ? parsed.data : raw;
+  const slug = one?.course?.slug || 'ciudad-real-playa-park';
+  return { defaultCourseSlug: slug, courses: [one] };
+}
+
+function listCourseConfigs() {
+  const norm = normalizeCourseConfig(loadCourseConfigRaw());
+  return { defaultCourseSlug: norm.defaultCourseSlug, courses: Array.isArray(norm.courses) ? norm.courses : [] };
+}
+
+function loadCourseConfig(slug = '') {
+  const { defaultCourseSlug, courses } = listCourseConfigs();
+  const wanted = String(slug || '').trim().toLowerCase();
+  if (!wanted) {
+    return courses.find((c) => String(c?.course?.slug || '').toLowerCase() === String(defaultCourseSlug).toLowerCase()) || courses[0] || { course: {}, safety: {}, map: {}, description: {}, facilities: {}, gettingThere: {}, postRunCoffee: {}, footer: { sponsors: [], social: {} } };
+  }
+  return courses.find((c) => String(c?.course?.slug || '').toLowerCase() === wanted) || null;
+}
+
+function eventDto(ev) {
+  if (!ev) return null;
+  const finishers = Array.isArray(ev.finishers) ? ev.finishers : [];
+  const male = finishers.find((f) => f.genderSnapshot === 'Male' && f.genderPosition === 1);
+  const female = finishers.find((f) => f.genderSnapshot === 'Female' && f.genderPosition === 1);
+  return {
+    editionNumber: ev.editionNumber,
+    courseSlug: ev.courseSlug || 'ciudad-real-playa-park',
+    date: ev.date,
+    timezone: ev.timezone || 'Europe/Madrid',
+    locationName: ev.locationName || '5K La Vuelta Verde',
+    distanceKm: ev.distanceKm || 5,
+    volunteersCount: ev.volunteersCount || 0,
+    finishersCount: finishers.length,
+    maleFirstFinisher: male ? { name: male.displayNameSnapshot, timeSeconds: male.timeSeconds } : null,
+    femaleFirstFinisher: female ? { name: female.displayNameSnapshot, timeSeconds: female.timeSeconds } : null,
+    publicStatus: ev.publicStatus || 'normal',
+    publicStatusMessage: ev.publicStatusMessage || '',
+    simulated: !!ev.simulated,
+  };
+}
+
+async function eventDetailDto(ev) {
+  if (!ev) return null;
+  const volList = (Array.isArray(ev.volunteers) ? ev.volunteers : [])
+    .map((v) => ({ runnerId: String(v?.runnerId || '').trim(), role: String(v?.role || 'Voluntario').trim() || 'Voluntario' }))
+    .filter((v) => v.runnerId);
+  const userMap = new Map();
+  if (volList.length) {
+    const users = await usersRepo.findByNormalizedRunnerIds(volList.map((v) => v.runnerId.toLowerCase()), { runnerId: 1, firstName: 1, lastName: 1, showFullName: 1 }).catch(() => []);
+    for (const u of users || []) userMap.set(String(u.runnerId || '').toLowerCase(), u);
+  }
+  const volunteers = volList.map((v) => {
+    const u = userMap.get(v.runnerId.toLowerCase());
+    const full = [u?.firstName, u?.lastName].filter(Boolean).join(' ').trim();
+    return { runnerId: v.runnerId, displayName: (u?.showFullName && full) ? full : `@${v.runnerId}`, role: v.role };
+  });
+  return {
+    ...eventDto(ev),
+    notes: ev.notes || '',
+    volunteers,
+    finishers: (ev.finishers || []).map((f) => ({
+      position: f.position,
+      isUnknown: !!f.isUnknown,
+      runnerId: f.runnerIdSnapshot === 'Unknown' ? null : f.runnerIdSnapshot,
+      displayName: f.displayNameSnapshot,
+      gender: f.genderSnapshot || '',
+      genderPosition: f.genderPosition,
+      genderTotal: f.genderTotal,
+      ageGroup: f.ageGroupSnapshot || '',
+      ageGrade: f.ageGrade,
+      club: f.clubSnapshot || '',
+      timeSeconds: f.timeSeconds,
+      paceSecondsPerKm: f.paceSecondsPerKm,
+      isPB: !!f.isPB,
+      isFirstTimer: !!f.isFirstTimer || Number(f.userTotalRunsAtEvent) === 1,
+      userCurrentPBSeconds: f.userCurrentPBSeconds,
+      userTotalRunsAtEvent: f.userTotalRunsAtEvent || 0,
+    })),
+  };
+}
+
+async function eventWithDateStatus(ev) {
+  if (!ev) return ev;
+  const date = new Date(ev.date).toISOString().slice(0, 10);
+  const courseSlug = String(ev.courseSlug || 'ciudad-real-playa-park').toLowerCase();
+  const record = await FiveKVerdeEventStatus.findOne({ courseSlug, eventDate: date }).lean().catch(() => null);
+  const eventState = ev.publicStatus && ev.publicStatus !== 'normal' ? ev.publicStatus : '';
+  const state = eventState || record?.state || 'normal';
+  const message = eventState ? (ev.publicStatusMessage || '') : (record?.state && record.state !== 'normal' ? (record.message || '') : '');
+  return { ...ev, publicStatus: state, publicStatusMessage: state === 'normal' ? '' : message };
+}
+
+export function runnerDto(u) {
+  if (!u) return null;
+  const fullName = [u.firstName, u.lastName].filter(Boolean).join(' ').trim();
+  return {
+    runnerId: u.runnerId,
+    displayName: (u.showFullName && fullName) ? fullName : `@${u.runnerId}`,
+    club: u.club || '',
+    totalRuns: u.totalRuns || 0,
+    pbSeconds: u.pbSeconds ?? null,
+    pbEventNumber: u.pbEventNumber ?? null,
+    bestPosition: u.bestPosition ?? null,
+    bestAgeGrade: u.bestAgeGrade ?? null,
+    milestone: milestone(u.totalRuns || 0),
+    nextMilestone: nextMilestone(u.totalRuns || 0),
+    volunteerCount: u.volunteerCount || 0,
+    volunteerMilestone: volunteerMilestone(u.volunteerCount || 0),
+    volunteerNextMilestone: nextVolunteerMilestone(u.volunteerCount || 0),
+    volunteerRoles: Array.isArray(u.volunteerRoles) ? u.volunteerRoles : [],
+  };
+}
+
+const volunteerSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  email: z.string().trim().email().max(200).optional(),
+  contact: z.string().trim().min(1).max(200).optional(),
+  message: z.string().trim().max(2000).optional().default(''),
+  turnstileToken: z.string().optional(),
+}).refine((v) => !!(v.email || v.contact), { message: 'contact required' });
+
+export function createPublicRoutes(deps = {}) {
+  const router = express.Router();
+  const env = deps.env || process.env;
+  const rateStore = createRateLimitStore(env);
+  const volunteerLimit = createSimpleRateLimit({
+    windowMs: 15 * 60_000, max: 10, keyPrefix: '5kv-volunteer', store: rateStore,
+    onLimited: () => logFiveKEvent('rate_limit.blocked', { code: 'RATE_LIMITED' }),
+  });
+
+  router.get('/health', (_req, res) => {
+    const dbStates = ['disconnected', 'connected', 'connecting', 'disconnecting'];
+    res.json({
+      ok: true,
+      service: '5k-verde',
+      db: dbStates[getFiveKReadyState()] || 'unknown',
+    });
+  });
+
+  router.get('/config', (_req, res) => {
+    const isProd = String(env.NODE_ENV || '') === 'production';
+    const configuredSiteKey = String(env.TURNSTILE_SITE_KEY || '').trim();
+    const hasSecret = Boolean(String(env.TURNSTILE_SECRET_KEY || '').trim());
+    // Local development with only the secret set gets the visible Cloudflare test widget;
+    // server verification is skipped in that half-configured development mode.
+    const turnstileSiteKey = configuredSiteKey || (!isProd && hasSecret ? '1x00000000000000000000AA' : null);
+    res.json({
+      ok: true,
+      config: {
+        turnstileSiteKey,
+        eventName: '5K La Vuelta Verde',
+      },
+    });
+  });
+
+  router.get('/summary', async (req, res) => {
+    try {
+      const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
+      const latest = await eventsRepo.findLatestLean(courseSlug);
+      const all = await eventsRepo.findAllTimeSeconds(courseSlug);
+      const totalEvents = await eventsRepo.countEvents(courseSlug);
+      const totalRunners = await usersRepo.countUsers();
+      let totalFinishes = 0;
+      let recordSeconds = null;
+      for (const ev of all) {
+        for (const f of (ev.finishers || [])) {
+          totalFinishes++;
+          if (typeof f.timeSeconds === 'number' && (recordSeconds === null || f.timeSeconds < recordSeconds)) recordSeconds = f.timeSeconds;
+        }
+      }
+      res.json({ ok: true, latest: eventDto(latest), totals: { totalEvents, totalRunners, totalFinishes, recordSeconds } });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: 'SUMMARY_FAILED' });
+    }
+  });
+
+  router.get('/volunteer-roster', async (req, res) => {
+    try {
+      const courseSlug = String(req.query?.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+      const today = new Date().toISOString().slice(0, 10);
+      const entries = await volunteerRosterRepo.listFrom(courseSlug, today).catch(() => []);
+      const dates = (await buildRosterDates(entries)).slice(0, 12);
+      res.json({ ok: true, courseSlug, today, dates });
+    } catch {
+      res.status(500).json({ ok: false, error: 'ROSTER_FAILED' });
+    }
+  });
+
+  router.get('/news', async (req, res) => {
+    try {
+      const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase() || 'ciudad-real-playa-park';
+      const [posts, status] = await Promise.all([
+        newsRepo.listPublished(30, courseSlug),
+        newsRepo.getStatus(courseSlug),
+      ]);
+      res.json({
+        ok: true,
+        courseSlug,
+        status: {
+          state: status?.state || 'normal',
+          message: status?.message || '',
+          updatedAt: status?.updatedAt || null,
+        },
+        posts: (posts || []).map((p) => ({
+          id: String(p._id),
+          title: p.title,
+          body: p.body,
+          kind: p.kind || 'notice',
+          editionNumber: p.editionNumber ?? null,
+          courseSlug: p.courseSlug || courseSlug,
+          publishedAt: p.publishedAt || p.createdAt || null,
+        })),
+      });
+    } catch {
+      res.status(500).json({ ok: false, error: 'NEWS_FAILED' });
+    }
+  });
+
+  router.get('/courses', (_req, res) => {
+    const { defaultCourseSlug, courses } = listCourseConfigs();
+    res.json({
+      ok: true,
+      defaultCourseSlug,
+      courses: courses.map((c) => ({
+        id: c?.course?.slug || '',
+        slug: c?.course?.slug || '',
+        name: c?.course?.name || c?.course?.slug || '5K La Vuelta Verde',
+        distanceKm: c?.course?.distanceKm || 5,
+        locationName: c?.course?.name || '',
+      })),
+    });
+  });
+
+  router.get('/course', (_req, res) => {
+    res.json({ ok: true, course: loadCourseConfig() });
+  });
+
+  router.get('/course/:slug', (req, res) => {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    const cfg = loadCourseConfig(slug);
+    if (!cfg) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+    res.json({ ok: true, course: cfg });
+  });
+
+  router.get('/results', async (req, res) => {
+    try {
+      const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
+      const events = await eventsRepo.listEventsLean(courseSlug);
+      res.json({ ok: true, results: events.map(eventDto) });
+    } catch {
+      res.status(500).json({ ok: false, error: 'RESULTS_FAILED' });
+    }
+  });
+
+  router.get('/results/latest', async (req, res) => {
+    try {
+      const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
+      const ev = await eventWithDateStatus(await eventsRepo.findLatestLean(courseSlug));
+      if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      res.json({ ok: true, event: await eventDetailDto(ev) });
+    } catch {
+      res.status(500).json({ ok: false, error: 'RESULT_FAILED' });
+    }
+  });
+
+  router.get('/results/:date', async (req, res) => {
+    try {
+      const date = String(req.params.date || '');
+      if (!isValidCalendarDate(date)) return res.status(400).json({ ok: false, error: 'INVALID_DATE' });
+      const start = new Date(date + 'T00:00:00.000Z');
+      const end = new Date(date + 'T23:59:59.999Z');
+      const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
+      const ev = await eventWithDateStatus(await eventsRepo.findByDateRange(start, end, courseSlug));
+      if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      res.json({ ok: true, event: await eventDetailDto(ev) });
+    } catch {
+      res.status(500).json({ ok: false, error: 'RESULT_FAILED' });
+    }
+  });
+
+  // Public status for a course and date, even when no event exists yet.
+  router.get('/event-status', async (req, res) => {
+    try {
+      const date = String(req.query?.date || '');
+      if (!isValidCalendarDate(date)) return res.status(400).json({ ok: false, error: 'INVALID_DATE' });
+      const courseSlug = String(req.query?.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+      const start = new Date(date + 'T00:00:00.000Z');
+      const end = new Date(date + 'T23:59:59.999Z');
+      const ev = await eventsRepo.findByDateRange(start, end, courseSlug);
+      const record = await FiveKVerdeEventStatus.findOne({ courseSlug, eventDate: date }).lean().catch(() => null);
+      const eventState = ev?.publicStatus && ev.publicStatus !== 'normal' ? ev.publicStatus : '';
+      const state = eventState || record?.state || 'normal';
+      const message = eventState ? (ev.publicStatusMessage || '') : (record?.state && record.state !== 'normal' ? (record.message || '') : '');
+      res.json({ ok: true, status: { courseSlug, date, state, message: state === 'normal' ? '' : message } });
+    } catch {
+      res.status(500).json({ ok: false, error: 'STATUS_FAILED' });
+    }
+  });
+
+  router.get('/events/:editionNumber', async (req, res) => {
+    try {
+      const editionNumber = Number(req.params.editionNumber);
+      if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
+      const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
+      const ev = await eventWithDateStatus(await eventsRepo.findPublishedByEditionNumberLean(editionNumber, courseSlug));
+            if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      res.json({ ok: true, event: await eventDetailDto(ev) });
+    } catch {
+      res.status(500).json({ ok: false, error: 'RESULT_FAILED' });
+    }
+  });
+
+
+
+
+  router.get('/parkrunner/:runnerId', async (req, res) => {
+    try {
+      const runnerId = String(req.params.runnerId || '').trim();
+      const user = await usersRepo.findByNormalizedRunnerId(runnerId.toLowerCase());
+      if (!user) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      const [events, volunteerEvents] = await Promise.all([
+        eventsRepo.findByFinisherUser(user._id),
+        eventsRepo.findByVolunteerRunnerId(user.runnerId),
+      ]);
+      const stats = buildRunnerStats({ user, events, volunteerEvents, courses: loadCourses() });
+      res.json({ ok: true, ...stats });
+    } catch {
+      res.status(500).json({ ok: false, error: 'RUNNER_FAILED' });
+    }
+  });
+
+  router.post('/volunteer', volunteerLimit, async (req, res) => {
+    const parsed = volunteerSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    const turnstile = await verifyTurnstileToken({ token: parsed.data.turnstileToken, remoteIp: req.ip, env });
+    if (!turnstile.ok) return res.status(400).json({ ok: false, error: 'TURNSTILE_FAILED' });
+    try {
+      if (typeof deps.sendVolunteerEmail === 'function') {
+        await deps.sendVolunteerEmail({
+          name: parsed.data.name,
+          email: parsed.data.email || parsed.data.contact || '',
+          message: parsed.data.message || '',
+        });
+      }
+      logFiveKEvent('volunteer.submitted', { submitted: true });
+      return res.json({ ok: true });
+    } catch {
+      logFiveKEvent('volunteer.failed', { code: 'VOLUNTEER_FAILED' });
+      return res.status(500).json({ ok: false, error: 'VOLUNTEER_FAILED' });
+    }
+  });
+
+  return router;
+}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mi QR · 5K La Vuelta Verde</title>
+  <meta name="description" content="Tu código QR de 5K La Vuelta Verde a pantalla completa">
+  <meta name="theme-color" content="#1f7a45">
+  <link rel="icon" href="/5k-verde/img/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/5k-verde/css/fivek-verde.css">
+  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t='dark';}document.documentElement.dataset.theme=t;}catch(e){}})();</script>
+</head>
+<body>
+  <a class="vk-skip" href="#main">Saltar al contenido</a>
+  <header class="vk-header">
+    <a class="vk-brand" href="/5k-verde/" aria-label="5K La Vuelta Verde"><img class="vk-brand-mark" src="/5k-verde/img/logo.svg" alt="" width="36" height="36" aria-hidden="true"><span>La Vuelta Verde</span></a>
+    <nav class="vk-nav" aria-label="Principal">
+      <a href="/5k-verde/courses">Recorridos</a>
+      <a href="/5k-verde/activities">Actividades</a>
+      <a href="/5k-verde/results/">Resultados</a>
+      <a href="/5k-verde/challenges">Retos</a>
+      <a href="/5k-verde/qr" aria-current="page">QR</a>
+      <a href="/5k-verde/me" class="vk-nav-account">Mi perfil</a>
+    </nav>
+  </header>
+  <main class="vk-main" id="main">
+    <div id="barcode-stage" class="vk-barcode-stage">
+      <div id="barcode-card" class="vk-barcode-card">
+        <p class="vk-help" id="barcode-loading">Cargando tu QR…</p>
+        <h1 id="barcode-name" class="vk-barcode-name"></h1>
+        <p id="barcode-id" class="vk-barcode-id"></p>
+        <div id="barcode-qr" class="vk-barcode-qr"></div>
+        <div class="vk-actions vk-barcode-actions">
+          <button id="barcode-fullscreen" class="vk-btn" type="button">Pantalla completa</button>
+          <a class="vk-btn" href="/5k-verde/me">Volver al perfil</a>
+        </div>
+        <p class="vk-help">Sube el brillo de la pantalla y muestra este QR en meta.</p>
+      </div>
+    </div>
+  </main>
+
+<footer class="vk-footer">
+  <section class="vk-footer-block" aria-label="Patrocinadores">
+    <p class="vk-footer-title">Colaboran</p>
+    <div class="vk-sponsors" id="vk-sponsors"><a href="https://trip-dialed-app.onrender.com/" target="_blank" rel="noopener noreferrer"><img src="/5k-verde/assets/trip-dialer-logo.svg" alt="Trip Dialer"></a></div>
+  </section>
+  <nav class="vk-footer-links" aria-label="Enlaces legales">
+    <a href="/5k-verde/contact">Contacto</a>
+    <a href="/5k-verde/privacy">Privacidad</a>
+    <a href="/5k-verde/cookies">Cookies</a>
+    <a href="/5k-verde/terms">Términos y condiciones</a>
+    <a href="/5k-verde/safeguarding">Protección de menores y salvaguarda</a>
+  </nav>
+  <p class="vk-footer-note">© <span id="vk-year"></span> 5K La Vuelta Verde. Iniciativa comunitaria independiente, no afiliada a parkrun.</p>
+</footer>
+<script src="/5k-verde/js/main.js" type="module"></script>
+</body>
+</html>

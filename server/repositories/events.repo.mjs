@@ -1,0 +1,89 @@
+import { FiveKVerdeEvent } from '../models/FiveKVerdeEvent.mjs';
+
+const DEFAULT_COURSE = 'ciudad-real-playa-park';
+const normCourse = (v) => String(v || DEFAULT_COURSE).trim().toLowerCase() || DEFAULT_COURSE;
+const scoped = (courseSlug, extra = {}) => (courseSlug ? { courseSlug: normCourse(courseSlug), ...extra } : { ...extra });
+const PUBLIC_STATUS = { $in: ['published', 'corrected'] };
+const scopedPublic = (courseSlug, extra = {}) => scoped(courseSlug, { status: PUBLIC_STATUS, ...extra });
+
+export function createEventsRepo(Model = FiveKVerdeEvent) {
+  return {
+    findLatestLean(courseSlug = '') {
+      return Model.findOne(scopedPublic(courseSlug)).sort({ date: -1, editionNumber: -1 }).lean();
+    },
+    countEvents(courseSlug = '') {
+      return Model.countDocuments(scopedPublic(courseSlug));
+    },
+    findAllTimeSeconds(courseSlug = '') {
+      return Model.find(scopedPublic(courseSlug), { 'finishers.timeSeconds': 1 }).lean();
+    },
+    listEventsLean(courseSlug = '') {
+      return Model.find(scopedPublic(courseSlug)).sort({ editionNumber: -1, date: -1 }).lean();
+    },
+    findByDateRange(start, end, courseSlug = '') {
+      return Model.findOne(scopedPublic(courseSlug, { date: { $gte: start, $lte: end } })).lean();
+    },
+    findAnyByDateRange(start, end, courseSlug = '') {
+      return Model.findOne(scoped(courseSlug, { date: { $gte: start, $lte: end } })).lean();
+    },
+    findByEditionNumber(editionNumber, courseSlug = '') {
+      const q = { editionNumber };
+      if (courseSlug) q.courseSlug = normCourse(courseSlug);
+      return Model.findOne(q);
+    },
+    findByEditionNumberLean(editionNumber, courseSlug = '') {
+      const q = { editionNumber };
+      if (courseSlug) q.courseSlug = normCourse(courseSlug);
+      return Model.findOne(q).lean();
+    },
+    findPublishedByEditionNumberLean(editionNumber, courseSlug = '') {
+      const q = { editionNumber, status: PUBLIC_STATUS };
+      if (courseSlug) q.courseSlug = normCourse(courseSlug);
+      return Model.findOne(q).lean();
+    },
+    findPendingByEditionNumber(editionNumber, courseSlug = '') {
+      const q = { editionNumber, status: 'pending_review' };
+      if (courseSlug) q.courseSlug = normCourse(courseSlug);
+      return Model.findOne(q);
+    },
+    listPendingByEditionNumber(editionNumber) {
+      return Model.find({ editionNumber, status: 'pending_review' }).lean();
+    },
+    listPendingLean(courseSlug = '') {
+      return Model.find(scoped(courseSlug, { status: 'pending_review' })).sort({ updatedAt: -1, date: -1 }).lean();
+    },
+    findByDraftId(draftId) {
+      return Model.findOne({ draftId });
+    },
+    findByFinisherUser(userId) {
+      return Model.find(
+        { status: PUBLIC_STATUS, 'finishers.user': userId },
+        { editionNumber: 1, date: 1, courseSlug: 1, locationName: 1, distanceKm: 1, finishers: 1 }
+      ).sort({ date: -1 }).lean();
+    },
+    findByVolunteerRunnerId(runnerId) {
+      const safe = String(runnerId || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (!safe) return Promise.resolve([]);
+      return Model.find(
+        { status: PUBLIC_STATUS, 'volunteers.runnerId': new RegExp(`^${safe}$`, 'i') },
+        { editionNumber: 1, date: 1, courseSlug: 1, locationName: 1, volunteers: 1 }
+      ).sort({ date: -1 }).lean();
+    },
+    async createEvent(data) {
+      return Model.create(data);
+    },
+    findAllForRecalc(courseSlug = '') {
+      return Model.find(scopedPublic(courseSlug)).sort({ date: 1, editionNumber: 1 });
+    },
+    saveEvent(event) {
+      return event.save();
+    },
+    deleteByEditionNumber(editionNumber, courseSlug = '') {
+      const q = { editionNumber };
+      if (courseSlug) q.courseSlug = normCourse(courseSlug);
+      return Model.findOneAndDelete(q);
+    },
+  };
+}
+
+export const eventsRepo = createEventsRepo();
