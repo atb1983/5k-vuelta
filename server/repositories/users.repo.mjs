@@ -46,6 +46,20 @@ export function createUsersRepo(Model = FiveKVerdeUser) {
         { new: true, runValidators: true }
       ).lean();
     },
+    setVolunteerAccess(normalizedRunnerId, isVolunteer) {
+      return Model.findOneAndUpdate(
+        { normalizedRunnerId },
+        { $set: { isVolunteer: !!isVolunteer } },
+        { new: true }
+      ).lean();
+    },
+    setRaceDirectorAccess(normalizedRunnerId, isRaceDirector) {
+      return Model.findOneAndUpdate(
+        { normalizedRunnerId },
+        { $set: { isRaceDirector: !!isRaceDirector } },
+        { new: true }
+      ).lean();
+    },
     findByNormalizedRunnerIds(normalizedRunnerIds, projection) {
       if (!Array.isArray(normalizedRunnerIds) || !normalizedRunnerIds.length) return Promise.resolve([]);
       return Model.find({ normalizedRunnerId: { $in: normalizedRunnerIds } }, projection).lean();

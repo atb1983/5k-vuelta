@@ -90,17 +90,45 @@ function eventDto(ev) {
 async function eventDetailDto(ev) {
   if (!ev) return null;
   const volList = (Array.isArray(ev.volunteers) ? ev.volunteers : [])
-    .map((v) => ({ runnerId: String(v?.runnerId || '').trim(), role: String(v?.role || 'Voluntario').trim() || 'Voluntario' }))
-    .filter((v) => v.runnerId);
+    .map((v) => ({ runnerId: String(v?.runnerId || '').trim(), name: String(v?.name || '').trim(), role: String(v?.role || 'Voluntario').trim() || 'Voluntario' }))
+    .filter((v) => v.runnerId || v.name);
   const userMap = new Map();
-  if (volList.length) {
-    const users = await usersRepo.findByNormalizedRunnerIds(volList.map((v) => v.runnerId.toLowerCase()), { runnerId: 1, firstName: 1, lastName: 1, showFullName: 1 }).catch(() => []);
+  const idList = volList.filter((v) => v.runnerId);
+  if (idList.length) {
+    const users = await usersRepo.findByNormalizedRunnerIds(idList.map((v) => v.runnerId.toLowerCase()), { runnerId: 1, firstName: 1, lastName: 1, showFullName: 1 }).catch(() => []);
     for (const u of users || []) userMap.set(String(u.runnerId || '').toLowerCase(), u);
   }
+  const volunteerCounts = new Map();
+  await Promise.all(idList.map(async (v) => {
+    const key = v.runnerId.toLowerCase();
+    if (volunteerCounts.has(key)) return;
+    try {
+      const events = await eventsRepo.findByVolunteerRunnerId(v.runnerId);
+      volunteerCounts.set(key, Array.isArray(events) ? events.length : 0);
+    } catch {
+      volunteerCounts.set(key, 0);
+    }
+  }));
   const volunteers = volList.map((v) => {
+    if (!v.runnerId) {
+      return {
+        runnerId: '',
+        displayName: v.name || 'Voluntario',
+        role: v.role,
+        volunteerCount: 0,
+        volunteerMilestone: null,
+      };
+    }
     const u = userMap.get(v.runnerId.toLowerCase());
     const full = [u?.firstName, u?.lastName].filter(Boolean).join(' ').trim();
-    return { runnerId: v.runnerId, displayName: (u?.showFullName && full) ? full : `@${v.runnerId}`, role: v.role };
+    const volunteerCount = volunteerCounts.get(v.runnerId.toLowerCase()) || 0;
+    return {
+      runnerId: v.runnerId,
+      displayName: (u?.showFullName && full) ? full : `@${v.runnerId}`,
+      role: v.role,
+      volunteerCount,
+      volunteerMilestone: volunteerMilestone(volunteerCount),
+    };
   });
   return {
     ...eventDto(ev),

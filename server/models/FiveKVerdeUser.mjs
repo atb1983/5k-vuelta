@@ -14,6 +14,8 @@ const schema = new mongoose.Schema({
   gender: { type: String, enum: ['Male', 'Female', 'Other', ''], default: '' },
   birthYear: { type: Number, min: 1900, max: 2100, default: null },
   isAdmin: { type: Boolean, default: false },
+  isVolunteer: { type: Boolean, default: false },
+  isRaceDirector: { type: Boolean, default: false },
   simulated: { type: Boolean, default: false },
   simulatedBaseRuns: { type: Number, default: 0, min: 0 },
   simulatedBasePbSeconds: { type: Number, default: null, min: 0 },

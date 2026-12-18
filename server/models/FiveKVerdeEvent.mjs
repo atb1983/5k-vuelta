@@ -23,8 +23,9 @@ const finisherSchema = new mongoose.Schema({
 }, { _id: false });
 
 const volunteerSchema = new mongoose.Schema({
-  runnerId: { type: String, default: '', trim: true },
-  role: { type: String, default: 'Voluntario', trim: true, maxlength: 60 },
+  runnerId: { type: String, default: '', trim: true, maxlength: 20 },
+  name: { type: String, default: '', trim: true, maxlength: 120 },
+  role: { type: String, default: 'Voluntario', trim: true, maxlength: 120 },
 }, { _id: false });
 
 const schema = new mongoose.Schema({
@@ -40,6 +41,13 @@ const schema = new mongoose.Schema({
   volunteers: [volunteerSchema],
   recordedByRunnerId: { type: String, default: '' },
   notes: { type: String, default: '', maxlength: 1000 },
+  reviewerNotes: { type: String, default: '', maxlength: 1000 },
+  preStartChecklist: {
+    routeReviewedAt: { type: String, default: '' },
+    volunteersAssignedAt: { type: String, default: '' },
+    timerAssignedAt: { type: String, default: '' },
+    scannerReadyAt: { type: String, default: '' },
+  },
   simulated: { type: Boolean, default: false },
   finishers: [finisherSchema],
   status: { type: String, enum: ['pending_review', 'published', 'corrected'], default: 'published' },

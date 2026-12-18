@@ -20,6 +20,9 @@ export function createVolunteerRepo(Model = FiveKVerdeVolunteer) {
     updateById(id, data) {
       return Model.findByIdAndUpdate(id, { $set: data }, { new: true, runValidators: true }).lean();
     },
+    findById(id) {
+      return Model.findById(id).lean();
+    },
     deleteById(id) {
       return Model.deleteOne({ _id: id });
     },

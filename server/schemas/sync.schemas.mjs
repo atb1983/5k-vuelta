@@ -31,9 +31,18 @@ export const finisherSchema = z.object({
 });
 
 export const volunteerEntrySchema = z.object({
-  runnerId: z.string().trim().min(1).max(20),
-  role: z.string().trim().max(60).optional().default('Voluntario'),
-});
+  runnerId: z.string().trim().max(20).optional().default(''),
+  name: z.string().trim().max(120).optional().default(''),
+  role: z.string().trim().max(120).optional().default('Voluntario'),
+}).refine((v) => v.runnerId || v.name, { message: 'VOLUNTEER_ID_OR_NAME_REQUIRED' });
+
+const checklistAtSchema = z.string().trim().max(40).optional().default('');
+const preStartChecklistSchema = z.object({
+  routeReviewedAt: checklistAtSchema,
+  volunteersAssignedAt: checklistAtSchema,
+  timerAssignedAt: checklistAtSchema,
+  scannerReadyAt: checklistAtSchema,
+}).optional().default({ routeReviewedAt: '', volunteersAssignedAt: '', timerAssignedAt: '', scannerReadyAt: '' });
 
 const eventPayloadFields = {
   editionNumber: z.number().int().min(1),
@@ -47,6 +56,8 @@ const eventPayloadFields = {
   volunteers: z.array(volunteerEntrySchema).max(500).optional().default([]),
   recordedByRunnerId: z.string().trim().max(20).optional().default(''),
   notes: z.string().max(1000).optional().default(''),
+  reviewerNotes: z.string().max(1000).optional().default(''),
+  preStartChecklist: preStartChecklistSchema,
   finishers: z.array(finisherSchema).max(5000),
 };
 

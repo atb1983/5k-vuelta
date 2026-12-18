@@ -20,6 +20,9 @@ export function createVolunteerRosterRepo(Model = FiveKVerdeVolunteerRoster) {
     create(entry) {
       return Model.create(entry);
     },
+    findById(id) {
+      return Model.findById(id).lean();
+    },
     deleteById(id) {
       return Model.deleteOne({ _id: id });
     },

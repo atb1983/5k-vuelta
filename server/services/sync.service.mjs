@@ -27,9 +27,10 @@ export function normalizeVolunteers(payload = {}) {
   return list
     .map((v) => ({
       runnerId: String(v?.runnerId || '').trim(),
-      role: (String(v?.role || 'Voluntario').trim() || 'Voluntario').slice(0, 60),
+      name: String(v?.name || '').trim().slice(0, 120),
+      role: (String(v?.role || 'Voluntario').trim() || 'Voluntario').slice(0, 120),
     }))
-    .filter((v) => v.runnerId);
+    .filter((v) => v.runnerId || v.name);
 }
 
 export function draftFingerprint(payload = {}) {
@@ -43,6 +44,13 @@ export function draftFingerprint(payload = {}) {
     volunteers: normalizeVolunteers(payload),
     recordedByRunnerId: payload.recordedByRunnerId || '',
     notes: payload.notes || '',
+    reviewerNotes: payload.reviewerNotes || '',
+    preStartChecklist: {
+      routeReviewedAt: String(payload?.preStartChecklist?.routeReviewedAt || ''),
+      volunteersAssignedAt: String(payload?.preStartChecklist?.volunteersAssignedAt || ''),
+      timerAssignedAt: String(payload?.preStartChecklist?.timerAssignedAt || ''),
+      scannerReadyAt: String(payload?.preStartChecklist?.scannerReadyAt || ''),
+    },
     finishers: (Array.isArray(payload.finishers) ? payload.finishers : [])
       .slice()
       .sort((a, b) => a.position - b.position)
@@ -183,6 +191,8 @@ export async function syncEventDraft(payload, actor = {}) {
     existing.volunteers = normalizeVolunteers(payload);
     existing.recordedByRunnerId = payload.recordedByRunnerId || actor.runnerId || existing.recordedByRunnerId || '';
     existing.notes = payload.notes || '';
+    existing.reviewerNotes = payload.reviewerNotes || '';
+    if (payload.preStartChecklist && typeof payload.preStartChecklist === 'object') existing.preStartChecklist = payload.preStartChecklist;
     existing.draftId = payload.draftId || existing.draftId || null;
     existing.draftFingerprint = payload.draftId ? draftFingerprint(payload) : existing.draftFingerprint;
     existing.finishers = finishers;
@@ -245,6 +255,8 @@ export async function syncEventDraft(payload, actor = {}) {
     volunteers: normalizeVolunteers(payload),
     recordedByRunnerId: payload.recordedByRunnerId || actor.runnerId || '',
     notes: payload.notes || '',
+    reviewerNotes: payload.reviewerNotes || '',
+    preStartChecklist: payload.preStartChecklist && typeof payload.preStartChecklist === 'object' ? payload.preStartChecklist : undefined,
     finishers,
     status,
   });
