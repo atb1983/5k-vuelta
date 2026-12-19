@@ -3,7 +3,7 @@ services:
     name: 5k-la-vuelta-verde
     runtime: node
     buildCommand: npm install
-    startCommand: npm start
+    startCommand: npm run start:prod
     healthCheckPath: /healthz
     envVars:
       - key: NODE_ENV

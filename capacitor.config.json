@@ -1,8 +1,5 @@
 {
   "appId": "es.lavueltaverde.app",
   "appName": "5K La Vuelta Verde",
-  "webDir": "web",
-  "server": {
-    "url": "https://trip-dialed-app.onrender.com/5k-verde/"
-  }
+  "webDir": "web"
 }

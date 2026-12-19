@@ -186,6 +186,7 @@
       },
       "facilities": {
         "bullets": [
+          "Hay aparcamiento para coches en la zona de Playa Park.",
           "No hay baños, agua ni guarda-bicis disponibles en el recorrido.",
           "Hay un bar cerca (El Molino).",
           "Si se dejan mochilas, es bajo la responsabilidad de cada corredor."
@@ -195,7 +196,9 @@
         "start": "Playa Park, Ciudad Real. Encuentro en la zona de salida marcada en el mapa.",
         "publicTransport": [],
         "onFoot": [],
-        "byCar": []
+        "byCar": [
+          "Hay aparcamiento para coches cerca de la zona de salida en Playa Park."
+        ]
       },
       "postRunCoffee": {
         "name": "",

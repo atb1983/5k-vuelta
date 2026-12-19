@@ -1,4 +1,4 @@
-const CACHE = '5k-verde-shell-v298';
+const CACHE = '5k-verde-shell-v310';
 const SHELL = [
   '/5k-verde/',
   '/5k-verde/css/fivek-verde.css',
@@ -42,20 +42,17 @@ self.addEventListener('fetch', (event) => {
     if (isSafePublicGet) {
       event.respondWith((async () => {
         const cache = await caches.open(CACHE);
-        const cached = await cache.match(req);
-        const network = fetch(req).then((res) => {
+        try {
+          const res = await fetch(req);
           if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
           return res;
-        }).catch(() => null);
-        if (cached) {
-          event.waitUntil(network);
-          return cached;
+        } catch {
+          const cached = await cache.match(req);
+          return cached || new Response(JSON.stringify({ ok: false, error: 'offline' }), {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          });
         }
-        const res = await network;
-        return res || new Response(JSON.stringify({ ok: false, error: 'offline' }), {
-          status: 503,
-          headers: { 'Content-Type': 'application/json' },
-        });
       })());
       return;
     }

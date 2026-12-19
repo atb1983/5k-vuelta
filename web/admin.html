@@ -414,17 +414,18 @@
                 </div>
               </div>
 
-              <fieldset class="vk-card--inset" style="border:1px solid var(--line);padding:.85rem;margin:0;border-radius:12px;">
-                <div class="vk-actions vk-actions--between" style="align-items:center; margin-bottom:.65rem; gap:.5rem; flex-wrap:wrap;">
+              <fieldset class="vk-roster-dates-fieldset">
+                <legend class="vk-sr-only">Próximas fechas</legend>
+                <div class="vk-actions vk-actions--between vk-roster-dates-head">
                   <div>
-                    <legend style="padding:0;margin:0;font-weight:700;font-size:.9rem;color:var(--ink);">Próximas fechas</legend>
-                    <p class="vk-help" style="margin:.15rem 0 0;">Marca las quedadas donde ayudará esta persona.</p>
+                    <p class="vk-roster-dates-title">Próximas fechas</p>
+                    <p class="vk-help">Toca las fechas donde ayudará esta persona.</p>
                   </div>
                   <button id="roster-dates-toggle-all" class="vk-btn vk-btn--sm" type="button">Seleccionar todo</button>
                 </div>
-                <div id="roster-date-options" class="vk-roster-date-options"></div>
-                <div style="margin-top:.85rem; padding-top:.75rem; border-top:1px solid var(--line);">
-                  <label class="vk-field" style="max-width:260px;">Otra fecha (opcional)
+                <div id="roster-date-options" class="vk-date-picker-list vk-roster-date-options"></div>
+                <div class="vk-roster-extra-date">
+                  <label class="vk-field">Otra fecha (opcional)
                     <input id="roster-date" type="date">
                   </label>
                 </div>

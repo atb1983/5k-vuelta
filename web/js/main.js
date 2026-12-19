@@ -401,6 +401,229 @@ function initMobileBottomNav() {
 let _spaAuthed = null;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* Admin/field tables: clickable column headers, stable across re-renders. */
+const ADMIN_TABLE_SORT_KEY = 'fkv_admin_table_sort_v1';
+let _adminSortState = null;
+let _adminSortEnhancing = false;
+let _adminSortInitialized = false;
+function readAdminTableSortState() {
+  if (_adminSortState) return _adminSortState;
+  try {
+    const raw = JSON.parse(localStorage.getItem(ADMIN_TABLE_SORT_KEY) || '{}');
+    _adminSortState = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch { _adminSortState = {}; }
+  return _adminSortState;
+}
+function writeAdminTableSortState() {
+  try { localStorage.setItem(ADMIN_TABLE_SORT_KEY, JSON.stringify(readAdminTableSortState())); } catch {}
+}
+function adminTableSortKey(table) {
+  const host = table.closest('[id]') || $('field-tools') || document;
+  const tables = Array.from((host || document).querySelectorAll('table.vk-table'));
+  return `${host?.id || 'admin'}:${tables.indexOf(table)}`;
+}
+function adminCellSortRaw(row, colIndex) {
+  const cell = row.children[colIndex];
+  if (!cell) return '';
+  if (cell.dataset && cell.dataset.sortValue != null) return cell.dataset.sortValue;
+  const control = cell.querySelector('input[type="text"], input:not([type]), select, textarea');
+  if (control && 'value' in control) {
+    const val = String(control.value || '').trim();
+    if (val) return val;
+  }
+  return String(cell.textContent || '').trim();
+}
+function parseAdminSortValue(raw, type) {
+  const s = String(raw ?? '').trim();
+  if (!s || s === '—') return { empty: true, value: '' };
+  if (type === 'time' && /^\d+(:\d{2})+$/.test(s)) {
+    const parts = s.split(':').map(Number);
+    if (parts.every(Number.isFinite)) {
+      let sec = 0;
+      for (const p of parts) sec = sec * 60 + p;
+      return { empty: false, value: sec };
+    }
+  }
+  if (type === 'number') {
+    const n = Number(s.replace(',', '.'));
+    if (Number.isFinite(n)) return { empty: false, value: n };
+  }
+  if (type === 'date') {
+    const t = Date.parse(s);
+    if (Number.isFinite(t)) return { empty: false, value: t };
+  }
+  return { empty: false, value: s.toLocaleLowerCase('es') };
+}
+function resolveAdminSortType(th, rows, colIndex) {
+  const explicit = th?.dataset?.sortType;
+  if (explicit) return explicit;
+  const samples = rows.map((row) => adminCellSortRaw(row, colIndex)).map((s) => String(s).trim()).filter((s) => s && s !== '—');
+  if (samples.length && samples.every((s) => /^\d{4}-\d{2}-\d{2}/.test(s))) return 'date';
+  if (samples.length && samples.every((s) => /^\d+(:\d{2})+$/.test(s))) return 'time';
+  if (samples.length && samples.every((s) => /^-?\d+([.,]\d+)?$/.test(s))) return 'number';
+  return 'text';
+}
+function syncAdminSortTableUi(table, activeCol, dir) {
+  const ths = Array.from(table.querySelectorAll('thead th'));
+  ths.forEach((th, idx) => {
+    const active = idx === activeCol;
+    th.classList.toggle('is-sorted', active);
+    if (active) th.setAttribute('aria-sort', dir === 'desc' ? 'descending' : 'ascending');
+    else th.setAttribute('aria-sort', 'none');
+    const btn = th.querySelector('.vk-sort-btn');
+    if (btn) btn.setAttribute('data-dir', active ? (dir || 'asc') : '');
+  });
+  const bar = table.previousElementSibling?.classList?.contains('vk-table-sort-mobile') ? table.previousElementSibling : null;
+  if (!bar) return;
+  const sel = bar.querySelector('.vk-table-sort-mobile-select');
+  if (sel && activeCol >= 0) sel.value = String(activeCol);
+  const dirBtn = bar.querySelector('.vk-table-sort-mobile-dir');
+  if (dirBtn) {
+    const d = activeCol >= 0 ? (dir === 'desc' ? 'desc' : 'asc') : 'asc';
+    dirBtn.dataset.dir = d;
+    dirBtn.textContent = d === 'desc' ? '↓' : '↑';
+    dirBtn.setAttribute('aria-label', d === 'desc' ? 'Orden descendente' : 'Orden ascendente');
+  }
+}
+function sortAdminTable(table, colIndex, dir) {
+  const tbody = table.querySelector('tbody');
+  if (!tbody) return;
+  const ths = Array.from(table.querySelectorAll('thead th'));
+  const allRows = Array.from(tbody.children).filter((el) => el.tagName === 'TR');
+  const sortable = [];
+  const fixed = [];
+  allRows.forEach((row, index) => {
+    const emptyState = row.children.length === 1 && row.children[0].hasAttribute('colspan');
+    const isFixed = row.hasAttribute('data-sort-ignore') || row.classList.contains('vk-vol-row--new') || emptyState;
+    (isFixed ? fixed : sortable).push({ row, index });
+  });
+  if (!sortable.length) { syncAdminSortTableUi(table, colIndex, dir); return; }
+  const type = resolveAdminSortType(ths[colIndex], sortable.map((item) => item.row), colIndex);
+  const dirMul = dir === 'desc' ? -1 : 1;
+  const parsed = sortable.map((item) => ({
+    ...item,
+    ...parseAdminSortValue(adminCellSortRaw(item.row, colIndex), type),
+  }));
+  parsed.sort((a, b) => {
+    if (a.empty && b.empty) return a.index - b.index;
+    if (a.empty) return 1;
+    if (b.empty) return -1;
+    let cmp;
+    if (typeof a.value === 'number' && typeof b.value === 'number') cmp = a.value - b.value;
+    else cmp = String(a.value).localeCompare(String(b.value), 'es', { numeric: true, sensitivity: 'base' });
+    if (cmp === 0) return a.index - b.index;
+    return cmp * dirMul;
+  });
+  const next = [...parsed.map((item) => item.row), ...fixed.sort((a, b) => a.index - b.index).map((item) => item.row)];
+  const changed = next.some((row, idx) => row !== allRows[idx]);
+  if (changed) {
+    const frag = document.createDocumentFragment();
+    next.forEach((row) => frag.appendChild(row));
+    tbody.appendChild(frag);
+  }
+  syncAdminSortTableUi(table, colIndex, dir);
+}
+function ensureAdminSortBar(table, ths, sortableCols) {
+  if (table.previousElementSibling?.classList?.contains('vk-table-sort-mobile')) return table.previousElementSibling;
+  if (!table.parentNode) return null;
+  const bar = document.createElement('div');
+  bar.className = 'vk-table-sort-mobile';
+  bar.innerHTML = `<label><span>Ordenar</span><select class="vk-table-sort-mobile-select" aria-label="Ordenar tabla por columna">${sortableCols.map((i) => `<option value="${i}">${esc(String(ths[i].textContent || '').trim())}</option>`).join('')}</select></label><button type="button" class="vk-table-sort-mobile-dir" data-dir="asc" aria-label="Orden ascendente">↑</button>`;
+  table.parentNode.insertBefore(bar, table);
+  return bar;
+}
+function enhanceAdminSortableTables(root = document) {
+  if (_adminSortEnhancing) return;
+  const tables = Array.from(root.querySelectorAll ? root.querySelectorAll('#field-tools table.vk-table') : []);
+  if (!tables.length) return;
+  _adminSortEnhancing = true;
+  try {
+    tables.forEach((table) => {
+      const ths = Array.from(table.querySelectorAll('thead th'));
+      const sortableCols = [];
+      ths.forEach((th, idx) => {
+        if (th.querySelector('.vk-sort-btn')) { sortableCols.push(idx); return; }
+        if (th.hasAttribute('data-no-sort') || th.querySelector('.vk-sr-only')) return;
+        const text = String(th.textContent || '').trim();
+        if (!text || /^acciones$/i.test(text)) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'vk-sort-btn';
+        btn.textContent = text;
+        th.textContent = '';
+        th.appendChild(btn);
+        sortableCols.push(idx);
+      });
+      if (!sortableCols.length) return;
+      if (table.classList.contains('vk-table--stack')) ensureAdminSortBar(table, ths, sortableCols);
+      const state = readAdminTableSortState()[adminTableSortKey(table)];
+      const activeCol = state && sortableCols.includes(state.col) ? state.col : -1;
+      const activeDir = activeCol >= 0 ? (state.dir === 'desc' ? 'desc' : 'asc') : '';
+      if (activeCol >= 0) sortAdminTable(table, activeCol, activeDir);
+      else syncAdminSortTableUi(table, -1, '');
+    });
+  } finally { _adminSortEnhancing = false; }
+}
+function applyAdminSortFromTable(table, col, dir) {
+  const key = adminTableSortKey(table);
+  const state = readAdminTableSortState();
+  state[key] = { col: Number(col), dir: dir === 'desc' ? 'desc' : 'asc' };
+  writeAdminTableSortState();
+  sortAdminTable(table, Number(col), dir === 'desc' ? 'desc' : 'asc');
+}
+function initAdminTableSorting() {
+  if (_adminSortInitialized) return;
+  const root = $('field-tools');
+  if (!root) return;
+  _adminSortInitialized = true;
+  enhanceAdminSortableTables(root);
+  let scheduled = false;
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = true;
+    const run = () => { scheduled = false; enhanceAdminSortableTables(root); };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run); else setTimeout(run, 0);
+  };
+  const obs = new MutationObserver(schedule);
+  obs.observe(root, { childList: true, subtree: true });
+  document.addEventListener('click', (event) => {
+    const thBtn = event.target.closest('#field-tools .vk-sort-btn');
+    if (thBtn) {
+      const table = thBtn.closest('table');
+      if (!table) return;
+      const th = thBtn.closest('th');
+      const col = Array.from(table.querySelectorAll('thead th')).indexOf(th);
+      if (col < 0) return;
+      const cur = readAdminTableSortState()[adminTableSortKey(table)];
+      const dir = cur && cur.col === col && cur.dir === 'asc' ? 'desc' : 'asc';
+      applyAdminSortFromTable(table, col, dir);
+      return;
+    }
+    const dirBtn = event.target.closest('#field-tools .vk-table-sort-mobile-dir');
+    if (dirBtn) {
+      const bar = dirBtn.closest('.vk-table-sort-mobile');
+      const table = bar?.nextElementSibling?.tagName === 'TABLE' ? bar.nextElementSibling : null;
+      const sel = bar?.querySelector('.vk-table-sort-mobile-select');
+      if (!table || !sel) return;
+      const col = Number(sel.value);
+      const cur = readAdminTableSortState()[adminTableSortKey(table)];
+      const dir = cur && cur.col === col && cur.dir === 'asc' ? 'desc' : 'asc';
+      applyAdminSortFromTable(table, col, dir);
+    }
+  });
+  document.addEventListener('change', (event) => {
+    const sel = event.target.closest('#field-tools .vk-table-sort-mobile-select');
+    if (!sel) return;
+    const bar = sel.closest('.vk-table-sort-mobile');
+    const table = bar?.nextElementSibling?.tagName === 'TABLE' ? bar.nextElementSibling : null;
+    if (!table) return;
+    const col = Number(sel.value);
+    const cur = readAdminTableSortState()[adminTableSortKey(table)];
+    const dir = cur && cur.col === col ? cur.dir : 'asc';
+    applyAdminSortFromTable(table, col, dir);
+  });
+}
 function statCardIcon(label) {
   const k = String(label || '').toLowerCase();
   const icons = {
@@ -1119,6 +1342,14 @@ function renderMapFallback(el, cfg) {
     el.appendChild(img);
     return;
   }
+  const points = trackToLatLngs((m.osm && m.osm.track) || null);
+  if (points.length >= 2) {
+    const wrap = document.createElement('div');
+    wrap.className = 'vk-map-fallback-preview';
+    renderHeroRoutePreview(wrap, cfg);
+    el.appendChild(wrap);
+    return;
+  }
   const p = document.createElement('p');
   p.className = 'vk-help vk-map-fallback';
   p.textContent = 'El mapa interactivo no está disponible. Usa la descripción del recorrido y el enlace a OpenStreetMap.';
@@ -1210,12 +1441,18 @@ function initCourseMap(cfg) {
       else el.requestFullscreen?.().catch(() => {});
     });
   }
-  if (!osm.enabled || !window.L) {
-    renderMapFallback(el, cfg);
-    return;
-  }
+  const link = $('course-map-osm-link');
   const center = osm.center || { lat: 40.4168, lng: -3.7038 };
   const zoom = osm.zoom || 15;
+  const setOsmLink = () => {
+    if (!link) return;
+    link.href = osm.externalRouteUrl || cfg.map?.externalRouteUrl || `https://www.openstreetmap.org/#map=${zoom}/${center.lat}/${center.lng}`;
+  };
+  if (!osm.enabled || !window.L) {
+    renderMapFallback(el, cfg);
+    setOsmLink();
+    return;
+  }
   const map = window.L.map(el, { scrollWheelZoom: false }).setView([center.lat, center.lng], zoom);
   window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
     maxZoom: 19,
@@ -1286,8 +1523,7 @@ function initCourseMap(cfg) {
     for (let i = 1; i < bounds.length; i++) b = b.extend(bounds[i]);
     map.fitBounds(b, { padding: [32, 32] });
   }
-  const link = $('course-map-osm-link');
-  if (link) link.href = osm.externalRouteUrl || cfg.map?.externalRouteUrl || `https://www.openstreetmap.org/#map=${zoom}/${center.lat}/${center.lng}`;
+  setOsmLink();
 }
 
 function madridDateKey(d) {
@@ -1320,11 +1556,14 @@ async function loadCourse() {
   try {
     const needResults = Boolean(historyBody || nextText);
     const slug = currentCourseSlug();
-    const courseApi = slug ? `/api/5k-verde/course/${encodeURIComponent(slug)}` : '/api/5k-verde/course';
-    const [courseData, resultsData] = await Promise.all([
-      fetchJson(courseApi),
-      needResults ? fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(slug)}`) : Promise.resolve({ results: [] }),
-    ]);
+    const coursePromise = (!slug || slug === DEFAULT_COURSE_SLUG)
+      ? fetchJson('/api/5k-verde/course')
+      : fetchJson(`/api/5k-verde/course/${encodeURIComponent(slug)}`).catch(() => fetchJson('/api/5k-verde/course'));
+    let resultsLoadFailed = false;
+    const resultsPromise = needResults
+      ? fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(slug)}`).catch(() => { resultsLoadFailed = true; return { results: [] }; })
+      : Promise.resolve({ results: [] });
+    const [courseData, resultsData] = await Promise.all([coursePromise, resultsPromise]);
     const cfg = courseData.course || {};
     const rows = resultsData.results || [];
     const schedule = cfg.course?.schedule || {};
@@ -1379,7 +1618,7 @@ async function loadCourse() {
         else if (st.state === 'warning') text = `En curso con avisos. ${st.message || ''}`.trim();
         else if (st.state === 'ongoing') text = `Quedada en curso. ${st.message || ''}`.trim();
       } catch { /* keep default */ }
-      nextRaceText.textContent = text;
+      nextText.textContent = text;
       const nextCard = $('course-next-card');
       if (nextCard) {
         nextCard.classList.toggle('is-cancelled', courseState === 'cancelled');
@@ -1387,7 +1626,6 @@ async function loadCourse() {
         nextCard.classList.toggle('is-ongoing', courseState === 'ongoing');
       }
     }
-    initCourseMap(cfg);
     renderHeroRoutePreview(heroPreview, cfg);
     if (safetyList) safetyList.innerHTML = ((cfg.safety && cfg.safety.bullets) || []).map((b) => `<li>${esc(b)}</li>`).join('') || '<li>Pendiente de confirmar.</li>';
     const steps = $('course-steps');
@@ -1415,7 +1653,16 @@ async function loadCourse() {
       if (coffeeCard) coffeeCard.hidden = pieces.length === 0;
     }
     if (historyBody) {
-      historyBody.innerHTML = rows.length ? `<div class="vk-table-wrap"><table class="vk-table"><thead><tr><th>Quedada #</th><th>Fecha</th><th>Llegadas</th><th>Voluntarios</th><th>Primer hombre</th><th>Primera mujer</th></tr></thead><tbody>${rows.map((ev)=>{ const date=String(ev.date).slice(0,10); const male=ev.maleFirstFinisher?`${esc(ev.maleFirstFinisher.name)} ${fmtTime(ev.maleFirstFinisher.timeSeconds)}`:'—'; const female=ev.femaleFirstFinisher?`${esc(ev.femaleFirstFinisher.name)} ${fmtTime(ev.femaleFirstFinisher.timeSeconds)}`:'—'; return `<tr><td><a href="/5k-verde/results/${esc(date)}/">#${ev.editionNumber}</a></td><td>${esc(fmtDate(ev.date))}</td><td>${ev.finishersCount}</td><td>${ev.volunteersCount}</td><td>${male}</td><td>${female}</td></tr>`; }).join('')}</tbody></table></div>` : '<p>No hay eventos todavía.</p>';
+      historyBody.innerHTML = rows.length ? `<div class="vk-table-wrap"><table class="vk-table"><thead><tr><th>Quedada #</th><th>Fecha</th><th>Llegadas</th><th>Voluntarios</th><th>Primer hombre</th><th>Primera mujer</th></tr></thead><tbody>${rows.map((ev)=>{ const date=String(ev.date).slice(0,10); const male=ev.maleFirstFinisher?`${esc(ev.maleFirstFinisher.name)} ${fmtTime(ev.maleFirstFinisher.timeSeconds)}`:'—'; const female=ev.femaleFirstFinisher?`${esc(ev.femaleFirstFinisher.name)} ${fmtTime(ev.femaleFirstFinisher.timeSeconds)}`:'—'; return `<tr><td><a href="/5k-verde/results/${esc(date)}/">#${ev.editionNumber}</a></td><td>${esc(fmtDate(ev.date))}</td><td>${ev.finishersCount}</td><td>${ev.volunteersCount}</td><td>${male}</td><td>${female}</td></tr>`; }).join('')}</tbody></table></div>`         : (resultsLoadFailed ? '<p class="vk-help">No se pudo cargar el historial.</p>' : '<p>No hay eventos todavía.</p>');
+    }
+    try {
+      initCourseMap(cfg);
+    } catch {
+      const osm = (cfg.map && cfg.map.osm) || {};
+      const center = osm.center || { lat: 38.993747, lng: -3.90962 };
+      const link = $('course-map-osm-link');
+      if (link) link.href = osm.externalRouteUrl || cfg.map?.externalRouteUrl || `https://www.openstreetmap.org/#map=${osm.zoom || 15}/${center.lat}/${center.lng}`;
+      renderMapFallback(mapEl, cfg);
     }
   } catch {
     if (historyBody) historyBody.textContent = 'No se pudo cargar.';
@@ -2689,7 +2936,7 @@ async function loadAdminNews() {
           const actorHref = actor && /^[A-Za-z]{1,4}\d{3,}$/i.test(actor) ? `/5k-verde/parkrunner/${encodeURIComponent(actor)}/` : '';
           const actorHtml = actorHref ? `<a href="${esc(actorHref)}" target="_blank" rel="noopener noreferrer">${esc(actor)}</a>` : esc(actor || '—');
           const when = p.publishedAt || p.createdAt;
-          return `<tr>${showEventDate ? `<td data-label="Quedada">${esc(p.eventDate ? fmtDate(p.eventDate) : '—')}</td>` : ''}<td data-label="Registrado">${esc(when ? fmtDateTime(when) : '—')}</td><td data-label="Título">${esc(p.title)}</td><td data-label="Actor">${actorHtml}</td><td><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;"><a class="vk-btn vk-btn--sm" href="${newsHref}" target="_blank" rel="noopener noreferrer">Ver</a><button class="vk-btn vk-btn--sm" type="button" data-news-edit="${esc(p.id)}">Editar</button>${isAdminField() ? `<button class="vk-btn vk-btn--danger-outline" type="button" data-news-delete="${esc(p.id)}" aria-label="Borrar noticia">${svgIcon('trash')}Borrar</button>` : ''}</div></td></tr>`;
+          return `<tr>${showEventDate ? `<td data-label="Quedada" data-sort-value="${esc(p.eventDate ? String(p.eventDate).slice(0, 10) : '')}">${esc(p.eventDate ? fmtDate(p.eventDate) : '—')}</td>` : ''}<td data-label="Registrado" data-sort-value="${esc(when || '')}">${esc(when ? fmtDateTime(when) : '—')}</td><td data-label="Título">${esc(p.title)}</td><td data-label="Actor">${actorHtml}</td><td><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;"><a class="vk-btn vk-btn--sm" href="${newsHref}" target="_blank" rel="noopener noreferrer">Ver</a><button class="vk-btn vk-btn--sm" type="button" data-news-edit="${esc(p.id)}">Editar</button>${isAdminField() ? `<button class="vk-btn vk-btn--danger-outline" type="button" data-news-delete="${esc(p.id)}" aria-label="Borrar noticia">${svgIcon('trash')}Borrar</button>` : ''}</div></td></tr>`;
         }).join('')
       }</tbody></table></div>`);
     hosts.forEach((host) => {
@@ -2934,8 +3181,8 @@ async function loadEventStatusHistory() {
       const actorHref = actor && /^[A-Za-z]{1,4}\d{3,}$/i.test(actor) ? `/5k-verde/parkrunner/${encodeURIComponent(actor)}/` : '';
       const actorHtml = actorHref ? `<a href="${esc(actorHref)}" target="_blank" rel="noopener noreferrer">${esc(actor)}</a>` : esc(actor || 'Sistema');
       return `<tr>
-        <td data-label="Quedada">${esc(h.eventDate ? fmtDate(h.eventDate) : '—')}${h.editionNumber ? ` · #${esc(h.editionNumber)}` : ''}</td>
-        <td data-label="Registrado">${esc(h.createdAt ? fmtDateTime(h.createdAt) : '—')}</td>
+        <td data-label="Quedada" data-sort-value="${esc(h.eventDate ? String(h.eventDate).slice(0, 10) : '')}">${esc(h.eventDate ? fmtDate(h.eventDate) : '—')}${h.editionNumber ? ` · #${esc(h.editionNumber)}` : ''}</td>
+        <td data-label="Registrado" data-sort-value="${esc(h.createdAt || '')}">${esc(h.createdAt ? fmtDateTime(h.createdAt) : '—')}</td>
         <td data-label="Estado"><span class="vk-badge${stateClass}">${esc(stateLabel)}</span></td>
         <td data-label="Mensaje">${esc(h.message || '—')}</td>
         <td data-label="Actor">${actorHtml}</td>
@@ -3041,7 +3288,7 @@ function renderAuditLogsList(logs) {
     const summary = esc(log.summary || log.targetId || '—');
     const summaryCell = url ? `<a href="${esc(url)}">${summary}</a>` : summary;
     const actionLabel = AUDIT_ACTION_LABELS[log.action] || log.action || '—';
-    return `<tr${url ? ` class="vk-row-link" data-audit-url="${esc(url)}"` : ''}><td data-label="Fecha">${esc(fmtDateTime(log.createdAt))}</td><td data-label="Acción"><span class="vk-badge vk-audit-action">${esc(actionLabel)}</span></td><td data-label="Resumen">${summaryCell}</td></tr>`;
+    return `<tr${url ? ` class="vk-row-link" data-audit-url="${esc(url)}"` : ''}><td data-label="Fecha" data-sort-value="${esc(log.createdAt || '')}">${esc(fmtDateTime(log.createdAt))}</td><td data-label="Acción"><span class="vk-badge vk-audit-action">${esc(actionLabel)}</span></td><td data-label="Resumen">${summaryCell}</td></tr>`;
   }).join('');
   host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Fecha</th><th scope="col">Acción</th><th scope="col">Resumen</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   host.querySelectorAll('tr[data-audit-url]').forEach((row) => {
@@ -3140,7 +3387,7 @@ function setFieldTab(tab, { persist = true } = {}) {
   const authCardEl = $('field-auth-card');
   if (authCardEl) authCardEl.hidden = authedField || canAdmin;
   const pageFooter = document.querySelector('.vk-footer');
-  if (pageFooter && document.getElementById('field-tools')) pageFooter.hidden = active === 'field' || active === 'admin' || active === 'director';
+  if (pageFooter && document.getElementById('field-tools')) pageFooter.hidden = active === 'admin';
   if (document.getElementById('field-tools')) {
     const pageTitle = document.getElementById('field-session-title') || document.querySelector('.vk-page-head h1');
     if (pageTitle) pageTitle.textContent = active === 'field' ? 'Panel de campo' : (active === 'director' ? 'Panel de director de carrera' : 'Panel de administración');
@@ -4323,7 +4570,7 @@ function renderAdminPublishResults() {
       ? `<input class="vk-cell-input vk-cell-input--time ${modified ? 'is-modified' : ''} ${timeError ? 'is-error' : ''}" type="text" inputmode="numeric" value="${esc(fmtTime(Number(f.timeSeconds) || 0))}" data-admin-edit-field="timeSeconds" data-admin-index="${index}" aria-label="Tiempo llegada ${index + 1}" aria-invalid="${timeError ? 'true' : 'false'}"${timeError ? ` title="${esc(`Error: tiempo anterior a la llegada #${timeIssue.prevPos} (${fmtTime(timeIssue.prevTime)}).`)}"` : ''}>${timeError ? `<span class="vk-field-error vk-cell-error" role="alert">Error: tiempo anterior a la llegada #${esc(timeIssue.prevPos)} (${esc(fmtTime(timeIssue.prevTime))}). Ordena las llegadas o corrige el tiempo.</span>` : ''}`
       : esc(fmtTime(Number(f.timeSeconds) || 0));
     const actionCell = canEdit ? `<td data-label=""><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;">${modified && orig ? `<button class="vk-btn vk-btn--sm" type="button" data-admin-undo-pos="${esc(f.position)}">Deshacer</button>` : ''}<button class="vk-btn" type="button" data-admin-remove-pos="${esc(f.position)}">Quitar</button></div></td>` : '';
-    return `<tr class="${modified ? 'is-modified' : ''} ${warn ? 'is-warning' : ''} ${timeIssue ? 'is-error' : ''}"><td data-label="Pos">${esc(f.position)}${modified ? ' <span class="vk-badge is-warn" style="margin-left:.25rem;">Mod.</span>' : ''}</td><td data-label="Tiempo">${timeCell}</td><td data-label="ID / nombre">${runnerCell}</td>${actionCell}</tr>`;
+    return `<tr class="${modified ? 'is-modified' : ''} ${warn ? 'is-warning' : ''} ${timeIssue ? 'is-error' : ''}"><td data-label="Pos" data-sort-value="${esc(Number(f.position) || 0)}">${esc(f.position)}${modified ? ' <span class="vk-badge is-warn" style="margin-left:.25rem;">Mod.</span>' : ''}</td><td data-label="Tiempo" data-sort-value="${esc(Number(f.timeSeconds) || 0)}">${timeCell}</td><td data-label="ID / nombre" data-sort-value="${esc(runner || ((f.noQr || f.isUnknown) ? 'Sin QR / desconocido' : ''))}">${runnerCell}</td>${actionCell}</tr>`;
   }).join('');
   const changeInfo = original ? arrivalChangeSummary(finishers, original) : { changed: false, summary: '', details: [] };
   const hasAnyChanges = changeInfo.changed;
@@ -7380,6 +7627,7 @@ function bindField() {
         const url = `/5k-verde/events/${encodeURIComponent(ev.editionNumber)}`;
         const evCourse = ev.courseSlug || course || '';
         const reportDone = kind === 'published' && !!getPostAction(evCourse, ev.editionNumber, 'report');
+        const emailsDone = kind === 'published' && !!getPostAction(evCourse, ev.editionNumber, 'emails');
         const actions = kind === 'pending'
           ? `<div class="vk-actions" style="gap:.4rem;"><button class="vk-btn vk-btn--sm vk-btn-primary" type="button" data-review-pending="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}">Revisar</button></div>`
           : kind === 'discarded'
@@ -7400,7 +7648,7 @@ function bindField() {
         const rowAttrs = kind === 'pending'
           ? ` class="vk-row-select" tabindex="0" role="button" data-review-pending="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}" aria-label="Seleccionar quedada #${esc(ev.editionNumber)} para revisar"`
           : '';
-        return `<tr${rowAttrs} data-kind="${esc(kind)}" data-edition="${esc(ev.editionNumber)}" data-date="${esc(isoDate)}"><td data-label="Edición">#${esc(ev.editionNumber)}</td><td data-label="Fecha">${esc(fmtDate(ev.date))}</td><td data-label="Estado">${statusCell(kind, ev)}</td><td data-label="Informe">${markCell(kind, ev, 'report', 'Informe')}</td><td data-label="Emails">${markCell(kind, ev, 'emails', 'Emails')}</td><td data-label="">${actions}</td></tr>`;
+        return `<tr${rowAttrs} data-kind="${esc(kind)}" data-edition="${esc(ev.editionNumber)}" data-date="${esc(isoDate)}"><td data-label="Edición" data-sort-value="${esc(Number(ev.editionNumber) || 0)}">#${esc(ev.editionNumber)}</td><td data-label="Fecha" data-sort-value="${esc(isoDate)}">${esc(fmtDate(ev.date))}</td><td data-label="Estado" data-sort-value="${esc(kind)}">${statusCell(kind, ev)}</td><td data-label="Informe" data-sort-value="${reportDone ? '1' : '0'}">${markCell(kind, ev, 'report', 'Informe')}</td><td data-label="Emails" data-sort-value="${emailsDone ? '1' : '0'}">${markCell(kind, ev, 'emails', 'Emails')}</td><td data-label="">${actions}</td></tr>`;
       }).join('')}</tbody></table></div><p class="vk-help" id="admin-published-empty" hidden>No hay quedadas que coincidan con el filtro.</p>`;
       applyAdminPublishedFilters();
 
@@ -7926,12 +8174,7 @@ function bindField() {
   });
   renderRosterDateOptions();
   const rosterToggleAll = $('roster-dates-toggle-all');
-  const syncRosterToggleAll = () => {
-    const checks = Array.from(document.querySelectorAll('#roster-date-options input[type="checkbox"]'));
-    if (!rosterToggleAll) return;
-    const all = checks.length > 0 && checks.every((c) => c.checked);
-    rosterToggleAll.textContent = all ? 'Deseleccionar todo' : 'Seleccionar todo';
-  };
+  const syncRosterToggleAll = () => syncRosterDateCards();
   rosterToggleAll?.addEventListener('click', () => {
     const checks = Array.from(document.querySelectorAll('#roster-date-options input[type="checkbox"]'));
     const all = checks.length > 0 && checks.every((c) => c.checked);
@@ -7939,6 +8182,12 @@ function bindField() {
     syncRosterToggleAll();
   });
   document.getElementById('roster-date-options')?.addEventListener('change', syncRosterToggleAll);
+  document.getElementById('roster-date-options')?.addEventListener('click', (event) => {
+    const more = event.target.closest('[data-roster-more]');
+    if (!more) return;
+    _rosterDatesExpanded = true;
+    renderRosterDateOptions();
+  });
   syncRosterToggleAll();
   const rosterAddBtn = $('roster-add');
   if (rosterAddBtn) {
@@ -8948,7 +9197,9 @@ function initDesktopNavExtras() {
 
 initThemeToggle();
 initMobileBottomNav();
+initAdminTableSorting();
 initDesktopNavExtras();
+_updateNavCurrent(location.pathname);
 const _sessionBar = document.querySelector('.vk-session-bar');
 const _header = document.querySelector('.vk-header');
 if (_sessionBar && _header && window.matchMedia('(max-width: 760px)').matches) _header.appendChild(_sessionBar);
@@ -9085,17 +9336,25 @@ async function initVolunteerRequest() {
       const items = allDates.map((d) => ({ date: d, mine: mineByDate.get(d) || '', reviewNote: mineNoteByDate.get(d) || '', assigned: assignedDates.has(d) }))
         .filter((x) => x.mine || x.assigned);
       mineHost.innerHTML = items.length
-        ? `<p class="vk-help" style="margin:.25rem 0 .35rem;"><strong>Tu estado por quedada</strong></p><ul class="vk-list">${items.map((r) => {
-            const label = r.assigned ? 'Asignado' : (r.mine === 'accepted' ? 'Eliminada por el equipo' : r.mine === 'declined' ? 'Rechazada' : 'Pendiente');
-            const badgeClass = r.assigned ? '' : (r.mine === 'accepted' ? ' vk-badge--warning' : r.mine === 'declined' ? ' vk-badge--danger' : r.mine === 'pending' ? ' vk-badge--pending' : '');
-            const canCancel = !!r.mine && r.mine !== 'accepted' && !r.assigned;
-            const needsContact = r.mine === 'accepted' || r.assigned;
-            const contactEmail = String(window.__vkContactEmail || '').trim();
-            const contactHref = contactEmail ? `mailto:${encodeURIComponent(contactEmail)}` : '/5k-verde/contact';
-            const contact = needsContact ? `<a class="vk-btn vk-btn--sm" data-contact-mailto="1" href="${esc(contactHref)}">Contactar organización</a>` : '';
-            const note = r.reviewNote ? `<span class="vk-help" style="margin:0;">— ${esc(r.reviewNote)}</span>` : '';
-            return `<li style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;"><span>${esc(fmtDateWithWeekday(r.date))} — <span class="vk-badge${badgeClass}">${esc(label)}</span></span>${note}${canCancel ? `<button type="button" class="vk-btn vk-btn--sm" data-vol-request-cancel="${esc(r.date)}">Cancelar</button>` : ''}${contact}</li>`;
-          }).join('')}</ul>`
+        ? `<div class="vk-volunteer-status">
+            <p class="vk-volunteer-status-title"><strong>Tu estado por quedada</strong></p>
+            <ul class="vk-volunteer-status-list">${items.map((r) => {
+              const label = r.assigned ? 'Asignado' : (r.mine === 'accepted' ? 'Eliminada por el equipo' : r.mine === 'declined' ? 'Rechazada' : 'Pendiente');
+              const badgeClass = r.assigned ? '' : (r.mine === 'accepted' ? ' vk-badge--warning' : r.mine === 'declined' ? ' vk-badge--danger' : r.mine === 'pending' ? ' vk-badge--pending' : '');
+              const canCancel = !!r.mine && r.mine !== 'accepted' && !r.assigned;
+              const needsContact = r.mine === 'accepted' || r.assigned;
+              const contactEmail = String(window.__vkContactEmail || '').trim();
+              const contactHref = contactEmail ? `mailto:${encodeURIComponent(contactEmail)}` : '/5k-verde/contact';
+              const contact = needsContact ? `<a class="vk-btn vk-btn--sm" data-contact-mailto="1" href="${esc(contactHref)}">Contactar organización</a>` : '';
+              const note = r.reviewNote ? `<span class="vk-volunteer-status-note">— ${esc(r.reviewNote)}</span>` : '';
+              const rowState = r.assigned ? ' is-assigned' : (r.mine === 'accepted' ? ' is-removed' : r.mine === 'declined' ? ' is-declined' : r.mine === 'pending' ? ' is-pending' : '');
+              return `<li class="vk-volunteer-status-row${rowState}">
+                <span class="vk-volunteer-status-date">${esc(fmtDateWithWeekday(r.date))}</span>
+                <span class="vk-volunteer-status-badges"><span class="vk-badge${badgeClass}">${esc(label)}</span>${note}</span>
+                <span class="vk-volunteer-status-actions">${canCancel ? `<button type="button" class="vk-btn vk-btn--sm" data-vol-request-cancel="${esc(r.date)}">Cancelar</button>` : ''}${contact}</span>
+              </li>`;
+            }).join('')}</ul>
+          </div>`
         : '';
     }
     const submitBtn = form.querySelector('button[type="submit"]');
@@ -9217,11 +9476,67 @@ function bindInlineRolePicker(container, prefix) {
   sync();
 }
 
+let _rosterDatesExpanded = false;
+function syncRosterDateCards() {
+  document.querySelectorAll('#roster-date-options input[type="checkbox"]').forEach((c) => {
+    const card = c.closest('.vk-roster-date-pick');
+    if (card) card.classList.toggle('is-selected', c.checked);
+  });
+  const toggleAll = $('roster-dates-toggle-all');
+  if (!toggleAll) return;
+  const checks = Array.from(document.querySelectorAll('#roster-date-options input[type="checkbox"]'));
+  const all = checks.length > 0 && checks.every((c) => c.checked);
+  toggleAll.textContent = all ? 'Deseleccionar todo' : 'Seleccionar todo';
+}
 function renderRosterDateOptions() {
   const host = $('roster-date-options');
   if (!host) return;
-  const dates = upcomingSaturdays(6).map(isoDate);
-  host.innerHTML = dates.map((d) => `<label class="vk-check-inline"><input type="checkbox" value="${esc(d)}"> ${esc(fmtDateWithWeekday(d))}</label>`).join('');
+  const previous = new Map();
+  host.querySelectorAll('input[type="checkbox"]').forEach((c) => {
+    previous.set(String(c.value || '').slice(0, 10), {
+      checked: c.checked,
+      entryId: c.dataset.rosterEntryId || '',
+      role: c.dataset.rosterRole || '',
+    });
+  });
+  const dates = upcomingSaturdays(8).map(isoDate);
+  const previewCount = 4;
+  const visibleDates = _rosterDatesExpanded ? dates : dates.slice(0, previewCount);
+  const rosterByDate = new Map();
+  for (const item of (adminRosterDates || [])) {
+    const iso = String(item?.date || '').slice(0, 10);
+    if (iso) rosterByDate.set(iso, item);
+  }
+  const today = isoDate(new Date());
+  const cards = visibleDates.map((d, idx) => {
+    const item = rosterByDate.get(d);
+    const vols = Array.isArray(item?.volunteers) ? item.volunteers : [];
+    const names = vols.map((v) => String(v?.displayName || v?.name || v?.runnerId || 'Voluntario').trim()).filter(Boolean);
+    const nameText = names.length
+      ? (names.length <= 3 ? names.join(' · ') : `${names.slice(0, 3).join(' · ')} +${names.length - 3}`)
+      : 'Sin voluntarios asignados';
+    const count = vols.length;
+    const prev = previous.get(d);
+    const pills = [
+      d === today ? '<span class="vk-date-pill is-ok">Hoy</span>' : (idx === 0 ? '<span class="vk-date-pill is-ok">Próxima</span>' : ''),
+      count > 0
+        ? `<span class="vk-date-pill is-ok">${count} ${count === 1 ? 'voluntario' : 'voluntarios'}</span>`
+        : '<span class="vk-date-pill">Sin asignar</span>',
+    ].filter(Boolean).join('');
+    return `<label class="vk-date-pick vk-roster-date-pick${prev?.checked ? ' is-selected' : ''}">
+      <input type="checkbox" class="vk-roster-date-check" value="${esc(d)}"${prev?.checked ? ' checked' : ''} data-roster-entry-id="${esc(prev?.entryId || '')}" data-roster-role="${esc(prev?.role || '')}">
+      <span class="vk-date-pick-main">
+        <span class="vk-date-pick-date">${esc(fmtDateWithWeekday(d))}</span>
+        <span class="vk-date-picker-names">${esc(nameText)}</span>
+      </span>
+      <span class="vk-date-pick-meta">${pills}</span>
+    </label>`;
+  }).join('');
+  const more = dates.length > previewCount && !_rosterDatesExpanded
+    ? `<button type="button" class="vk-date-pick vk-date-pick--more" data-roster-more="1"><span class="vk-date-pick-main"><span class="vk-date-pick-date">Ver más fechas</span><span class="vk-date-picker-names">${dates.length - previewCount} más</span></span></button>`
+    : '';
+  host.innerHTML = cards + more;
+  syncRosterDateCards();
 }
 async function loadAdminVolunteerRequests() {
   if (!(isAdminField() || isRaceDirectorField())) return;
@@ -9263,7 +9578,7 @@ async function loadAdminVolunteerRequests() {
       const body = encodeURIComponent(`Hola ${r.displayName || 'voluntario/a'},\n\nTe escribimos sobre tu solicitud para la quedada del ${r.date || ''}.\n\n`);
       const mailto = email ? `mailto:${encodeURIComponent(email)}?subject=${subject}&body=${body}` : '';
       return `<tr>
-      <td data-label="Fecha">${esc(fmtDateWithWeekday(r.date))}</td>
+      <td data-label="Fecha" data-sort-value="${esc(String(r.date || '').slice(0, 10))}">${esc(fmtDateWithWeekday(r.date))}</td>
       <td data-label="Voluntario"><span class="vk-inline-id">${nameHtml}${runnerId && displayName !== runnerId ? ` <span class="vk-help">(${esc(runnerId)})</span>` : ''}</span></td>
       <td data-label="Nota">${esc(r.note || '—')}</td>
       <td data-label="Acciones"><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;">
@@ -9420,7 +9735,7 @@ async function loadAdminVolunteers({ refetch = true } = {}) {
     };
 
     const renderAddRow = () => `
-      <tr class="vk-vol-row vk-vol-row--new">
+      <tr class="vk-vol-row vk-vol-row--new" data-sort-ignore>
         <td data-label="Voluntario">
           <div class="vk-vol-inline">
             <input class="vk-cell-input" data-vol-new="identity" type="text" maxlength="120" autocomplete="off" placeholder="ID (ej. V123456) o nombre">
@@ -9447,7 +9762,7 @@ async function loadAdminVolunteers({ refetch = true } = {}) {
           </div>
         </td>
         <td data-label="Rol">${teamRolePickerHtml('vol-edit', v.defaultRole || 'Voluntario')}</td>
-        <td data-label="Asignadas">${assignCount}</td>
+        <td data-label="Asignadas" data-sort-value="${esc(assignCount)}">${assignCount}</td>
         <td data-label="Acciones"><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;"><button class="vk-btn vk-btn-primary vk-btn--sm" type="button" data-volunteer-save="${esc(v.id)}">Guardar</button><button class="vk-btn vk-btn--sm" type="button" data-volunteer-cancel-edit="1">Cancelar</button></div></td>
       </tr>`;
     };
@@ -9469,7 +9784,7 @@ async function loadAdminVolunteers({ refetch = true } = {}) {
       return `<tr class="vk-vol-row" data-volunteer-row="${esc(v.id)}">
       <td data-label="Voluntario"><span class="vk-inline-id">${nameHtml}${metaHtml}</span></td>
       <td data-label="Rol"><span class="vk-role-compact" title="${esc(role.full)}">${esc(role.text)}</span></td>
-      <td data-label="Asignadas"><span class="vk-help" style="color:var(--ink);">${assignCount}</span></td>
+      <td data-label="Asignadas" data-sort-value="${esc(assignCount)}"><span class="vk-help" style="color:var(--ink);">${assignCount}</span></td>
       <td data-label="Acciones">
         <details class="vk-actions-menu">
           <summary class="vk-btn vk-btn--sm vk-actions-menu-btn" aria-label="Más acciones">⋯</summary>
@@ -9688,6 +10003,7 @@ function renderSelectedVolunteerAssignments() {
       }
     }
   }
+  renderRosterDateOptions();
   document.querySelectorAll('#roster-date-options input[type="checkbox"]').forEach((c) => {
     const date = String(c.value || '').slice(0, 10);
     const info = assigned.get(date);
@@ -9695,12 +10011,7 @@ function renderSelectedVolunteerAssignments() {
     c.dataset.rosterEntryId = info?.id || '';
     c.dataset.rosterRole = info?.role || '';
   });
-  const toggleAll = $('roster-dates-toggle-all');
-  if (toggleAll) {
-    const checks = Array.from(document.querySelectorAll('#roster-date-options input[type="checkbox"]'));
-    const all = checks.length > 0 && checks.every((c) => c.checked);
-    toggleAll.textContent = all ? 'Deseleccionar todo' : 'Seleccionar todo';
-  }
+  syncRosterDateCards();
   // if person has existing assignments, show their role; otherwise default
   if (person) {
     const roles = Array.from(assigned.values()).map((x) => x.role).filter(Boolean);
@@ -9753,7 +10064,7 @@ async function loadAdminRoster() {
         const dateLabel = esc(fmtDateWithWeekday(d.date));
         const mailto = email ? `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('5K La Vuelta Verde · Voluntariado')}` : '';
         return `<tr>
-        <td data-label="Fecha">${idx === 0 ? dateLabel : `<span class="vk-roster-date-repeat">${dateLabel}</span>`}</td>
+        <td data-label="Fecha" data-sort-value="${esc(String(d.date || '').slice(0, 10))}">${idx === 0 ? dateLabel : `<span class="vk-roster-date-repeat">${dateLabel}</span>`}</td>
         <td data-label="Voluntario"><span class="vk-inline-id">${nameHtml}${idHtml}</span></td>
         <td data-label="Rol"><span class="vk-role-compact" title="${esc(role.full)}">${esc(role.text)}</span></td>
         <td data-label="Acciones" class="vk-actions-cell">
@@ -9906,6 +10217,19 @@ function initCollapsibleSections() {
       try { localStorage.setItem(key, el.open ? '1' : '0'); } catch {}
     });
   });
+  const moreToggle = $('course-more-toggle');
+  const moreBody = $('course-more-details');
+  if (moreToggle && moreBody && !moreToggle.dataset.bound) {
+    moreToggle.dataset.bound = '1';
+    const setOpen = (open) => {
+      moreToggle.setAttribute('aria-expanded', String(open));
+      moreBody.hidden = !open;
+    };
+    setOpen(moreToggle.getAttribute('aria-expanded') !== 'false');
+    moreToggle.addEventListener('click', () => {
+      setOpen(moreToggle.getAttribute('aria-expanded') !== 'true');
+    });
+  }
 }
 
 
@@ -9937,7 +10261,11 @@ function _updateNavCurrent(path) {
   const p = (path || '').replace(/\/+$/, '') || '/5k-verde';
   document.querySelectorAll('.vk-nav a, .vk-bottom-nav a').forEach((a) => {
     const href = (a.getAttribute('href') || '').replace(/\/+$/, '') || '/5k-verde';
-    if (href === p) a.setAttribute('aria-current', 'page');
+    const active = href === p
+      || (href === '/5k-verde/results' && (p.startsWith('/5k-verde/results/') || p.startsWith('/5k-verde/events/')))
+      || (href === '/5k-verde/course' && p === '/5k-verde/courses')
+      || (href === '/5k-verde/courses' && p === '/5k-verde/course');
+    if (active) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
 }
@@ -9947,7 +10275,7 @@ async function navigateTo(url, push) {
   try { u = new URL(url, location.origin); } catch { location.href = url; return; }
   if (u.origin !== location.origin) { location.href = u.href; return; }
   if (u.pathname.startsWith('/api/')) { location.href = u.href; return; }
-  if (u.pathname.includes('/admin')) { location.href = u.href; return; }
+  if (u.pathname.includes('/admin') || location.pathname.includes('/admin')) { location.href = u.href; return; }
   // Auth and form pages need a full page load so their submit handlers bind.
   const _p = u.pathname.replace(/\/+$/, '');
   if (['/5k-verde/login', '/5k-verde/register', '/5k-verde/forgot-password', '/5k-verde/me', '/5k-verde/volunteer'].includes(_p) || _p.startsWith('/5k-verde/reset-password')) {
