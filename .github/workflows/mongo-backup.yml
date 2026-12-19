@@ -1,0 +1,74 @@
+name: MongoDB backup
+
+# Daily encrypted backup of the 5K La Vuelta Verde database.
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   MONGO_URI               MongoDB Atlas connection string (read access is enough)
+#   BACKUP_ENCRYPTION_KEY   long random passphrase used to encrypt the backup
+# Backups are uploaded as encrypted workflow artifacts (kept 90 days).
+# To restore, download the artifact, decrypt with openssl, then run
+#   node scripts/restore-mongo.mjs --file <backup>.json.gz --dry-run
+#   node scripts/restore-mongo.mjs --file <backup>.json.gz --yes
+
+on:
+  schedule:
+    - cron: '15 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: mongo-backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check secrets
+        env:
+          MONGO_URI: ${{ secrets.MONGO_URI }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          if [ -z "$MONGO_URI" ]; then echo "error: missing repository secret MONGO_URI" >&2; exit 1; fi
+          if [ -z "$BACKUP_ENCRYPTION_KEY" ]; then echo "error: missing repository secret BACKUP_ENCRYPTION_KEY" >&2; exit 1; fi
+
+      - name: Export and compress database
+        env:
+          FIVEK_VERDE_MONGO_DB: 5k-verde
+          MONGO_URI: ${{ secrets.MONGO_URI }}
+        run: node scripts/backup-mongo.mjs --out backups
+
+      - name: Encrypt backup
+        env:
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          file="$(ls backups/5k-verde-backup-*.json.gz | head -1)"
+          gzip -t "$file"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$file" -out "${file}.enc" -pass env:BACKUP_ENCRYPTION_KEY
+          rm -f "$file"
+          sha256sum backups/*.enc > backups/backup.sha256
+          ls -lh backups/
+
+      - name: Upload encrypted backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: mongo-backup-${{ github.run_id }}
+          path: |
+            backups/*.enc
+            backups/backup.sha256
+          retention-days: 90
+          if-no-files-found: error

@@ -65,6 +65,32 @@ En local y desarrollo, `APP_BASE_URL` es obligatorio en producción para el Cont
 - [ ] Decide the final URL. Current paths are `/5k-verde/` and `/api/5k-verde/`; `/` redirects to `/5k-verde/`. Moving to root paths needs a link rewrite.
 - [ ] After the new site works, remove the old `5k-verde/` folder from the Trip Dialer repository and update any links there.
 
+## Copias de seguridad (backup)
+
+Atlas M0 (gratis) no incluye backups ni snapshots. El proyecto tiene su propio sistema:
+
+- Backup completo (todas las colecciones, incluye hashes de contraseña para poder restaurar cuentas):
+  ```bash
+  npm run backup                                   # usa .env y escribe en backups/5k-verde-backup-*.json.gz
+  node scripts/backup-mongo.mjs --db 5k-verde --out backups
+  ```
+  Los archivos contienen datos personales: no los subas a git. Se crean con permisos `600`.
+- Restaurar (borra y vuelve a insertar cada colección del archivo; conserva los índices):
+  ```bash
+  node scripts/restore-mongo.mjs --file backups/5k-verde-backup-XXXX.json.gz --dry-run
+  node scripts/restore-mongo.mjs --file backups/5k-verde-backup-XXXX.json.gz --yes
+  ```
+  Prueba siempre primero la restauración en una base de datos de pruebas (`--db 5k-verde-test`).
+- Backup automático diario: `.github/workflows/mongo-backup.yml` (03:15 UTC). Añade estos secretos en GitHub → Settings → Secrets and variables → Actions:
+  - `MONGO_URI`: cadena de conexión de Atlas (puede ser un usuario de solo lectura).
+  - `BACKUP_ENCRYPTION_KEY`: contraseña larga y aleatoria para cifrar el archivo.
+  El workflow comprueba que el `.gz` es válido, falla si la base de datos está vacía (para detectar un `--db` equivocado), cifra con AES-256 y sube el archivo y su `sha256` como artifact del run. Se conserva 90 días; con ejecución diaria siempre tienes los últimos 90 días. También se puede lanzar a mano desde la pestaña Actions. Si quieres copias más antiguas, configura además un destino externo (por ejemplo Cloudflare R2 o S3) o descarga el artifact el primer día de cada mes.
+- Descargar y descifrar un backup de GitHub Actions:
+  ```bash
+  openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in 5k-verde-backup-XXXX.json.gz.enc -out 5k-verde-backup-XXXX.json.gz -pass env:BACKUP_ENCRYPTION_KEY
+  ```
+- El botón Admin → Descargar backup (`/api/5k-verde/admin/backup`) sigue disponible para exportar datos sin hashes de contraseña; no sirve para una recuperación completa.
+
 ## Instalar la app y publicar el APK
 
 La web se puede instalar como PWA desde la portada (botón «Instalar app» en Chrome/Android; en iPhone, Safari → Compartir → «Añadir a pantalla de inicio»). El manifest está en `web/manifest.webmanifest` y los iconos en `web/img/icon-192.png` y `web/img/icon-512.png`. El botón «Descargar APK Android» de la portada enlaza a `https://github.com/atb1983/5k-vuelta/releases/latest`. La portada también muestra un QR que apunta a la ruta corta `/app`, que redirige (302) a esa URL de GitHub; se puede cambiar con la variable `FIVEK_VERDE_APK_URL`.

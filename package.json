@@ -10,6 +10,8 @@
     "start:prod": "node server/standalone.mjs",
     "test": "node --test server/*.tests.mjs server/routes/*.tests.mjs server/services/*.tests.mjs server/schemas/*.tests.mjs server/middleware/*.tests.mjs server/repositories/*.tests.mjs web/js/*.tests.mjs",
     "smoke": "node scripts/smoke.mjs",
+    "backup": "node scripts/backup-mongo.mjs",
+    "restore": "node scripts/restore-mongo.mjs",
     "android:add": "npx cap add android",
     "apk": "bash scripts/build-apk.sh",
     "apk:test": "bash scripts/release-apk.sh test",

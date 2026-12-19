@@ -10398,7 +10398,8 @@ function _updateNavCurrent(path) {
 
 async function navigateTo(url, push) {
   let u;
-  try { u = new URL(url, location.origin); } catch { location.href = url; return; }
+  try { u = new URL(url, location.origin); } catch { return; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
   if (u.origin !== location.origin) { location.href = u.href; return; }
   if (u.pathname.startsWith('/api/')) { location.href = u.href; return; }
   if (u.pathname.includes('/admin') || location.pathname.includes('/admin')) { location.href = u.href; return; }
@@ -10455,6 +10456,7 @@ document.addEventListener('click', (e) => {
   if (a.target === '_blank' || a.hasAttribute('download')) return;
   let u;
   try { u = new URL(href, location.origin); } catch { return; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') { e.preventDefault(); return; }
   if (u.origin !== location.origin) return;
   if (u.pathname.startsWith('/api/')) return;
   if (u.pathname.includes('/admin')) return;
