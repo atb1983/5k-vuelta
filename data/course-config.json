@@ -7,12 +7,17 @@
         "name": "Ciudad Real - Playa Park",
         "distanceKm": 5,
         "laps": 1,
+        "schedule": {
+          "day": "Sábados",
+          "time": "9:00"
+        },
         "terrain": "Caminos de tierra",
         "surface": "Caminos de tierra",
         "summary": "Una vuelta por caminos de tierra en Playa Park.",
         "notes": [
           "Evento cada sábado a las 9:00.",
-          "Puedes participar con tu perro; mantenlo controlado y recoge sus residuos.",
+          "Puedes participar con un perro (correa corta no extensible, sin arnés de cintura); recoge sus residuos.",
+          "No corras con perro y carrito a la vez; los carritos van con precaución.",
           "Precaución: pueden circular coches por la zona. Presta atención.",
           "Algunas zonas pueden acumular barro, hojas o charcos después de lluvia.",
           "Da prioridad a otros usuarios de la zona en todo momento."
@@ -24,7 +29,11 @@
           "Cuidado con baches, piedras y barro en el camino.",
           "Menores de 11 años deben ir acompañados a distancia de brazo por un adulto responsable.",
           "Participa solo si estás en condiciones de completar 5 km.",
-          "Si ves un problema serio, detente y pide ayuda."
+          "Si ves un problema serio, detente y pide ayuda.",
+          "Perros: máximo uno, con correa corta no extensible y bajo control. No se permite arnés de cintura.",
+          "Carritos de bebé permitidos con precaución; no se puede correr con perro y carrito a la vez.",
+          "En zonas de hierba o bosque, cuidado con garrapatas (enfermedad de Lyme).",
+          "Cede el paso a otros usuarios del camino."
         ]
       },
       "map": {
@@ -178,25 +187,25 @@
       "facilities": {
         "bullets": [
           "No hay baños, agua ni guarda-bicis disponibles en el recorrido.",
-          "Hay algún bar cerca (El Molino).",
+          "Hay un bar cerca (El Molino).",
           "Si se dejan mochilas, es bajo la responsabilidad de cada corredor."
         ]
       },
       "gettingThere": {
-        "start": "Playa Park, Ciudad Real. Punto exacto de encuentro pendiente de confirmar.",
+        "start": "Playa Park, Ciudad Real. Encuentro en la zona de salida marcada en el mapa.",
         "publicTransport": [],
         "onFoot": [],
         "byCar": []
       },
       "postRunCoffee": {
         "name": "",
-        "text": "Pendiente de confirmar."
+        "text": ""
       },
       "footer": {
         "sponsors": [
           {
             "name": "Cirineos Running Club",
-            "logoUrl": "/5k-verde/assets/logo-cirineos.png",
+            "logoUrl": "/5k-verde/assets/logo-cirineos.webp",
             "url": "https://cirineosrunningclub.es/"
           }
         ],

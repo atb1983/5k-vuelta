@@ -1,0 +1,30 @@
+import { FiveKVerdeAttendanceIntent } from '../models/FiveKVerdeAttendanceIntent.mjs';
+
+export function createAttendanceRepo(Model = FiveKVerdeAttendanceIntent) {
+  return {
+    listMine(courseSlug, normalizedRunnerId, fromDate) {
+      return Model.find({ courseSlug, normalizedRunnerId, date: { $gte: fromDate } })
+        .sort({ date: 1, createdAt: 1 }).lean();
+    },
+    upsert({ courseSlug, date, runnerId, normalizedRunnerId, displayName }) {
+      return Model.findOneAndUpdate(
+        { courseSlug, date, normalizedRunnerId },
+        { $set: { runnerId, normalizedRunnerId, displayName }, $setOnInsert: { courseSlug, date } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+    },
+    deleteMine(courseSlug, date, normalizedRunnerId) {
+      return Model.deleteOne({ courseSlug, date, normalizedRunnerId });
+    },
+    async countByDates(courseSlug, dates) {
+      if (!Array.isArray(dates) || !dates.length) return new Map();
+      const rows = await Model.aggregate([
+        { $match: { courseSlug, date: { $in: dates } } },
+        { $group: { _id: '$date', count: { $sum: 1 } } },
+      ]);
+      return new Map(rows.map((r) => [String(r._id), Number(r.count) || 0]));
+    },
+  };
+}
+
+export const attendanceRepo = createAttendanceRepo();

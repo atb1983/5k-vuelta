@@ -18,10 +18,6 @@ services:
         generateValue: true
       - key: FIVEK_VERDE_FIELD_TOKEN_SECRET
         generateValue: true
-      - key: FIVEK_VERDE_VOLUNTEER_PIN
-        sync: false
-      - key: FIVEK_VERDE_ADMIN_PIN
-        sync: false
       - key: FIVEK_VERDE_VOLUNTEER_EMAIL
         sync: false
       - key: FIVEK_VERDE_RATE_LIMIT_STORE

@@ -4,7 +4,7 @@
 
 - Pages: `/5k-verde`
 - API: `/api/5k-verde`
-- Database: `5k-verde` (separate from Trip Dialed; override with `FIVEK_VERDE_MONGO_DB`)
+- Database: `5k-verde` in production, `5k-verde-dev` in local/dev (separate from Trip Dialed; override with `FIVEK_VERDE_MONGO_DB`)
 - Collections: `fivek_verde_users`, `fivek_verde_events`, `fivek_verde_audit_logs`, `fivek_verde_rate_limits` (only with shared limiter store)
 - Course content: `5k-verde/data/course-config.json`
 - Spec: `docs/5k-verde-spec.md`
@@ -16,8 +16,6 @@ Set these in the Render service environment (never commit real values):
 ```env
 FIVEK_VERDE_JWT_SECRET=<long random secret>
 FIVEK_VERDE_FIELD_TOKEN_SECRET=<separate long random secret>
-FIVEK_VERDE_VOLUNTEER_PIN=<strong PIN>
-FIVEK_VERDE_ADMIN_PIN=<separate strong PIN>
 FIVEK_VERDE_VOLUNTEER_EMAIL=<volunteer form recipient>
 TURNSTILE_SECRET_KEY=<Cloudflare Turnstile secret>
 TURNSTILE_SITE_KEY=<Cloudflare Turnstile site key>
@@ -52,16 +50,16 @@ FIVEK_VERDE_AUDIT_RETENTION_DAYS=180
 ```
 
 Notes:
-- 5K Verde uses its own MongoDB database (`5k-verde` by default) on the same MongoDB deployment as Trip Dialed. It does not read or write Trip Dialed collections. `FIVEK_VERDE_MONGO_DB` overrides the database name.
+- 5K Verde uses its own MongoDB database (`5k-verde` by default). By default it connects using the main app Mongo URI; set `FIVEK_VERDE_MONGO_URI` to use a dedicated Mongo deployment for 5K Verde. It does not read or write Trip Dialed collections. `FIVEK_VERDE_MONGO_DB` overrides the database name.
 - `FIVEK_VERDE_ADMIN_EMAIL` is not read; use `FIVEK_VERDE_VOLUNTEER_EMAIL` (fallback: `ADMIN_EMAIL`).
-- Field login needs `FIVEK_VERDE_VOLUNTEER_PIN` and/or `FIVEK_VERDE_ADMIN_PIN`. If both are missing, `/api/5k-verde/volunteer-auth/verify` returns `503 FIELD_AUTH_NOT_CONFIGURED` and the page shows that message. Add a PIN to `.env` and restart the server.
+- Field/admin access uses a normal logged-in 5K Verde account with the appropriate role (volunteer, director, or admin). There is no PIN-based field login.
 - If `TURNSTILE_SECRET_KEY` or `TURNSTILE_SITE_KEY` is missing in production, register/forgot-password/volunteer fail closed. In local development, if the secret is set but `TURNSTILE_SITE_KEY` is missing, `/api/5k-verde/config` exposes Cloudflare's test site key (`1x00000000000000000000AA`) so the widget renders, and server verification is skipped for that half-configured development mode. Production requires both real keys.
 - `NODE_ENV=production` enables `secure` cookies.
 - Wallet passes are optional. If Apple or Google credentials are missing, the matching button is hidden; `/5k-verde/me` still shows the QR and PNG download. The Google Generic pass class named by `FIVEK_VERDE_GOOGLE_WALLET_CLASS_ID` must exist in Google Wallet Console. Apple signing uses the `openssl` CLI to create the PKCS#7 detached signature.
 - Rate limits use memory per instance by default. Set `FIVEK_VERDE_RATE_LIMIT_STORE=mongo` for a shared Mongo store (`fivek_verde_rate_limits`, TTL on `resetAt`). If Mongo is not connected, the limiter falls back to memory.
 - Audit logs are kept indefinitely unless pruned. `FIVEK_VERDE_AUDIT_RETENTION_DAYS` (default 180) sets the retention window for `POST /api/5k-verde/admin/audit-logs/prune`; the endpoint requires an admin field token and CSRF. Run it on a schedule (Render cron job or manual operation); `createdAt` is indexed for pruning.
 - Operational logs use `[OPERATIONAL]` with events `5kverde.*`. They never include runner IDs, emails, tokens, passwords or coordinates. Password reset and volunteer emails are built by `5k-verde/server/services/email.service.mjs` with escaped HTML.
-- Rotate PINs and secrets with the process in `docs/runbooks/secret-rotation.md`; existing user sessions become invalid only when a user changes/resets their password (`sessionVersion`).
+- Rotate secrets with the process in `docs/runbooks/secret-rotation.md`; existing user sessions become invalid only when a user changes/resets their password (`sessionVersion`).
 
 ## 2. Deploy and smoke check
 
@@ -177,8 +175,8 @@ Run on a phone against a test event before relying on the field UI:
 
 ## 4. Incident response
 
-- **Suspected PIN leak:** rotate `FIVEK_VERDE_VOLUNTEER_PIN` / `FIVEK_VERDE_ADMIN_PIN` and restart. Field tokens expire after 12 h; for immediate revocation rotate `FIVEK_VERDE_FIELD_TOKEN_SECRET` (all field tokens become invalid).
 - **Suspected user session leak:** ask the user to change their password (or use reset); `sessionVersion` invalidates old cookies. Rotating `FIVEK_VERDE_JWT_SECRET` invalidates all user sessions.
+- **Suspected field token secret leak:** rotate `FIVEK_VERDE_FIELD_TOKEN_SECRET` and restart (existing field tokens become invalid). Field access normally relies on the logged-in session role.
 - **Accidental simulated event:** admin simulation publishes an event with fictional runners `SIM01`–`SIM08`. Use an admin correction to fix its data, or remove it with the normal maintenance procedure for test events.
 - **Abuse / rate limiting:** by default buckets are in memory per instance and restarting clears them. Set `FIVEK_VERDE_RATE_LIMIT_STORE=mongo` for multi-instance deployments; the store falls back to memory if Mongo is not connected.
 - **Turnstile outage:** registration/forgot-password/volunteer return generic errors/fail closed; users can still log in and view results.

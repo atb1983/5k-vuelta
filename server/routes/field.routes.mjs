@@ -4,7 +4,6 @@ import { createSimpleRateLimit } from '../middleware/rate-limit.mjs';
 import { createRateLimitStore } from '../middleware/rate-limit-store.mjs';
 import { syncEventSchema, adminEventUpdateSchema, isValidCalendarDate } from '../schemas/sync.schemas.mjs';
 import { createFieldAuthMiddleware } from '../middleware/field-auth.mjs';
-import { signFieldToken, verifyPin, isFieldAuthConfigured } from '../services/field-auth.service.mjs';
 import { syncEventDraft, assertUniqueFinishers, buildFinisherDocs, safeName } from '../services/sync.service.mjs';
 import { recalcAllStats } from '../services/recalc.service.mjs';
 import { eventsRepo } from '../repositories/events.repo.mjs';
@@ -15,6 +14,8 @@ import { seedSimulatedRunners } from '../services/simulate.service.mjs';
 import { newsRepo } from '../repositories/news.repo.mjs';
 import { volunteerRosterRepo } from '../repositories/volunteer-roster.repo.mjs';
 import { volunteerRepo } from '../repositories/volunteer.repo.mjs';
+import { volunteerRequestsRepo } from '../repositories/volunteer-requests.repo.mjs';
+import { attendanceRepo } from '../repositories/attendance.repo.mjs';
 import { buildRosterDates } from '../services/volunteer-roster.service.mjs';
 import { buildResultsReadyEmail } from '../services/email.service.mjs';
 import { FiveKVerdeEventStatus } from '../models/FiveKVerdeEventStatus.mjs';
@@ -22,10 +23,6 @@ import { FiveKVerdeEvent } from '../models/FiveKVerdeEvent.mjs';
 import { loadCourses } from '../services/courses.service.mjs';
 import { getFiveKDb } from '../db.mjs';
 
-const verifyPinSchema = z.object({
-  pin: z.string().min(1).max(100),
-  operatorRunnerId: z.string().trim().max(20).optional().default(''),
-});
 const auditQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional().default(50),
 });
@@ -84,36 +81,8 @@ export function createFieldRoutes(deps = {}) {
   const { requireFieldAuth, requireAdminFieldAuth, requireRaceDirectorFieldAuth } = createFieldAuthMiddleware(env);
   const rateStore = createRateLimitStore(env);
   const onRateLimited = () => logFiveKEvent('rate_limit.blocked', { code: 'RATE_LIMITED' });
-  const pinLimit = createSimpleRateLimit({ windowMs: 15 * 60_000, max: 20, keyPrefix: '5kv-pin', store: rateStore, onLimited: onRateLimited });
   const syncLimit = createSimpleRateLimit({ windowMs: 60_000, max: 30, keyPrefix: '5kv-sync', store: rateStore, onLimited: onRateLimited });
   const adminLimit = createSimpleRateLimit({ windowMs: 60_000, max: 60, keyPrefix: '5kv-admin', store: rateStore, onLimited: onRateLimited });
-
-  router.post('/volunteer-auth/verify', pinLimit, async (req, res) => {
-    const parsed = verifyPinSchema.safeParse(req.body || {});
-    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
-    if (!isFieldAuthConfigured(env)) {
-      logFiveKEvent('field.auth_not_configured', { code: 'FIELD_AUTH_NOT_CONFIGURED' });
-      return res.status(503).json({ ok: false, error: 'FIELD_AUTH_NOT_CONFIGURED' });
-    }
-    const hit = verifyPin(parsed.data.pin, env);
-    if (!hit) return res.status(401).json({ ok: false, error: 'INVALID_PIN' });
-    try {
-      const operatorRunnerId = String(parsed.data.operatorRunnerId || '').trim();
-      let operator = null;
-      if (operatorRunnerId) {
-        const u = await usersRepo.findByNormalizedRunnerId(operatorRunnerId.toLowerCase());
-        if (u) operator = { runnerId: u.runnerId, displayName: safeName(u) };
-      }
-      const token = signFieldToken({
-        scope: hit.scope,
-        runnerId: operatorRunnerId,
-        exp: Date.now() + (1000 * 60 * 60 * 12), // 12h
-      }, env);
-      return res.json({ ok: true, token, scope: hit.scope, expiresInSeconds: 43200, operator });
-    } catch {
-      return res.status(500).json({ ok: false, error: 'FIELD_AUTH_CONFIG_ERROR' });
-    }
-  });
 
   router.get('/field/runners', requireFieldAuth, async (_req, res) => {
     try {
@@ -943,15 +912,26 @@ export function createFieldRoutes(deps = {}) {
     try {
       const courseSlug = String(req.query?.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
       const docs = await volunteerRepo.list(courseSlug);
+      const runnerIds = [...new Set(docs.map((v) => String(v.normalizedRunnerId || '').trim().toLowerCase()).filter(Boolean))];
+      const users = runnerIds.length
+        ? await usersRepo.findByNormalizedRunnerIds(runnerIds, { runnerId: 1, email: 1, firstName: 1, lastName: 1, showFullName: 1 })
+        : [];
+      const userById = new Map((Array.isArray(users) ? users : []).map((u) => [String(u.runnerId || '').trim().toLowerCase(), u]));
       return res.json({
         ok: true,
         courseSlug,
-        volunteers: docs.map((v) => ({
-          id: String(v._id || ''),
-          runnerId: v.runnerId || '',
-          name: v.name || '',
-          defaultRole: v.defaultRole || 'Voluntario',
-        })),
+        volunteers: docs.map((v) => {
+          const u = userById.get(String(v.normalizedRunnerId || '').trim().toLowerCase());
+          const fullName = [u?.firstName, u?.lastName].filter(Boolean).join(' ').trim();
+          return {
+            id: String(v._id || ''),
+            runnerId: v.runnerId || '',
+            name: v.name || '',
+            defaultRole: v.defaultRole || 'Voluntario',
+            email: String(u?.email || '').trim(),
+            publicName: fullName || '',
+          };
+        }),
       });
     } catch {
       return res.status(500).json({ ok: false, error: 'VOLUNTEERS_FAILED' });
@@ -1069,7 +1049,7 @@ export function createFieldRoutes(deps = {}) {
       const courseSlug = String(req.query?.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
       const today = new Date().toISOString().slice(0, 10);
       const entries = await volunteerRosterRepo.listFrom(courseSlug, today);
-      const dates = await buildRosterDates(entries);
+      const dates = await buildRosterDates(entries, { includeEmail: true });
       return res.json({ ok: true, courseSlug, today, dates });
     } catch {
       return res.status(500).json({ ok: false, error: 'ROSTER_FAILED' });
@@ -1147,6 +1127,211 @@ export function createFieldRoutes(deps = {}) {
       return res.json({ ok: true });
     } catch {
       return res.status(500).json({ ok: false, error: 'ROSTER_DELETE_FAILED' });
+    }
+  });
+
+  // Volunteer self-requests (logged-in volunteer): "I can help on date X"
+  const volunteerRequestSchema = z.object({
+    courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
+    date: z.string().trim().refine(isValidCalendarDate, { message: 'INVALID_DATE' }),
+    note: z.string().trim().max(280).optional().default(''),
+  });
+  const volunteerRequestStatusSchema = z.object({
+    status: z.enum(['accepted', 'declined']),
+    reviewNote: z.string().trim().max(500).optional().default(''),
+  });
+
+  router.get('/volunteer-requests/mine', requireFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const courseSlug = String(req.query?.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+      const runnerId = String(req.fivekField?.runnerId || '').trim();
+      if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
+      const today = new Date().toISOString().slice(0, 10);
+      const requests = await volunteerRequestsRepo.listMine(courseSlug, runnerId.toLowerCase(), today);
+      return res.json({ ok: true, requests: requests.map((r) => ({ id: String(r._id), date: r.date, status: r.status, note: r.note || '', reviewNote: r.reviewNote || '' })) });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'VOLUNTEER_REQUESTS_FAILED' });
+    }
+  });
+
+  router.post('/volunteer-requests', requireFieldAuth, adminLimit, async (req, res) => {
+    const parsed = volunteerRequestSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    const courseSlug = parsed.data.courseSlug.trim().toLowerCase() || 'ciudad-real-playa-park';
+    const today = new Date().toISOString().slice(0, 10);
+    if (parsed.data.date < today) return res.status(400).json({ ok: false, error: 'PAST_DATE_NOT_ALLOWED' });
+    const runnerId = String(req.fivekField?.runnerId || '').trim();
+    if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
+    try {
+      const user = await usersRepo.findByNormalizedRunnerId(runnerId.toLowerCase(), { runnerId: 1, firstName: 1, lastName: 1, isVolunteer: 1 });
+      if (!user || user.isVolunteer !== true) return res.status(403).json({ ok: false, error: 'VOLUNTEER_ONLY' });
+      const displayName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || `@${user.runnerId || runnerId}`;
+      const doc = await volunteerRequestsRepo.upsertPending({
+        courseSlug,
+        date: parsed.data.date,
+        runnerId: String(user.runnerId || runnerId),
+        normalizedRunnerId: String(user.runnerId || runnerId).toLowerCase(),
+        displayName,
+        note: parsed.data.note || '',
+      });
+      return res.status(201).json({ ok: true, request: { id: String(doc._id), date: doc.date, status: doc.status } });
+    } catch (err) {
+      if (err?.code === 11000) return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_EXISTS' });
+      return res.status(500).json({ ok: false, error: 'VOLUNTEER_REQUEST_CREATE_FAILED' });
+    }
+  });
+
+  router.delete('/volunteer-requests/mine', requireFieldAuth, adminLimit, async (req, res) => {
+    const parsed = volunteerRequestSchema.pick({ courseSlug: true, date: true }).safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    const courseSlug = parsed.data.courseSlug.trim().toLowerCase() || 'ciudad-real-playa-park';
+    const runnerId = String(req.fivekField?.runnerId || '').trim();
+    if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
+    try {
+      const existing = await volunteerRequestsRepo.findMineOne?.(courseSlug, parsed.data.date, runnerId.toLowerCase());
+      if (existing?.status === 'accepted') {
+        return res.status(409).json({ ok: false, error: 'ACCEPTED_REQUEST_CONTACT_ADMIN' });
+      }
+      await volunteerRequestsRepo.deleteMine(courseSlug, parsed.data.date, runnerId.toLowerCase());
+      return res.json({ ok: true });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'VOLUNTEER_REQUEST_DELETE_FAILED' });
+    }
+  });
+
+  // Attendance intent ("Me apunto" / planner sync). Any logged-in user.
+  const attendanceSchema = z.object({
+    courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
+    date: z.string().trim().refine(isValidCalendarDate, { message: 'INVALID_DATE' }),
+  });
+
+  router.get('/attendance/mine', requireFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const courseSlug = String(req.query?.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+      const runnerId = String(req.fivekField?.runnerId || '').trim();
+      if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
+      const today = new Date().toISOString().slice(0, 10);
+      const items = await attendanceRepo.listMine(courseSlug, runnerId.toLowerCase(), today);
+      return res.json({ ok: true, dates: items.map((r) => r.date) });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'ATTENDANCE_FAILED' });
+    }
+  });
+
+  router.post('/attendance', requireFieldAuth, adminLimit, async (req, res) => {
+    const parsed = attendanceSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    const courseSlug = parsed.data.courseSlug.trim().toLowerCase() || 'ciudad-real-playa-park';
+    const today = new Date().toISOString().slice(0, 10);
+    if (parsed.data.date < today) return res.status(400).json({ ok: false, error: 'PAST_DATE_NOT_ALLOWED' });
+    const runnerId = String(req.fivekField?.runnerId || '').trim();
+    if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
+    try {
+      const user = await usersRepo.findByNormalizedRunnerId(runnerId.toLowerCase(), { runnerId: 1, firstName: 1, lastName: 1 });
+      if (!user) return res.status(404).json({ ok: false, error: 'USER_NOT_FOUND' });
+      const displayName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || `@${user.runnerId || runnerId}`;
+      await attendanceRepo.upsert({
+        courseSlug,
+        date: parsed.data.date,
+        runnerId: String(user.runnerId || runnerId),
+        normalizedRunnerId: String(user.runnerId || runnerId).toLowerCase(),
+        displayName,
+      });
+      return res.status(201).json({ ok: true });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'ATTENDANCE_CREATE_FAILED' });
+    }
+  });
+
+  router.delete('/attendance/mine', requireFieldAuth, adminLimit, async (req, res) => {
+    const parsed = attendanceSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    const courseSlug = parsed.data.courseSlug.trim().toLowerCase() || 'ciudad-real-playa-park';
+    const runnerId = String(req.fivekField?.runnerId || '').trim();
+    if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
+    try {
+      await attendanceRepo.deleteMine(courseSlug, parsed.data.date, runnerId.toLowerCase());
+      return res.json({ ok: true });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'ATTENDANCE_DELETE_FAILED' });
+    }
+  });
+
+  router.get('/admin/attendance/counts', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const courseSlug = String(req.query?.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+      const dates = String(req.query?.dates || '').split(',').map((s) => s.trim().slice(0, 10)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 20);
+      const counts = await attendanceRepo.countByDates(courseSlug, dates);
+      return res.json({ ok: true, counts: Object.fromEntries(counts.entries()) });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'ATTENDANCE_COUNTS_FAILED' });
+    }
+  });
+
+  router.get('/admin/volunteer-requests', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const courseSlug = String(req.query?.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+      const today = new Date().toISOString().slice(0, 10);
+      const requests = await volunteerRequestsRepo.listPending(courseSlug, today);
+      const runnerIds = [...new Set(requests.map((r) => String(r.normalizedRunnerId || '').trim().toLowerCase()).filter(Boolean))];
+      const users = runnerIds.length ? await usersRepo.findByNormalizedRunnerIds(runnerIds, { runnerId: 1, email: 1, firstName: 1, lastName: 1 }) : [];
+      const emailById = new Map((Array.isArray(users) ? users : []).map((u) => [String(u.runnerId || '').toLowerCase(), String(u.email || '').trim()]));
+      return res.json({ ok: true, requests: requests.map((r) => ({
+        id: String(r._id),
+        date: r.date,
+        runnerId: r.runnerId || '',
+        displayName: r.displayName || '',
+        email: emailById.get(String(r.normalizedRunnerId || r.runnerId || '').toLowerCase()) || '',
+        note: r.note || '',
+        reviewNote: r.reviewNote || '',
+        status: r.status,
+        createdAt: r.createdAt,
+      })) });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'VOLUNTEER_REQUESTS_FAILED' });
+    }
+  });
+
+  router.patch('/admin/volunteer-requests/:id', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
+    const parsedId = rosterIdSchema.safeParse(req.params.id);
+    if (!parsedId.success) return res.status(400).json({ ok: false, error: 'INVALID_ID' });
+    const parsed = volunteerRequestStatusSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const updated = await volunteerRequestsRepo.setStatus(parsedId.data, parsed.data.status, req.fivekField?.runnerId || '', parsed.data.reviewNote || '');
+      if (!updated) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      // When accepted, add to roster and ensure volunteer exists in team.
+      if (parsed.data.status === 'accepted') {
+        const entry = {
+          courseSlug: updated.courseSlug,
+          date: updated.date,
+          role: 'Voluntario',
+          runnerId: updated.runnerId || '',
+          normalizedRunnerId: updated.normalizedRunnerId || '',
+          name: '',
+          createdByRunnerId: req.fivekField?.runnerId || '',
+        };
+        const duplicate = await volunteerRosterRepo.findDuplicate(entry).catch(() => null);
+        if (!duplicate) await volunteerRosterRepo.create(entry).catch(() => null);
+
+        if (entry.runnerId) {
+          const teamDup = await volunteerRepo.findDuplicate({ courseSlug: updated.courseSlug, normalizedRunnerId: entry.normalizedRunnerId, normalizedName: '' }).catch(() => null);
+          if (!teamDup) {
+            await volunteerRepo.create({
+              courseSlug: updated.courseSlug,
+              runnerId: entry.runnerId,
+              normalizedRunnerId: entry.normalizedRunnerId,
+              name: '',
+              normalizedName: '',
+              defaultRole: 'Voluntario',
+              createdByRunnerId: req.fivekField?.runnerId || '',
+            }).catch(() => null);
+          }
+        }
+      }
+      return res.json({ ok: true, request: { id: String(updated._id), status: updated.status } });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'VOLUNTEER_REQUEST_UPDATE_FAILED' });
     }
   });
 

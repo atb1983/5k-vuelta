@@ -8,18 +8,18 @@
   <meta name="theme-color" content="#1f7a45">
   <link rel="icon" href="/5k-verde/img/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/5k-verde/css/fivek-verde.css">
-  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t='dark';}document.documentElement.dataset.theme=t;}catch(e){}})();</script>
+  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t='dark';}document.documentElement.dataset.theme=t;}catch(e){}document.documentElement.dataset.auth='guest';})();</script>
 </head>
 <body>
   <a class="vk-skip" href="#main">Saltar al contenido</a>
   <header class="vk-header">
-    <a class="vk-brand" href="/5k-verde/" aria-label="5K La Vuelta Verde"><img class="vk-brand-mark" src="/5k-verde/img/logo.svg" alt="" width="36" height="36" aria-hidden="true"><span>La Vuelta Verde</span></a>
+    <a class="vk-brand" href="/5k-verde/" aria-label="5K La Vuelta Verde"><img decoding="async" class="vk-brand-mark" src="/5k-verde/img/logo.svg" alt="" width="36" height="36" aria-hidden="true"><span>La Vuelta Verde</span></a>
     <nav class="vk-nav" aria-label="Principal">
       <a href="/5k-verde/">Inicio</a>
       <a href="/5k-verde/activities" hidden>Actividades</a>
       <a href="/5k-verde/challenges" hidden>Retos</a>
       <a href="/5k-verde/qr" hidden>QR</a>
-      <details class="vk-nav-more">
+      <details class="vk-nav-more" open>
         <summary class="vk-nav-more-btn">Más<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary>
         <div class="vk-nav-more-panel">
           <a href="/5k-verde/courses">Recorridos</a>
@@ -75,7 +75,7 @@
 
     <section class="vk-card vk-tab-panel" id="tab-datos" role="tabpanel" data-tab-panel="datos" hidden>
       <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>Mis datos</h2>
-      <form id="profile-form" class="vk-form">
+      <form id="profile-form" class="vk-form" method="post">
         <div class="vk-form-grid">
           <label>Nombre<input id="profile-first" name="firstName"></label>
           <label>Apellidos<input id="profile-last" name="lastName"></label>
@@ -91,7 +91,7 @@
 
     <section class="vk-card vk-tab-panel" id="tab-seguridad" role="tabpanel" data-tab-panel="seguridad" hidden>
       <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span>Seguridad</h2>
-      <form id="password-form" class="vk-form">
+      <form id="password-form" class="vk-form" method="post">
         <label>Contraseña actual<input id="current-password" name="currentPassword" type="password" required></label>
         <label>Nueva contraseña<input id="new-password" name="newPassword" type="password" minlength="8" required></label>
         <p id="password-msg" class="vk-help" role="status" aria-live="polite"></p>
@@ -107,7 +107,7 @@
 <footer class="vk-footer">
   <section class="vk-footer-block" aria-label="Patrocinadores">
     <p class="vk-footer-title">Colaboran</p>
-    <div class="vk-sponsors" id="vk-sponsors"><a href="https://trip-dialed-app.onrender.com/" target="_blank" rel="noopener noreferrer"><img src="/5k-verde/assets/trip-dialer-logo.svg" alt="Trip Dialer"></a></div>
+    <div class="vk-sponsors" id="vk-sponsors"><a href="https://trip-dialed-app.onrender.com/" target="_blank" rel="noopener noreferrer"><img decoding="async" loading="lazy" src="/5k-verde/assets/trip-dialer-logo.svg" alt="Trip Dialer"></a></div>
   </section>
   <nav class="vk-footer-links" aria-label="Enlaces legales">
     <a href="/5k-verde/contact">Contacto</a>

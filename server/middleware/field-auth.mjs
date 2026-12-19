@@ -1,12 +1,5 @@
-import { verifyFieldToken } from '../services/field-auth.service.mjs';
 import { verifyUserToken, isTokenValidForUser } from '../services/auth.service.mjs';
 import { usersRepo } from '../repositories/users.repo.mjs';
-
-function getBearer(req) {
-  const h = String(req.headers?.authorization || '');
-  if (h.toLowerCase().startsWith('bearer ')) return h.slice(7).trim();
-  return '';
-}
 
 function getCookie(req, name) {
   const header = String(req.headers?.cookie || '');
@@ -20,12 +13,6 @@ function getCookie(req, name) {
 export function createFieldAuthMiddleware(env) {
   const resolveEnv = () => env || process.env;
   async function requireFieldAuth(req, res, next) {
-    const token = getBearer(req);
-    const payload = verifyFieldToken(token, resolveEnv());
-    if (payload) {
-      req.fivekField = payload;
-      return next();
-    }
     // Allow a logged-in site user with volunteer/admin/race-director role (no PIN).
     try {
       const sessionToken = getCookie(req, '5kverde_session');
@@ -42,12 +29,6 @@ export function createFieldAuthMiddleware(env) {
     return res.status(401).json({ ok: false, error: 'UNAUTHORIZED' });
   }
   async function requireAdminFieldAuth(req, res, next) {
-    const token = getBearer(req);
-    const payload = verifyFieldToken(token, resolveEnv());
-    if (payload && payload.scope === 'admin') {
-      req.fivekField = payload;
-      return next();
-    }
     // Allow a logged-in site user with isAdmin=true to use admin endpoints without a field PIN.
     try {
       const sessionToken = getCookie(req, '5kverde_session');
@@ -63,12 +44,6 @@ export function createFieldAuthMiddleware(env) {
     return res.status(401).json({ ok: false, error: 'UNAUTHORIZED' });
   }
   async function requireRaceDirectorFieldAuth(req, res, next) {
-    const token = getBearer(req);
-    const payload = verifyFieldToken(token, resolveEnv());
-    if (payload && (payload.scope === 'admin' || payload.scope === 'race_director')) {
-      req.fivekField = payload;
-      return next();
-    }
     try {
       const sessionToken = getCookie(req, '5kverde_session');
       const session = verifyUserToken(sessionToken, resolveEnv());

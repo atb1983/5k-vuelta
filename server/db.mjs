@@ -6,7 +6,10 @@ let fiveKConnection = null;
 
 export function getFiveKDbName(env = process.env) {
   const configured = String(env?.FIVEK_VERDE_MONGO_DB || '').trim();
-  return configured || DEFAULT_FIVEK_VERDE_DB_NAME;
+  if (configured) return configured;
+  // Local/dev must not touch production data: use 5k-verde-dev unless prod.
+  const isProd = String(env?.NODE_ENV || '').trim().toLowerCase() === 'production';
+  return isProd ? DEFAULT_FIVEK_VERDE_DB_NAME : `${DEFAULT_FIVEK_VERDE_DB_NAME}-dev`;
 }
 
 export function getFiveKConnection() {

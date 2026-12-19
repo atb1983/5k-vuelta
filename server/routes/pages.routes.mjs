@@ -28,22 +28,34 @@ function configuredCourses() {
 export function createPageRoutes(_deps = {}) {
   const router = express.Router();
   const page = (file) => (_req, res) => res.sendFile(path.join(webDir, file));
-  const def = () => encodeURIComponent(defaultCourseSlug());
-  // Landing = the 5K home page. The course page is one click away.
+  // Landing = the 5K home page. Canonical URLs never include a course slug.
   router.get('/', page('index.html'));
-  router.get('/results', (_req, res) => res.redirect(302, `/5k-verde/course/${def()}/results/`));
-  router.get('/results/latest', (_req, res) => res.redirect(302, `/5k-verde/course/${def()}/results/latest`));
-  router.get('/results/:date', (req, res) => res.redirect(302, `/5k-verde/course/${def()}/results/${encodeURIComponent(req.params.date)}/`));
+  router.get('/course', page('course.html'));
+  router.get('/course/', page('course.html'));
+  router.get('/results', page('events.html'));
+  router.get('/results/', page('events.html'));
+  router.get('/results/latest', page('event-detail.html'));
+  router.get('/results/latest/', page('event-detail.html'));
+  router.get('/results/:date', page('event-detail.html'));
+  router.get('/results/:date/', page('event-detail.html'));
   router.get('/events', (_req, res) => res.redirect(301, '/5k-verde/results/'));
   router.get('/events/:editionNumber', page('event-detail.html'));
-  router.get('/course', (_req, res) => res.redirect(302, `/5k-verde/course/${def()}/`));
-  router.get('/course/:slug', page('course.html'));
-  router.get('/course/:slug/', page('course.html'));
-  router.get('/course/:slug/results', page('events.html'));
-  router.get('/course/:slug/results/', page('events.html'));
-  router.get('/course/:slug/results/latest', page('event-detail.html'));
-  router.get('/course/:slug/results/:date', page('event-detail.html'));
-  router.get('/course/:slug/results/:date/', page('event-detail.html'));
+  router.get('/news', page('news.html'));
+  router.get('/news/', page('news.html'));
+  router.get('/walk', page('walk.html'));
+  router.get('/walk/', page('walk.html'));
+  // Legacy slug URLs: hide the course slug and keep one canonical path.
+  router.get('/course/:slug', (_req, res) => res.redirect(301, '/5k-verde/course/'));
+  router.get('/course/:slug/', (_req, res) => res.redirect(301, '/5k-verde/course/'));
+  router.get('/course/:slug/results', (_req, res) => res.redirect(301, '/5k-verde/results/'));
+  router.get('/course/:slug/results/', (_req, res) => res.redirect(301, '/5k-verde/results/'));
+  router.get('/course/:slug/results/latest', (_req, res) => res.redirect(301, '/5k-verde/results/latest'));
+  router.get('/course/:slug/results/:date', (req, res) => res.redirect(301, `/5k-verde/results/${encodeURIComponent(req.params.date)}/`));
+  router.get('/course/:slug/results/:date/', (req, res) => res.redirect(301, `/5k-verde/results/${encodeURIComponent(req.params.date)}/`));
+  router.get('/course/:slug/news', (_req, res) => res.redirect(301, '/5k-verde/news/'));
+  router.get('/course/:slug/news/', (_req, res) => res.redirect(301, '/5k-verde/news/'));
+  router.get('/course/:slug/walk', (_req, res) => res.redirect(301, '/5k-verde/walk/'));
+  router.get('/course/:slug/walk/', (_req, res) => res.redirect(301, '/5k-verde/walk/'));
   router.get('/courses', (_req, res) => {
     return res.sendFile(path.join(webDir, 'courses.html'));
   });
@@ -74,12 +86,6 @@ export function createPageRoutes(_deps = {}) {
   router.get('/reset-password/:token', page('reset-password.html'));
   router.get('/volunteer', page('volunteer.html'));
   router.get('/admin', page('admin.html'));
-  router.get('/news', (_req, res) => res.redirect(302, `/5k-verde/course/${def()}/news/`));
-  router.get('/course/:slug/news', page('news.html'));
-  router.get('/course/:slug/news/', page('news.html'));
-  router.get('/walk', (_req, res) => res.redirect(302, `/5k-verde/course/${def()}/walk/`));
-  router.get('/course/:slug/walk', page('walk.html'));
-  router.get('/course/:slug/walk/', page('walk.html'));
   router.get('/about', page('about.html'));
   router.get('/privacy', page('privacy.html'));
   router.get('/cookies', page('cookies.html'));

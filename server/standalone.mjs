@@ -16,13 +16,12 @@ const app = express();
 // Render sits in front of the app; trust one proxy hop so req.ip is the client.
 app.set('trust proxy', 1);
 const port = Number(process.env.PORT || 3010);
-const mongoUri = process.env.MONGO_URI || process.env.MONGO_URI_LOCAL || process.env.MONGODB_URI || '';
+const mongoUri = process.env.FIVEK_VERDE_MONGO_URI || process.env.FIVEK_VERDE_MONGODB_URI || process.env.MONGO_URI || process.env.MONGO_URI_LOCAL || process.env.MONGODB_URI || '';
 if (process.env.NODE_ENV === 'production') {
   const missing = [];
-  if (!mongoUri) missing.push('MONGO_URI');
+  if (!mongoUri) missing.push('FIVEK_VERDE_MONGO_URI or MONGO_URI');
   if (!String(process.env.APP_BASE_URL || '').trim()) missing.push('APP_BASE_URL');
   if (!String(process.env.FIVEK_VERDE_JWT_SECRET || '').trim()) missing.push('FIVEK_VERDE_JWT_SECRET');
-  if (!String(process.env.FIVEK_VERDE_FIELD_TOKEN_SECRET || '').trim()) missing.push('FIVEK_VERDE_FIELD_TOKEN_SECRET');
   if (missing.length) throw new Error(`Missing required production env: ${missing.join(', ')}`);
 }
 
