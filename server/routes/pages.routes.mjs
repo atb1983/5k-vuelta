@@ -49,6 +49,8 @@ export function createPageRoutes(_deps = {}) {
   router.get('/walk/', page('walk.html'));
   router.get('/instalar', page('app.html'));
   router.get('/instalar/', page('app.html'));
+  router.get('/offline', page('offline.html'));
+  router.get('/offline/', page('offline.html'));
   // Legacy slug URLs: hide the course slug and keep one canonical path.
   router.get('/course/:slug', (_req, res) => res.redirect(301, '/5k-verde/course/'));
   router.get('/course/:slug/', (_req, res) => res.redirect(301, '/5k-verde/course/'));

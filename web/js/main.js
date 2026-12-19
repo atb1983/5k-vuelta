@@ -8727,6 +8727,29 @@ if ('serviceWorker' in navigator && location.pathname.startsWith('/5k-verde')) {
   try { initAppInstall(); } catch {}
 }
 
+function initOfflineBanner() {
+  const show = () => {
+    let banner = document.getElementById('vk-offline-banner');
+    if (!navigator.onLine) {
+      if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'vk-offline-banner';
+        banner.setAttribute('role', 'status');
+        banner.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;padding:8px 12px;background:#7a3b1f;color:#fff;font-size:.9rem;text-align:center;';
+        banner.textContent = 'Sin conexión: se mostrarán los datos en caché.';
+        document.body.appendChild(banner);
+      }
+      banner.hidden = false;
+    } else if (banner) {
+      banner.hidden = true;
+    }
+  };
+  window.addEventListener('online', show);
+  window.addEventListener('offline', show);
+  show();
+}
+try { initOfflineBanner(); } catch {}
+
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('#results-help-btn');
   if (!btn) return;

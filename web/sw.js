@@ -1,4 +1,4 @@
-const CACHE = '5k-verde-shell-v318';
+const CACHE = '5k-verde-shell-v319';
 const SHELL = [
   '/5k-verde/',
   '/5k-verde/manifest.webmanifest',
@@ -15,6 +15,7 @@ const SHELL = [
   '/5k-verde/vendor/leaflet/leaflet.js',
   '/5k-verde/course',
   '/5k-verde/instalar',
+  '/5k-verde/offline',
   '/5k-verde/results/',
   '/5k-verde/activities',
   '/5k-verde/challenges',
@@ -108,7 +109,7 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
         }
         return res;
-      }).catch(async () => (await caches.match(req)) || (await caches.match('/5k-verde/')) || Response.error())
+      }).catch(async () => (await caches.match(req)) || (await caches.match('/5k-verde/offline')) || (await caches.match('/5k-verde/')) || Response.error())
     );
   }
 });
