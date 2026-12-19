@@ -1,6 +1,6 @@
 # Especificación técnica y funcional: 5K Verde (aplicación independiente)
 
-## 0. Estado de la auditoría (2026-12-16)
+## 0. Estado de la auditoría (2026-12-19)
 
 Este documento se ha contrastado con el código real de `5k-verde/`. Resumen:
 
@@ -42,6 +42,12 @@ Este documento se ha contrastado con el código real de `5k-verde/`. Resumen:
 - **QR a pantalla completa** (`/qr`): QR grande, nombre, ID y botón de pantalla completa (`/barcode` abre la misma página).
 - **Navegación móvil**: Inicio, Actividades, Retos, QR y Perfil; el resto de enlaces pasan a «Más».
 - **Ritmo y PB de recorrido** en el historial del perfil público y nuevo endpoint autenticado `GET /api/5k-verde/me/stats`.
+
+**Implementado (2026-12-19) — documentación, tests y seguridad**
+- Documentación de cada página en `5k-verde/docs/pages.md`.
+- Auditoría de seguridad de datos de usuario y admin en `5k-verde/docs/security-audit.md`.
+- Flujo de envío de eventos (voluntario, director de carrera, admin) en `5k-verde/docs/event-submission-flow.md`.
+- Tests unitarios para `buildRunnerStats` en `server/services/runner-stats.service.tests.mjs`.
 
 **Pendiente (PR-5KV-14)**
 - Contenido real de contacto, instalaciones, café, transporte y pasos del recorrido (primer patrocinador: Cirineos Running Club).
@@ -511,8 +517,6 @@ El módulo NO se edita en `public/`: se sirve directamente desde `5k-verde/web` 
 # 5K Verde
 FIVEK_VERDE_JWT_SECRET=replace-with-long-random-secret
 FIVEK_VERDE_FIELD_TOKEN_SECRET=replace-with-long-random-secret
-FIVEK_VERDE_VOLUNTEER_PIN=replace-with-strong-pin
-FIVEK_VERDE_ADMIN_PIN=replace-with-strong-pin
 # Destinatario del formulario de voluntariado (si falta, cae a ADMIN_EMAIL)
 FIVEK_VERDE_VOLUNTEER_EMAIL=voluntarios@example.com
 
@@ -701,10 +705,4 @@ Estado: `TODO` / `DOING` / `DONE`.
 - [ ] Revisión legal RGPD/LOPDGDD, cookies y salvaguarda.
 - [ ] Configurar credenciales reales de Apple Wallet y Google Wallet y probar los pases en dispositivos.
 - [x] Limpieza de stubs TODO y revisión de cobertura (E2E completo: 8/8).
-
-**Bloqueos externos restantes para cerrar PR-5KV-14:** tabla oficial licenciada de age grade (fuente/licencia), contenido real de instalaciones/café/transporte/contacto/pasos, revisión legal RGPD/LOPDGDD/cookies/salvaguarda, credenciales reales de Apple/Google Wallet y prueba en dispositivos, despliegue + smoke en Render y configuración de alertas externas sobre `GET /api/5k-verde/health`.
- XHR 
-GET
-http://localhost:3000/api/5k-verde/course/ciudad-real-playa-park
-[HTTP/1.1 404 Not Found 125ms]
 
