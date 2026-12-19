@@ -1,6 +1,6 @@
 # 5K Verde — Deployment and operations runbook
 
-5K Verde is served directly from `5k-verde/` by `server/server.js`:
+5K Verde is served directly by `server/standalone.mjs` (Node 22.12.0):
 
 - Pages: `/5k-verde`
 - API: `/api/5k-verde`
@@ -22,7 +22,7 @@ EMAIL_PROVIDER=resend
 EMAIL_API_KEY=<email provider key>
 EMAIL_FROM="5K Verde <no-reply@example.com>"
 NODE_ENV=production
-APP_BASE_URL=https://trip-dialed-app.onrender.com
+APP_BASE_URL=https://la-vuelta-verde.onrender.com
 
 # Optional: 5K Verde database name. Defaults to 5k-verde (separate from Trip Dialed).
 # FIVEK_VERDE_MONGO_DB=5k-verde
@@ -65,7 +65,7 @@ Notes:
 Run the reusable smoke check after deploy (or against a local server):
 
 ```bash
-node scripts/smoke-5k-verde.mjs https://trip-dialed-app.onrender.com
+FIVEK_VERDE_BASE_URL=https://la-vuelta-verde.onrender.com npm run smoke
 ```
 
 1. Deploy the app normally (Render build + release).
@@ -96,6 +96,13 @@ node 5k-verde/scripts/migrate-to-own-db.mjs --mongo "$MONGO_URI" --source-db tri
 ```
 
 The target defaults to `5k-verde` (or `FIVEK_VERDE_MONGO_DB`). The script refuses to copy when source and target are the same database.
+
+### Render deploy and MongoDB Atlas checks
+
+- Render must use branch `main`, Auto-Deploy **Yes**, Start Command `npm run start:prod` and Node `22.12.0` (`.node-version`, `render.yaml`). Check Deploys/Events to confirm new commits arrive.
+- MongoDB Atlas M0 has no cloud backups. Use `npm run backup` / `scripts/restore-mongo.mjs` and the daily GitHub workflow `.github/workflows/mongo-backup.yml` (see README "Copias de seguridad").
+- Atlas `tlsv1 alert internal error` (alert 80) usually means Render's IP is not in Atlas Network Access. Allow `0.0.0.0/0` or Render's static outbound IPs.
+- The Android APK serves its bundled web shell locally and calls `/api/...` on Render, so the UI still renders during a Render cold start.
 
 ### Correct a published event
 

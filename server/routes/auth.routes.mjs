@@ -65,6 +65,8 @@ function sessionPayload(user, env) {
 
 export function createAuthRoutes(deps = {}) {
   const router = express.Router();
+  // Account and session responses must never be cached by browsers or proxies.
+  router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   const env = deps.env || process.env;
   const requireUser = createRequireUser(env);
   const rateStore = createRateLimitStore(env);

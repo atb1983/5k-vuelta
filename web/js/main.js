@@ -401,6 +401,13 @@ function initMobileBottomNav() {
 let _spaAuthed = null;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function debounce(fn, ms = 120) {
+  let timer = null;
+  return (...args) => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { timer = null; fn(...args); }, ms);
+  };
+}
 
 /* Admin/field tables: clickable column headers, stable across re-renders. */
 const ADMIN_TABLE_SORT_KEY = 'fkv_admin_table_sort_v1';
@@ -1096,6 +1103,7 @@ function syncResultsSortHeaders() {
     if (btn) btn.setAttribute('data-dir', active ? activeDir : '');
   });
 }
+const MILESTONE_COUNTS = new Set([10, 25, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500]);
 function renderEventRows(tbody) {
   if (!tbody) return;
   const query = $('results-search')?.value || '';
@@ -1104,8 +1112,7 @@ function renderEventRows(tbody) {
   tbody.innerHTML = rows.length ? rows.map((f) => {
     const name = f.runnerId ? `<a href="/5k-verde/parkrunner/${encodeURIComponent(f.runnerId)}/">${esc(f.displayName)}</a>` : esc(f.displayName);
     const totalRuns = Number(f.userTotalRunsAtEvent || 0);
-    const milestones = new Set([10,25,50,100,150,200,250,300,350,400,450,500]);
-    const milestone = milestones.has(totalRuns) ? ` ${milestoneBadge(totalRuns)}` : '';
+    const milestone = MILESTONE_COUNTS.has(totalRuns) ? ` ${milestoneBadge(totalRuns)}` : '';
     const timeBadges = `${f.isPB ? ' <span class="vk-badge vk-badge--pb">Mejor marca</span>' : ''}${f.isFirstTimer ? ' <span class="vk-badge vk-badge--first">Primera vez</span>' : ''}`;
     const genderLabels = { Male: 'Hombre', Female: 'Mujer', Other: 'Otro' };
     const genderLabel = genderLabels[f.gender] || f.gender || '';
@@ -1189,7 +1196,9 @@ function renderEventVolunteers(volunteers) {
   }).join('');
 }
 
+let _eventDetailSeq = 0;
 async function loadEventDetail() {
+  const seq = ++_eventDetailSeq;
   const tbody = $('results-tbody');
   const title = $('event-title');
   if (!tbody || !title) return;
@@ -1204,8 +1213,15 @@ async function loadEventDetail() {
     url = `/api/5k-verde/events/${last}?courseSlug=${encodeURIComponent(currentCourseSlug())}`;
   }
   if (!url) return;
-  $('results-search')?.addEventListener('input', () => renderEventRows(tbody));
-  document.querySelectorAll('#results-table thead [data-sort]').forEach((btn) => {
+  const searchInput = $('results-search');
+  if (searchInput && !searchInput.dataset.vkBound) {
+    searchInput.dataset.vkBound = '1';
+    searchInput.addEventListener('input', debounce(() => renderEventRows(tbody), 120));
+  }
+  const sortButtons = document.querySelectorAll('#results-table thead [data-sort]');
+  sortButtons.forEach((btn) => {
+    if (btn.dataset.vkBound) return;
+    btn.dataset.vkBound = '1';
     btn.addEventListener('click', () => {
       const key = btn.getAttribute('data-sort') || 'position';
       const cur = readResultsSort();
@@ -1221,6 +1237,8 @@ async function loadEventDetail() {
     });
   });
   document.querySelectorAll('[data-density]').forEach((btn) => {
+    if (btn.dataset.vkBound) return;
+    btn.dataset.vkBound = '1';
     btn.addEventListener('click', () => {
       const d = btn.getAttribute('data-density') === 'compact' ? 'compact' : 'detailed';
       try { localStorage.setItem(RESULTS_DENSITY_KEY, d); } catch {}
@@ -1230,6 +1248,8 @@ async function loadEventDetail() {
   applyTableDensity(readResultsDensity());
   try {
     const data = await fetchJson(url);
+    // Ignore a slow response from an earlier navigation or event.
+    if (seq !== _eventDetailSeq || !tbody.isConnected) return;
     const ev = data.event;
     const courseLabel = ev.locationName || '5K La Vuelta Verde';
     title.textContent = `${courseLabel} · Edición #${ev.editionNumber} · ${fmtDate(ev.date)}`;
@@ -1246,6 +1266,7 @@ async function loadEventDetail() {
     void renderEventStatusBanner(ev);
     renderEventRows(tbody);
   } catch {
+    if (seq !== _eventDetailSeq || !tbody.isConnected) return;
     title.textContent = 'Quedada no encontrada';
     tbody.innerHTML = '<tr><td colspan="6">No se pudo cargar la quedada.</td></tr>';
   }
@@ -1683,10 +1704,14 @@ async function loadCourse() {
   }
 }
 
-async function getCsrf() {
+let _csrfCache = { token: '', exp: 0 };
+async function getCsrf(force = false) {
+  if (!force && _csrfCache.token && Date.now() < _csrfCache.exp) return _csrfCache.token;
   try {
     const data = await fetchJson('/api/auth/csrf', { credentials: 'same-origin' });
-    return data.csrfToken || data.token || '';
+    const token = data.csrfToken || data.token || '';
+    _csrfCache = { token, exp: token ? Date.now() + 60 * 60 * 1000 : 0 };
+    return token;
   } catch { return ''; }
 }
 
@@ -1731,24 +1756,27 @@ function turnstileToken(containerId) {
   return '';
 }
 
-async function postApi(url, body) {
-  const csrf = await getCsrf();
-  return fetchJson(url, {
-    method: 'POST',
+async function apiWrite(method, url, body) {
+  const send = (csrf) => fetchJson(url, {
+    method,
     credentials: 'same-origin',
     headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
     body: JSON.stringify(body || {}),
   });
+  try {
+    return await send(await getCsrf());
+  } catch (err) {
+    // The CSRF token expires after a long open session (for example a full field day).
+    // Fetch a fresh token once and retry the same write.
+    if (err?.status === 403 && err?.data?.error === 'CSRF_TOKEN_INVALID') {
+      return send(await getCsrf(true));
+    }
+    throw err;
+  }
 }
-async function putApi(url, body) {
-  const csrf = await getCsrf();
-  return fetchJson(url, {
-    method: 'PUT',
-    credentials: 'same-origin',
-    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-    body: JSON.stringify(body || {}),
-  });
-}
+function postApi(url, body) { return apiWrite('POST', url, body); }
+function putApi(url, body) { return apiWrite('PUT', url, body); }
+function patchApi(url, body) { return apiWrite('PATCH', url, body); }
 
 let passwordToggleCount = 0;
 function enhancePasswordToggles() {
@@ -2779,7 +2807,7 @@ function applyAdminPublishedFilters() {
   const empty = $('admin-published-empty');
   if (empty) empty.hidden = !rows.length || shown > 0;
 }
-$('admin-published-search')?.addEventListener('input', applyAdminPublishedFilters);
+$('admin-published-search')?.addEventListener('input', debounce(applyAdminPublishedFilters, 100));
 $('admin-published-filter')?.addEventListener('change', applyAdminPublishedFilters);
 
 let loadPendingServerEvents = async () => {};
@@ -3383,7 +3411,7 @@ async function loadAuditLogs() {
     if (requestId === auditRequest) host.innerHTML = adminRetryHtml('No se pudo cargar la auditoría.', 'audit');
   }
 }
-$('audit-search')?.addEventListener('input', () => renderAuditLogsList(_auditLogsCache));
+$('audit-search')?.addEventListener('input', debounce(() => renderAuditLogsList(_auditLogsCache), 150));
 $('audit-action-filter')?.addEventListener('change', () => renderAuditLogsList(_auditLogsCache));
 
 const FIELD_MODE_KEY = 'fkv_field_mode';
@@ -9178,7 +9206,11 @@ async function loadActivities() {
     _myActivities = Array.isArray(data.history) ? data.history : [];
     _myVolunteerHistory = Array.isArray(data.volunteerHistory) ? data.volunteerHistory : [];
     renderActivities();
-    $('activities-search')?.addEventListener('input', renderActivities);
+    const activitiesSearch = $('activities-search');
+    if (activitiesSearch && !activitiesSearch.dataset.vkBound) {
+      activitiesSearch.dataset.vkBound = '1';
+      activitiesSearch.addEventListener('input', debounce(renderActivities, 120));
+    }
     const volHost = $('activities-volunteer');
     const volSection = $('activities-volunteer-section');
     if (volHost && volSection) {
@@ -10396,7 +10428,9 @@ function _updateNavCurrent(path) {
   });
 }
 
+let _navSeq = 0;
 async function navigateTo(url, push) {
+  const seq = ++_navSeq;
   let u;
   try { u = new URL(url, location.origin); } catch { return; }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
@@ -10413,8 +10447,10 @@ async function navigateTo(url, push) {
   if (u.pathname === location.pathname && u.search === location.search && !u.hash) return;
   try {
     const res = await fetch(u.href, { credentials: 'same-origin' });
+    if (seq !== _navSeq) return;
     if (!res.ok) throw new Error('bad status ' + res.status);
     const html = await res.text();
+    if (seq !== _navSeq) return;
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const newMain = doc.querySelector('main#main') || doc.querySelector('main');
     const curMain = document.querySelector('main#main') || document.querySelector('main');
@@ -10438,7 +10474,7 @@ async function navigateTo(url, push) {
     // scroll top
     window.scrollTo(0, 0);
   } catch (e) {
-    location.href = u.href;
+    if (seq === _navSeq) location.href = u.href;
   }
 }
 

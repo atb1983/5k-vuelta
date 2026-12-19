@@ -23,8 +23,24 @@ Date: 2026-12-19
 - Public runner profile returns stats only.
 - CSRF/origin protection is applied to `/api`.
 - Logs redact sensitive keys.
+- Session cookie is `httpOnly`, `SameSite=Lax`, `Secure` in production, path `/`, 30 days.
+- Auth/account/field/admin API responses send `Cache-Control: no-store`; public GET responses have explicit short TTLs and an in-memory cache cleared on writes.
+- Login, register, reset and field/admin routes have per-IP rate limits; Turnstile is required in production for register, forgot-password and volunteer forms.
+- JSON body limit is 256 KB; malformed JSON returns `400 INVALID_JSON`; errors return JSON without stack traces.
+
+## Transport and browser headers
+
+- `server/middleware/security-headers.mjs` sets on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, a Content-Security-Policy, and HSTS in production.
+- CSP allows only self-hosted shell files, Leaflet tiles (Esri/OpenStreetMap), Cloudflare Turnstile, and the inline theme/UI styles the static pages use. `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'self'`, `form-action 'self'`; production adds `upgrade-insecure-requests`.
+- Static file serving ignores dotfiles; `X-Powered-By` is disabled.
+- The Android APK serves the bundled shell locally (same remote origin) so the UI still renders during a cold start; API calls and cookies still go to the deployed server.
+
+## Backups
+
+- Full backups include password hashes to allow complete restores; files are written with mode `600`, encrypted with AES-256 in GitHub Actions and stored as repository artifacts (private to collaborators). HEADS UP: never commit backup files or share them unencrypted.
 
 ## Remaining checks
 
 - Run integration tests with a real MongoDB instance.
 - Review backup export PII handling before sharing backups externally.
+- Verify the CSP in a real browser/device after each new external integration (Turnstile, tiles, wallet links).

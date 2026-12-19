@@ -92,6 +92,8 @@ function isValidCourseSlug(value) {
 
 export function createFieldRoutes(deps = {}) {
   const router = express.Router();
+  // Field, admin and audit responses are private; disable browser/proxy caching.
+  router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   const env = deps.env || process.env;
   const { requireAnyUser, requireFieldAuth, requireAdminFieldAuth, requireRaceDirectorFieldAuth } = createFieldAuthMiddleware(env);
   const rateStore = createRateLimitStore(env);

@@ -62,6 +62,7 @@ export function createPageRoutes(_deps = {}) {
   router.get('/course/:slug/walk', (_req, res) => res.redirect(301, '/5k-verde/walk/'));
   router.get('/course/:slug/walk/', (_req, res) => res.redirect(301, '/5k-verde/walk/'));
   router.get('/courses', (_req, res) => {
+    res.set('Cache-Control', 'no-cache');
     return res.sendFile(path.join(webDir, 'courses.html'));
   });
   router.get('/parkrunner/:runnerId', page('runner-profile.html'));

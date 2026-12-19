@@ -8,6 +8,7 @@ import { buildPasswordResetEmail, buildVolunteerEmail } from './services/email.s
 import { sendEmail } from './services/email-transport.mjs';
 import { createStandaloneCsrf } from './middleware/csrf-origin.mjs';
 import { createCompression } from './middleware/compress.mjs';
+import { createSecurityHeaders } from './middleware/security-headers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Load 5K-only env. Does not override existing process env values.
@@ -18,17 +19,8 @@ const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
-// Baseline security headers for every response.
-app.use((_req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=()');
-  if (process.env.NODE_ENV === 'production') {
-    res.setHeader('Strict-Transport-Security', 'max-age=15552000');
-  }
-  next();
-});
+// Baseline security headers (CSP, HSTS, nosniff, etc.) for every response.
+app.use(createSecurityHeaders(process.env));
 const port = Number(process.env.PORT || 3010);
 const mongoUri = process.env.FIVEK_VERDE_MONGO_URI || process.env.FIVEK_VERDE_MONGODB_URI || process.env.MONGO_URI || process.env.MONGO_URI_LOCAL || process.env.MONGODB_URI || '';
 if (process.env.NODE_ENV === 'production') {
@@ -63,11 +55,15 @@ app.use('/api/5k-verde', createFiveKVerdeApiRouter({
   },
 }));
 
+// Unknown API paths return JSON instead of an HTML 404 page.
+app.use('/api', (_req, res) => res.status(404).json({ ok: false, error: 'NOT_FOUND' }));
+
 // All 5K assets (including Leaflet) live in the 5K web folder.
 // Cache policy: sw.js must always revalidate; static assets get a short HTTP cache
 // (the service worker handles offline/precaching); HTML is served with no-cache.
 app.use('/5k-verde', express.static(path.resolve(__dirname, '../web'), {
   index: false,
+  dotfiles: 'ignore',
   setHeaders(res, filePath) {
     const base = path.basename(String(filePath || ''));
     if (base === 'sw.js') {
@@ -86,6 +82,19 @@ app.get('/', (_req, res) => res.redirect(302, '/5k-verde/'));
 const apkDownloadUrl = String(process.env.FIVEK_VERDE_APK_URL || 'https://github.com/atb1983/5k-vuelta/releases/latest').trim();
 app.get('/app', (_req, res) => res.redirect(302, apkDownloadUrl));
 app.get('/healthz', (_req, res) => res.status(200).json({ ok: true, app: '5k-la-vuelta-verde' }));
+
+// Final error handler: JSON only, no stack traces or HTML error pages.
+app.use((err, req, res, _next) => {
+  if (res.headersSent) return;
+  if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+    return res.status(400).json({ ok: false, error: 'INVALID_JSON' });
+  }
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ ok: false, error: 'PAYLOAD_TOO_LARGE' });
+  }
+  console.error(`[5K] unhandled error on ${req.method} ${req.path}: ${String(err?.message || err).slice(0, 200)}`);
+  return res.status(500).json({ ok: false, error: 'INTERNAL_ERROR' });
+});
 
 // Start listening first so static pages and /healthz stay available even when
 // Mongo is slow or down. DB connection retries in the background.

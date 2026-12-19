@@ -109,7 +109,7 @@ La web se puede instalar como PWA desde la portada (botón «Instalar app» en C
    keyAlias=upload
    keyPassword=TU_CONTRASEÑA_DE_CLAVE
    ```
-3. Antes de construir, comprobar que `capacitor.config.json` tiene `server.url` con el servidor desplegado (`https://la-vuelta-verde.onrender.com/5k-verde/`). Sin esa URL, el APK carga los archivos locales pero no puede usar la API.
+3. Antes de construir, comprobar que `capacitor.config.json` tiene `server.url` con el servidor desplegado (`https://la-vuelta-verde.onrender.com/5k-verde/`). El APK lleva dentro una copia de `web/` (`LocalShellWebViewClient`): sirve las páginas y los assets locales para que la interfaz se vea siempre, aunque Render esté lento o dormido, y usa la red solo para `/api/...` y sitios externos. La API y las cookies siguen funcionando porque el origen de la página es la URL de Render.
 4. Construir:
    ```bash
    bash scripts/build-apk.sh assembleRelease
@@ -125,6 +125,16 @@ La web se puede instalar como PWA desde la portada (botón «Instalar app» en C
    - También están como tareas de VS Code: «5K: Publish TEST APK to GitHub» y «5K: Publish PROD APK to GitHub».
    - Sin `gh` local: el workflow de GitHub Actions `.github/workflows/android-test-apk.yml` construye y sube el APK de prueba como pre-release cuando se empuja un tag `test-*` (por ejemplo `git tag test-20261219-01 && git push origin test-20261219-01`) o al lanzarlo a mano desde la pestaña Actions. Usa el `GITHUB_TOKEN` automático, no necesita claves locales.
 6. En cada versión, subir `versionCode` (1, 2, 3…) y `versionName` en `android/app/build.gradle`. Firmar siempre con el mismo keystore y alias; si cambia la clave, Android rechaza la actualización sobre la app instalada.
+
+## Rendimiento, caché y accesibilidad
+
+- Node fijado a `22.12.0` (`.node-version`, `render.yaml`, `engines` de `package.json`).
+- El servidor abre el puerto antes de conectar a Mongo y reintenta la conexión en segundo plano (con aviso sobre la lista de IP de Atlas si falla el TLS).
+- Respuestas públicas GET con caché en memoria (`server/services/cache.service.mjs`) y cabeceras `Cache-Control`; se limpia al hacer cualquier escritura correcta. Respuestas de cuenta/campo/admin usan `Cache-Control: no-store`.
+- Compresión gzip/brotli/deflate sin dependencias (`server/middleware/compress.mjs`).
+- Service worker (`web/sw.js`): assets cache-first, API pública stale-while-revalidate, HTML network-first.
+- Las tablas y búsquedas (resultados, auditoría, actividades, publicados) aplican `debounce` al escribir en el filtro para no re-renderizar en cada tecla.
+- Pestañas y diálogos con soporte de teclado y foco; ver `npm test` y las comprobaciones de `server/middleware/compress.tests.mjs`.
 
 ## Pruebas
 
