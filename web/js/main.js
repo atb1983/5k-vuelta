@@ -8736,8 +8736,16 @@ function initAppInstall() {
 }
 
 if ('serviceWorker' in navigator && location.pathname.startsWith('/5k-verde')) {
+  let _swRefreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (_swRefreshing) return;
+    _swRefreshing = true;
+    location.reload();
+  });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/5k-verde/sw.js', { scope: '/5k-verde/' }).catch(() => {});
+    navigator.serviceWorker.register('/5k-verde/sw.js', { scope: '/5k-verde/', updateViaCache: 'none' })
+      .then((reg) => { try { reg.update(); } catch {} })
+      .catch(() => {});
   });
   try { initAppInstall(); } catch {}
 }
