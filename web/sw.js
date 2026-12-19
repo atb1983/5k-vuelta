@@ -38,8 +38,7 @@ self.addEventListener('fetch', (event) => {
       url.pathname.startsWith('/api/5k-verde/') &&
       !url.pathname.startsWith('/api/5k-verde/me') &&
       !url.pathname.startsWith('/api/5k-verde/admin/') &&
-      !url.pathname.startsWith('/api/5k-verde/field/') &&
-      !url.pathname.startsWith('/api/5k-verde/volunteer-auth');
+      !url.pathname.startsWith('/api/5k-verde/field/');
     if (isSafePublicGet) {
       event.respondWith((async () => {
         const cache = await caches.open(CACHE);

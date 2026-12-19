@@ -144,6 +144,7 @@ export function createFieldRoutes(deps = {}) {
   router.post('/field/events/sync', requireFieldAuth, syncLimit, async (req, res) => {
     const parsed = syncEventSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY', issues: parsed.error.issues?.slice(0, 20) });
+    if (parsed.data.courseSlug && !isValidCourseSlug(parsed.data.courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const result = await syncEventDraft(parsed.data, req.fivekField || {});
       logFiveKEvent('field.sync_ok', {
@@ -204,6 +205,7 @@ export function createFieldRoutes(deps = {}) {
     const parsed = adminEventUpdateSchema.safeParse({ ...req.body, editionNumber });
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY', issues: parsed.error.issues?.slice(0, 20) });
     const courseSlug = String(parsed.data?.courseSlug || req.query?.courseSlug || req.body?.courseSlug || '').trim().toLowerCase();
+    if (courseSlug && !isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const ev = await eventsRepo.findByEditionNumber(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
@@ -360,6 +362,7 @@ export function createFieldRoutes(deps = {}) {
     const parsed = eventStatusSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     try {
+      if (parsed.data.courseSlug && !isValidCourseSlug(parsed.data.courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
       const ev = await eventsRepo.findByEditionNumber(editionNumber, parsed.data.courseSlug || '');
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
       ev.publicStatus = parsed.data.state;
@@ -386,6 +389,7 @@ export function createFieldRoutes(deps = {}) {
     const editionNumber = Number(req.params.editionNumber);
     if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
     const courseSlug = String(req.query?.courseSlug || req.body?.courseSlug || '').trim().toLowerCase();
+    if (courseSlug && !isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const ev = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
@@ -622,6 +626,7 @@ export function createFieldRoutes(deps = {}) {
       const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
       if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
       if (!courseSlug) return res.status(400).json({ ok: false, error: 'COURSE_REQUIRED' });
+      if (!isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
       const expected = `DESCARTAR #${editionNumber}`;
       const typed = String(req.body?.confirmation || '').trim().toUpperCase();
       if (typed !== expected) return res.status(400).json({ ok: false, error: 'CONFIRMATION_REQUIRED', expected });
@@ -660,6 +665,7 @@ export function createFieldRoutes(deps = {}) {
       const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
       if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
       if (!courseSlug) return res.status(400).json({ ok: false, error: 'COURSE_REQUIRED' });
+      if (!isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
       const ev = await eventsRepo.findByEditionNumber(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
       if (ev.status === 'published' || ev.status === 'corrected') return res.status(409).json({ ok: false, error: 'ALREADY_PUBLISHED' });
@@ -700,6 +706,7 @@ export function createFieldRoutes(deps = {}) {
       const editionNumber = Number(req.body?.editionNumber);
       let courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
       if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
+      if (courseSlug && !isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
       let ev = null;
       if (!courseSlug) {
         const matches = await eventsRepo.listPendingByEditionNumber(editionNumber);
@@ -766,6 +773,7 @@ export function createFieldRoutes(deps = {}) {
     const editionNumber = Number(req.body?.editionNumber);
     if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
     const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
+    if (courseSlug && !isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const ev = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
@@ -780,6 +788,7 @@ export function createFieldRoutes(deps = {}) {
     const editionNumber = Number(req.body?.editionNumber);
     if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
     const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
+    if (courseSlug && !isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const ev = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
@@ -861,6 +870,7 @@ export function createFieldRoutes(deps = {}) {
   router.post('/admin/news/preview-report', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
     const parsed = generateReportSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    if (parsed.data.courseSlug && !isValidCourseSlug(parsed.data.courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const ev = await eventsRepo.findByEditionNumberLean(parsed.data.editionNumber, parsed.data.courseSlug || '');
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
@@ -879,6 +889,7 @@ export function createFieldRoutes(deps = {}) {
   router.post('/admin/news/generate-report', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
     const parsed = generateReportSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    if (parsed.data.courseSlug && !isValidCourseSlug(parsed.data.courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const ev = await eventsRepo.findByEditionNumberLean(parsed.data.editionNumber, parsed.data.courseSlug || '');
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
@@ -1183,6 +1194,7 @@ export function createFieldRoutes(deps = {}) {
     const parsed = volunteerRequestSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     const courseSlug = parsed.data.courseSlug.trim().toLowerCase() || 'ciudad-real-playa-park';
+    if (!isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     const today = new Date().toISOString().slice(0, 10);
     if (parsed.data.date < today) return res.status(400).json({ ok: false, error: 'PAST_DATE_NOT_ALLOWED' });
     const runnerId = String(req.fivekField?.runnerId || '').trim();
@@ -1210,6 +1222,7 @@ export function createFieldRoutes(deps = {}) {
     const parsed = volunteerRequestSchema.pick({ courseSlug: true, date: true }).safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     const courseSlug = parsed.data.courseSlug.trim().toLowerCase() || 'ciudad-real-playa-park';
+    if (!isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     const runnerId = String(req.fivekField?.runnerId || '').trim();
     if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
     try {
@@ -1247,6 +1260,7 @@ export function createFieldRoutes(deps = {}) {
     const parsed = attendanceSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     const courseSlug = parsed.data.courseSlug.trim().toLowerCase() || 'ciudad-real-playa-park';
+    if (!isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     const today = new Date().toISOString().slice(0, 10);
     if (parsed.data.date < today) return res.status(400).json({ ok: false, error: 'PAST_DATE_NOT_ALLOWED' });
     const runnerId = String(req.fivekField?.runnerId || '').trim();
@@ -1272,6 +1286,7 @@ export function createFieldRoutes(deps = {}) {
     const parsed = attendanceSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     const courseSlug = parsed.data.courseSlug.trim().toLowerCase() || 'ciudad-real-playa-park';
+    if (!isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     const runnerId = String(req.fivekField?.runnerId || '').trim();
     if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
     try {
