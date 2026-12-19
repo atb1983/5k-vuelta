@@ -39,23 +39,3 @@ export function verifyFieldToken(token, env) {
     return null;
   }
 }
-
-function timingSafeEqualText(a, b) {
-  const ha = crypto.createHash('sha256').update(String(a)).digest();
-  const hb = crypto.createHash('sha256').update(String(b)).digest();
-  return crypto.timingSafeEqual(ha, hb);
-}
-
-export function isFieldAuthConfigured(env = process.env) {
-  return Boolean(String(env.FIVEK_VERDE_ADMIN_PIN || '').trim() || String(env.FIVEK_VERDE_VOLUNTEER_PIN || '').trim());
-}
-
-export function verifyPin(pin, env) {
-  const input = String(pin || '').trim();
-  if (!input) return null;
-  const volunteer = String(env.FIVEK_VERDE_VOLUNTEER_PIN || '').trim();
-  const admin = String(env.FIVEK_VERDE_ADMIN_PIN || '').trim();
-  if (admin && timingSafeEqualText(input, admin)) return { scope: 'admin' };
-  if (volunteer && timingSafeEqualText(input, volunteer)) return { scope: 'volunteer' };
-  return null;
-}
