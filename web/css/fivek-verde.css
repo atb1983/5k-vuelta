@@ -4453,7 +4453,7 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-more-subsection + .vk-more-subsection { border-top: 1px solid var(--line); padding-top: .85rem; }
 .vk-more-subtitle { margin: 0 0 .35rem; font-size: 1rem; font-weight: 800; color: var(--green-950); }
 .vk-more-subsection ul { margin: 0; padding-left: 1.2rem; }
-#course-safety #safety-list { list-style: none; padding: 0; margin: .75rem 0 0; display: grid; gap: .55rem; }
+#course-safety #safety-list { list-style: none; padding: 0; margin: .75rem 0 0; display: grid; gap: .55rem; clear: both; }
 #course-safety #safety-list li { display: grid; grid-template-columns: 1.35rem 1fr; gap: .55rem; align-items: start; }
 #course-safety .vk-safety-icon { color: var(--brand); margin-top: .1rem; }
 #course-safety .vk-safety-icon svg { width: 1.2rem; height: 1.2rem; display: block; }
