@@ -842,13 +842,13 @@ function renderHomeUpdates(host, posts, status, slug) {
       <h2 id="home-updates-title" class="vk-section-title">Novedades</h2>
       <div class="vk-home-updates-tools">
         <div class="vk-tabs vk-home-updates-tabs" role="tablist" aria-label="Avisos y noticias">
-          <button class="vk-tab${state !== 'normal' ? ' is-active' : ''}" type="button" role="tab" aria-selected="${state !== 'normal' ? 'true' : 'false'}" data-home-updates-tab="status">Avisos<span class="vk-home-tab-dot${stateClass}" aria-hidden="true"></span></button>
-          <button class="vk-tab${state === 'normal' ? ' is-active' : ''}" type="button" role="tab" aria-selected="${state === 'normal' ? 'true' : 'false'}" data-home-updates-tab="news">Noticias${posts.length ? ` · ${posts.length}` : ''}</button>
+          <button class="vk-tab${state !== 'normal' ? ' is-active' : ''}" type="button" role="tab" id="home-updates-tab-status" aria-controls="home-updates-panel-status" aria-selected="${state !== 'normal' ? 'true' : 'false'}" tabindex="${state !== 'normal' ? '0' : '-1'}" data-home-updates-tab="status">Avisos<span class="vk-home-tab-dot${stateClass}" aria-hidden="true"></span></button>
+          <button class="vk-tab${state === 'normal' ? ' is-active' : ''}" type="button" role="tab" id="home-updates-tab-news" aria-controls="home-updates-panel-news" aria-selected="${state === 'normal' ? 'true' : 'false'}" tabindex="${state === 'normal' ? '0' : '-1'}" data-home-updates-tab="news">Noticias${posts.length ? ` · ${posts.length}` : ''}</button>
         </div>
         <a class="vk-home-updates-all" href="${newsHref}">Ver todas →</a>
       </div>
     </div>
-    <div class="vk-home-updates-panel" data-home-updates-panel="status"${state === 'normal' ? ' hidden' : ''}>
+    <div class="vk-home-updates-panel" id="home-updates-panel-status" role="tabpanel" aria-labelledby="home-updates-tab-status" data-home-updates-panel="status"${state === 'normal' ? ' hidden' : ''}>
       <div class="vk-home-status-card${stateClass}">
         <span class="vk-home-status-icon" aria-hidden="true">${svgIcon(state === 'normal' ? 'check' : 'flag')}</span>
         <div class="vk-home-status-copy">
@@ -858,18 +858,31 @@ function renderHomeUpdates(host, posts, status, slug) {
         </div>
       </div>
     </div>
-    <div class="vk-home-updates-panel" data-home-updates-panel="news"${state !== 'normal' ? ' hidden' : ''}>
+    <div class="vk-home-updates-panel" id="home-updates-panel-news" role="tabpanel" aria-labelledby="home-updates-tab-news" data-home-updates-panel="news"${state !== 'normal' ? ' hidden' : ''}>
       <div class="vk-home-updates-list">${postsHtml}</div>
     </div>`;
-  host.querySelectorAll('[data-home-updates-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const tab = btn.getAttribute('data-home-updates-tab');
-      host.querySelectorAll('[data-home-updates-tab]').forEach((b) => {
-        const on = b === btn;
-        b.classList.toggle('is-active', on);
-        b.setAttribute('aria-selected', String(on));
-      });
-      host.querySelectorAll('[data-home-updates-panel]').forEach((p) => { p.hidden = p.getAttribute('data-home-updates-panel') !== tab; });
+  const updateTabs = Array.from(host.querySelectorAll('[data-home-updates-tab]'));
+  const selectUpdateTab = (btn) => {
+    const tab = btn.getAttribute('data-home-updates-tab');
+    updateTabs.forEach((b) => {
+      const on = b === btn;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+    host.querySelectorAll('[data-home-updates-panel]').forEach((p) => { p.hidden = p.getAttribute('data-home-updates-panel') !== tab; });
+  };
+  updateTabs.forEach((btn, idx) => {
+    btn.addEventListener('click', () => selectUpdateTab(btn));
+    btn.addEventListener('keydown', (e) => {
+      if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault();
+      const next = e.key === 'ArrowRight' ? updateTabs[(idx + 1) % updateTabs.length]
+        : e.key === 'ArrowLeft' ? updateTabs[(idx - 1 + updateTabs.length) % updateTabs.length]
+        : e.key === 'Home' ? updateTabs[0]
+        : updateTabs[updateTabs.length - 1];
+      selectUpdateTab(next);
+      next.focus();
     });
   });
 }
@@ -1787,7 +1800,20 @@ function bindTabs() {
       history.replaceState(null, '', url);
     }
   };
+  const visibleTabs = tabs.filter((t) => !t.hidden);
   tabs.forEach((t) => t.addEventListener('click', () => select(t.getAttribute('data-tab'), true)));
+  tabs.forEach((t) => t.addEventListener('keydown', (e) => {
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+    if (!visibleTabs.length) return;
+    e.preventDefault();
+    const i = Math.max(0, visibleTabs.indexOf(t));
+    const next = e.key === 'ArrowRight' ? visibleTabs[(i + 1) % visibleTabs.length]
+      : e.key === 'ArrowLeft' ? visibleTabs[(i - 1 + visibleTabs.length) % visibleTabs.length]
+      : e.key === 'Home' ? visibleTabs[0]
+      : visibleTabs[visibleTabs.length - 1];
+    select(next.getAttribute('data-tab'), true);
+    next.focus();
+  }));
   const hash = (location.hash || '').replace('#', '');
   if (hash && panels.some((p) => p.getAttribute('data-tab-panel') === hash)) select(hash, false);
 }
@@ -2604,8 +2630,11 @@ async function openEmailDialog(editionNumber, courseSlug) {
   return true;
 }
 
+let adminDialogSeq = 0;
 function showAdminActionDialog({ title, bodyHtml = '', confirmText = 'Confirmar', cancelText = 'Cancelar', wide = false, showCancel = true, danger = false, requiredText = '' } = {}) {
   return new Promise((resolve) => {
+    const previousFocus = document.activeElement;
+    const titleId = `vk-admin-dialog-title-${++adminDialogSeq}`;
     const backdrop = document.createElement('div');
     backdrop.className = 'vk-dialog-backdrop';
     backdrop.style.display = 'flex';
@@ -2613,13 +2642,32 @@ function showAdminActionDialog({ title, bodyHtml = '', confirmText = 'Confirmar'
     dialog.className = 'vk-dialog' + (wide ? ' vk-dialog--wide' : '');
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', titleId);
+    dialog.tabIndex = -1;
     dialog.innerHTML = `
-      <h2 style="margin-top:0;">${esc(title || '')}</h2>
+      <h2 id="${titleId}" style="margin-top:0;">${esc(title || '')}</h2>
       <div class="vk-admin-dialog-body">${bodyHtml}</div>
       <div class="vk-actions" style="margin-top:1rem;justify-content:flex-end;">
         ${showCancel ? `<button type="button" class="vk-btn" data-role="cancel">${esc(cancelText)}</button>` : ''}
         <button type="button" class="vk-btn ${danger ? 'vk-btn-danger' : 'vk-btn-primary'}" data-role="confirm">${esc(confirmText)}</button>
       </div>`;
+    const confirmBtn = dialog.querySelector('[data-role="confirm"]');
+    const confirmInput = requiredText ? dialog.querySelector('[data-field="confirmation"]') : null;
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close(false);
+      } else if (e.key === 'Tab') {
+        const focusables = Array.from(dialog.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')).filter((el) => !el.hidden);
+        if (!focusables.length) { e.preventDefault(); dialog.focus(); return; }
+        const index = focusables.indexOf(document.activeElement);
+        const next = e.shiftKey
+          ? (index <= 0 ? focusables[focusables.length - 1] : focusables[index - 1])
+          : (index === -1 || index === focusables.length - 1 ? focusables[0] : focusables[index + 1]);
+        e.preventDefault();
+        next?.focus();
+      }
+    };
     backdrop.appendChild(dialog);
     document.body.appendChild(backdrop);
     document.body.classList.add('vk-dialog-open');
@@ -2627,11 +2675,11 @@ function showAdminActionDialog({ title, bodyHtml = '', confirmText = 'Confirmar'
       const values = {};
       dialog.querySelectorAll('[data-field]').forEach((el) => { values[el.getAttribute('data-field')] = el.value; });
       backdrop.remove();
+      document.removeEventListener('keydown', onKey);
       if (!document.querySelector('.vk-dialog-backdrop')) document.body.classList.remove('vk-dialog-open');
+      if (previousFocus && previousFocus.isConnected && typeof previousFocus.focus === 'function') previousFocus.focus();
       resolve({ ok, values });
     };
-    const confirmBtn = dialog.querySelector('[data-role="confirm"]');
-    const confirmInput = requiredText ? dialog.querySelector('[data-field="confirmation"]') : null;
     if (requiredText && confirmInput) {
       const expected = String(requiredText).trim().toUpperCase();
       const syncConfirm = () => { confirmBtn.disabled = String(confirmInput.value || '').trim().toUpperCase() !== expected; };
@@ -2641,7 +2689,7 @@ function showAdminActionDialog({ title, bodyHtml = '', confirmText = 'Confirmar'
     dialog.querySelector('[data-role="cancel"]')?.addEventListener('click', () => close(false));
     confirmBtn.addEventListener('click', () => close(true));
     backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(false); });
-    dialog.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); close(false); } });
+    document.addEventListener('keydown', onKey);
     if (requiredText && confirmInput) confirmInput.focus();
     else (confirmBtn || dialog).focus();
   });
@@ -6459,6 +6507,7 @@ async function scanOneQr({ title = 'Escanear QR', hint = '' } = {}) {
   const hasDetector = 'BarcodeDetector' in window;
   const hasLiveCamera = hasDetector && Boolean(navigator.mediaDevices?.getUserMedia);
   return new Promise((resolve) => {
+    const previousFocus = document.activeElement;
     const overlay = document.createElement('div');
     overlay.className = 'vk-scan-overlay';
     overlay.innerHTML = `<div class="vk-scan-modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
@@ -6484,17 +6533,34 @@ async function scanOneQr({ title = 'Escanear QR', hint = '' } = {}) {
     const video = overlay.querySelector('.vk-scan-modal-video');
     const manualInput = overlay.querySelector('.vk-scan-manual-input');
     const setStatus = (text) => { if (status) status.textContent = text || ''; };
+    const onOverlayKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); cleanup(null); }
+      else if (e.key === 'Tab') {
+        const focusables = Array.from(overlay.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')).filter((el) => !el.hidden);
+        if (!focusables.length) return;
+        const index = focusables.indexOf(document.activeElement);
+        const next = e.shiftKey
+          ? (index <= 0 ? focusables[focusables.length - 1] : focusables[index - 1])
+          : (index === -1 || index === focusables.length - 1 ? focusables[0] : focusables[index + 1]);
+        e.preventDefault();
+        next?.focus();
+      }
+    };
     const cleanup = (value, beep = true) => {
       if (done) return;
       done = true;
       cancelAnimationFrame(raf);
       try { stream?.getTracks?.().forEach((t) => t.stop()); } catch {}
+      document.removeEventListener('keydown', onOverlayKey);
       overlay.remove();
+      if (previousFocus && previousFocus.isConnected && typeof previousFocus.focus === 'function') previousFocus.focus();
       if (value && beep) playBeep('scanOk');
       resolve(value);
     };
     overlay.querySelector('[data-scan-cancel]')?.addEventListener('click', () => cleanup(null));
     overlay.addEventListener('click', (e) => { if (e.target === overlay) cleanup(null); });
+    document.addEventListener('keydown', onOverlayKey);
+    (manualInput || overlay.querySelector('[data-scan-cancel]'))?.focus();
     const submitManual = () => {
       const raw = String(manualInput?.value || '').trim();
       if (!raw) { manualInput?.focus(); return; }

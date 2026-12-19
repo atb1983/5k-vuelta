@@ -7,6 +7,7 @@ import { connectFiveKDatabase, getFiveKDbName } from './db.mjs';
 import { buildPasswordResetEmail, buildVolunteerEmail } from './services/email.service.mjs';
 import { sendEmail } from './services/email-transport.mjs';
 import { createStandaloneCsrf } from './middleware/csrf-origin.mjs';
+import { createCompression } from './middleware/compress.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Load 5K-only env. Does not override existing process env values.
@@ -38,6 +39,7 @@ if (process.env.NODE_ENV === 'production') {
   if (missing.length) throw new Error(`Missing required production env: ${missing.join(', ')}`);
 }
 
+app.use(createCompression());
 app.use(express.json({ limit: '256kb' }));
 
 // Standalone CSRF: signed token plus origin guard. No Trip Dialed route needed.
