@@ -1871,6 +1871,14 @@ function bindAuth() {
         showRegisterError('Debes aceptar los Términos y la Privacidad para crear la cuenta.');
         return;
       }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showRegisterError('Revisa el email: debe tener un formato válido.');
+        return;
+      }
+      if (password.length < 8) {
+        showRegisterError('La contraseña debe tener al menos 8 caracteres.');
+        return;
+      }
       try {
         await postApi('/api/5k-verde/auth/register', {
           email,
