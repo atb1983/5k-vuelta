@@ -32,7 +32,7 @@ export function verifyFieldToken(token, env) {
   try {
     const payload = JSON.parse(unb64url(body));
     if (!payload || typeof payload !== 'object') return null;
-    if (payload.exp && Date.now() > Number(payload.exp)) return null;
+    if (!payload.exp || !Number.isFinite(Number(payload.exp)) || Date.now() > Number(payload.exp)) return null;
     if (payload.scope !== 'volunteer' && payload.scope !== 'admin') return null;
     return payload;
   } catch {
