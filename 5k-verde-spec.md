@@ -11,7 +11,7 @@ Este documento se ha contrastado con el código real de `5k-verde/`. Resumen:
 - La sync y la corrección admin recalculan de forma determinista (`recalcAllStats`) en lugar de depender de agregados forward-only.
 - La idempotencia de sync guarda `draftFingerprint`; el mismo `draftId` con contenido distinto devuelve `DRAFT_CONFLICT` (409).
 - `sessionVersion` en `fivek_verde_users` invalida cookies existentes al cambiar o restablecer contraseña; `PUT /me/password` reemite solo la cookie actual.
-- Los PIN se comparan en tiempo constante; el middleware de campo y `requireUser` usan el `env` inyectado.
+- El acceso de campo/dirección/admin usa solo la cookie de sesión `5kverde_session` y el rol del usuario; no hay PIN ni tokens de campo legacy.
 - Límites de perfil alineados con Mongoose (`firstName/lastName` 60, `club` 80, `email` 254); se puede borrar el email (`''` → `null`); `marketingOptIn` se rechaza porque no existe en el modelo.
 - Categorías de edad con formato tipo parkrun (`JM10`, `SM20-24`, `VM35-39`, `VW45-49`, `VW90+`), hitos `10/25/50/100/250/500` y tabla de age grade movida a `5k-verde/data/ageGradeStandards.json` (valores aproximados, pendiente tabla licenciada).
 - La tabla de resultados del evento tiene búsqueda, orden en vivo y densidad detallada/compacta (`5k-verde/web/js/event-table.js`); la página de detalle incluye ayuda desplegable.
@@ -92,8 +92,8 @@ Evento/recorrido de referencia actual: **Ciudad Real - Playa Park** (una vuelta,
 | Base de datos | MongoDB Atlas + Mongoose | Base de datos propia `5k-verde` (configurable con `FIVEK_VERDE_MONGO_DB`). Colecciones: `fivek_verde_users`, `fivek_verde_events`, `fivek_verde_audit_logs`. |
 | Cliente de campo / Android | Web responsive + Capacitor Android (opcional) | Mismo flujo; Capacitor añade cámara/háptica/almacenamiento nativo. Primero MVP web. |
 | Auth de usuario | Cookie `HttpOnly` con token firmado HMAC-SHA256 + `bcrypt` | Login con `runnerId` + contraseña. Cookie `5kverde_session` (`sameSite=lax`, `secure` en producción, 30 días). No es un JWT estándar; no requiere `jsonwebtoken`. Token de reset aleatorio, hasheado en BD, TTL 1 h, un solo uso. |
-| Acceso voluntario/admin | PIN de voluntario y PIN de admin separados | El PIN se canjea por token de campo HMAC de corta vida (`scope=volunteer|admin`, 12 h). Comparación en tiempo constante, rate limit y auditoría. |
-| Anti-bot / abuso | Cloudflare Turnstile + rate limiting | Turnstile en registro, recuperación y voluntariado (fail-closed en producción si no está configurado). Rate limit en auth/reset/PIN/voluntariado/sync/admin. Limitación: buckets en memoria por instancia. |
+| Acceso voluntario/director/admin | Sesión + rol (`isVolunteer`, `isRaceDirector`, `isAdmin`) | El servidor resuelve el rol desde la cookie `5kverde_session`; middlewares `requireFieldAuth`, `requireRaceDirectorFieldAuth` y `requireAdminFieldAuth`. Sin PIN ni tokens de campo. |
+| Anti-bot / abuso | Cloudflare Turnstile + rate limiting | Turnstile en registro, recuperación y voluntariado (fail-closed en producción si no está configurado). Rate limits separados: auth/reset/voluntariado, self 120/min, admin-read 240/min, admin-write 60/min. |
 | QR | Generación local (`qr.js`) + pases Apple/Google Wallet (`wallet.service.mjs`) + escaneo con `BarcodeDetector` del navegador | El QR no es secreto: `5KVERDE:<runnerId>`. El servidor valida la existencia del corredor al sincronizar. Fallback de entrada manual. |
 | Email | Resend (`RESEND_API_KEY`, `EMAIL_FROM`) | Recuperación de contraseña y avisos de voluntariado. Sin secretos/tokens en logs. |
 | Frontend | HTML5 + CSS3 + Vanilla JS ESM (`5k-verde/web/js/main.js`) | Mobile-first, tablas accesibles, búsqueda/orden en vivo. Servido directamente desde `5k-verde/web` por `server/server.js`; no pasa por el pipeline Vite de `public/`. |
@@ -288,7 +288,7 @@ Pie de página común en todas las páginas `/5k-verde/*`, con contenido configu
 
 ### 4.2 Voluntario / administrador
 
-- **UC-07 Acceso de campo:** introduce PIN de voluntario o admin; el servidor devuelve token de campo de corta vida (`scope=volunteer|admin`, expiración 12 h, `runnerId` operador opcional).
+- **UC-07 Acceso de campo:** inicia sesión con una cuenta que tenga rol de voluntario, director de carrera o admin; el servidor autoriza cada petición con la cookie de sesión y el rol. No hay PIN.
 - **UC-08 Cronometrar + escanear + vincular:** inicia cronómetro; registra llegada por corredor; asigna ficha física; escanea QR y vincula `runnerId`; marca `Unknown` si aplica. El borrador se autoguarda tras cada acción.
 - **UC-09 Corrección manual:** insertar/editar tiempo o posición antes de publicar/sincronizar; cambios quedan en borrador local.
 - **UC-10 Sincronización por lotes:** sube borrador completo (`draftId`, `editionNumber`, filas). El servidor valida, deduplica por borrador/edición/posición y responde estado por fila.
@@ -298,12 +298,12 @@ Pie de página común en todas las páginas `/5k-verde/*`, con contenido configu
 
 ## 5. Flujo de campo (offline-first)
 
-1. **Abrir modo campo** (`/5k-verde/admin` o app Capacitor), autenticar con PIN y opcionalmente indicar `runnerId` del operador.
+1. **Abrir modo campo** (`/5k-verde/admin` o app Capacitor) con una sesión iniciada de voluntario, director o admin; el rol se lee de la sesión.
 2. **Cargar caché local** de corredores (`GET /api/5k-verde/field/runners`) cuando haya conexión; conservar última caché en `localStorage` (`5kverde_runners_cache`) para uso offline y rellenar sugerencias del campo manual.
 3. **Iniciar cronómetro** (o aplicar desfase manual).
 4. **Capturar llegadas:** Lap crea `{ position, timeSeconds, tokenCode }`. Escanear QR (`5KVERDE:<runnerId>`) vincula `runnerId`; si no hay QR/cuenta, `Unknown`.
-5. **Persistir borrador continuamente** en local (`draft_5k_verde_v1`) e incluir `draftId`, `editionNumber`, `date`, `locationName`, `distanceKm`, `volunteersCount`, `recordedByRunnerId`, `finishers[]`, `updatedAt`, `syncStatus`/`pendingSync`. El token de campo se guarda en `sessionStorage` (`5kverde_field_token`).
-6. **Revisar y sincronizar:** al tener conexión, POST por lotes a `/api/5k-verde/field/events/sync` con `Authorization: Bearer <field token>` y CSRF. Si falla, mantener borrador y permitir reintento.
+5. **Persistir borrador continuamente** en local (`draft_5k_verde_v1`) e incluir `draftId`, `editionNumber`, `date`, `locationName`, `distanceKm`, `volunteersCount`, `recordedByRunnerId`, `finishers[]`, `updatedAt`, `syncStatus`/`pendingSync`. La sesión de campo es solo la cookie del sitio; el cliente guarda un marcador `'session'` en `sessionStorage`, no un token Bearer.
+6. **Revisar y sincronizar:** al tener conexión, POST por lotes a `/api/5k-verde/field/events/sync` con la cookie de sesión y CSRF. Voluntarios quedan `pending_review`; directores y admins publican directamente (excepto eventos simulados, que requieren aprobación admin con `confirmSimulated: true`). Si falla, mantener borrador y permitir reintento.
 7. **Idempotencia:** reenviar el mismo `draftId`/edición con el mismo contenido no duplica finishers y devuelve resultado canónico; el mismo `draftId` con contenido distinto se rechaza (`DRAFT_CONFLICT`, 409) gracias a `draftFingerprint`.
 
 ## 6. Modelo de datos (MongoDB / Mongoose)
@@ -440,12 +440,13 @@ Todas las peticiones se validan con Zod. Las respuestas usan DTOs (nunca documen
 
 | Método | Endpoint | Auth | Notas |
 |---|---|---|---|
-| POST | `/api/5k-verde/volunteer-auth/verify` | PIN + rate limit (20/15 min) | Devuelve token de campo con alcance y expiración. |
-| GET | `/api/5k-verde/field/runners` | Token de campo | Caché ligera de corredores (`runnerId`, nombre visible). |
-| POST | `/api/5k-verde/field/events/sync` | Token de campo + rate limit (30/min) + CSRF | Sincronización/publicación por lotes idempotente. |
-| PUT | `/api/5k-verde/admin/events/:editionNumber` | Token admin + rate limit (20/min) + CSRF | Corrige evento (`status=corrected`); auditoría `event.correct` + recálculo completo. |
+| GET | `/api/5k-verde/field/runners` | Sesión con rol de campo | Caché ligera de corredores (`runnerId`, nombre visible). |
+| POST | `/api/5k-verde/field/events/sync` | Sesión con rol de campo + rate limit + CSRF | Sincronización/publicación por lotes idempotente. |
+| PUT | `/api/5k-verde/admin/events/:editionNumber` | Sesión admin + rate limit (60/min escritura) + CSRF | Corrige evento (`status=corrected`); auditoría `event.correct` + recálculo completo. |
+| DELETE | `/api/5k-verde/admin/news/:id`, `/volunteers/:id`, `/volunteer-roster/:id` | Sesión admin | Acciones solo admin; rate limit de escritura. |
+| POST | `/api/5k-verde/admin/events/notify-results` | Sesión admin | Envío de emails solo admin; la vista previa es de director/admin. |
 
-Nota: los endpoints de token de campo usan `Authorization: Bearer`; al ir bajo `/api`, las mutaciones siguen pasando por CSRF/origin global. Los clientes nativos/curl deben obtener token CSRF primero o enviar `Origin` same-origin.
+Nota: no se usa `Authorization: Bearer` en el cliente; la autenticación es la cookie `5kverde_session`. Al ir bajo `/api`, las mutaciones siguen pasando por CSRF/origin global. Los clientes nativos/curl deben obtener token CSRF primero o enviar `Origin` same-origin.
 
 ## 8. Reglas de cálculo
 
@@ -474,14 +475,14 @@ Calculada con `birthYear`, `gender` y fecha del evento en la zona horaria del ev
 ## 9. Seguridad, privacidad y cumplimiento
 
 - **Validación:** esquemas Zod para params/query/body; límites estrictos de longitud, tamaño de arrays (máx. 5000 finishers), número de finishers, rangos de tiempo, distancia (0–100 km) y fechas reales.
-- **Auth:** contraseñas bcrypt (coste 12), cookie HMAC `HttpOnly` con `sameSite=lax` y `secure` en producción, tokens de campo de corta vida, PIN nunca en URL, comparación de PIN en tiempo constante, invalidación de sesiones por `sessionVersion` tras cambio/reset de contraseña.
+- **Auth:** contraseñas bcrypt (coste 12), cookie HMAC `HttpOnly` con `sameSite=lax` y `secure` en producción, sin PIN ni tokens de campo, invalidación de sesiones por `sessionVersion` tras cambio/reset de contraseña.
 - **CSRF/origin:** aplicado por el middleware global de `/api` de Trip Dialed a todas las mutaciones, incluidas pre-auth y las del módulo 5K.
-- **Rate limiting:** login/registro/check-id (20/min), forgot/reset (10/15 min), verify PIN (20/15 min), voluntariado (10/15 min), sync (30/min), admin update (20/min). Los buckets son en memoria por instancia: para escalado horizontal usar almacén compartido.
+- **Rate limiting:** auth/registro/check-id y reset/voluntariado, `5kv-self` (120/min), `5kv-admin-read` (240/min), `5kv-admin-write` (60/min). Los buckets usan memoria por defecto o Mongo compartido con `FIVEK_VERDE_RATE_LIMIT_STORE=mongo`.
 - **Anti-enumeración:** respuestas genéricas en login/reset; `check-id` solo disponibilidad (con rate limit).
-- **Secretos:** solo en env; nunca commitear/loguear/devolver secretos, tokens, enlaces de reset ni PINs. Los logs 5K redactan PII y tokens; los errores 5K no devuelven detalles internos.
+- **Secretos:** solo en env; nunca commitear/loguear/devolver secretos, tokens ni enlaces de reset. Los logs 5K redactan PII y tokens; los errores 5K no devuelven detalles internos. Los emails completos de voluntarios solo se devuelven a admin; directores reciben `emailMasked`.
 - **XSS/salida segura:** escapar/renderizar como texto; no inyectar valores de usuario en HTML/atributos/handlers inline; el cliente usa `esc()` en interpolaciones. Revisar `<img src>` de patrocinadores (URLs configuradas por admin; validar protocolo http/https antes de render).
 - **Privacidad:** el perfil público solo muestra campos consentidos; email nunca público. Privacidad/Términos explican resultados deportivos públicos, identificador QR, retención y corrección.
-- **Auditoría:** sincronizaciones (`event.sync`) y correcciones admin (`event.correct`) registradas en `fivek_verde_audit_logs`; un fallo de auditoría no oculta el evento guardado (revisar monitorización operativa).
+- **Auditoría:** sincronizaciones (`event.submit_review`, `event.publish_sync`), correcciones admin (`event.correct`), solicitudes de voluntariado (`volunteer_request.accept/decline`) y cambios de acceso (`access.volunteer_grant/revoke`, `access.race_director_grant/revoke`) se registran en `fivek_verde_audit_logs`; un fallo de auditoría no oculta el evento guardado (revisar monitorización operativa).
 
 ## 10. Estructura real de implementación
 
@@ -516,7 +517,6 @@ El módulo NO se edita en `public/`: se sirve directamente desde `5k-verde/web` 
 ```env
 # 5K Verde
 FIVEK_VERDE_JWT_SECRET=replace-with-long-random-secret
-FIVEK_VERDE_FIELD_TOKEN_SECRET=replace-with-long-random-secret
 # Destinatario del formulario de voluntariado (si falta, cae a ADMIN_EMAIL)
 FIVEK_VERDE_VOLUNTEER_EMAIL=voluntarios@example.com
 
@@ -539,7 +539,7 @@ FIVEK_VERDE_RATE_LIMIT_STORE=mongo
 
 Notas:
 - `FIVEK_VERDE_ADMIN_EMAIL` figuraba en versiones anteriores de la spec, pero el código no lo lee; usar `FIVEK_VERDE_VOLUNTEER_EMAIL` (o `ADMIN_EMAIL` como fallback).
-- `FIVEK_VERDE_FIELD_TOKEN_SECRET` cae a `FIVEK_VERDE_JWT_SECRET` si no se define; en producción definir ambos separados.
+- `FIVEK_VERDE_FIELD_TOKEN_SECRET` ya no se usa: el acceso de campo/dirección/admin depende solo de la cookie de sesión y del rol.
 - `NODE_ENV=production` es obligatorio para cookie `secure` y Turnstile fail-closed.
 - `FIVEK_VERDE_RATE_LIMIT_STORE=mongo` activa el almacén compartido de rate limits en la colección `fivek_verde_rate_limits`; si no se define, usa memoria por instancia.
 
@@ -604,8 +604,8 @@ Estado: `TODO` / `DOING` / `DONE`.
 - [x] Tests E2E de tabla de resultados (ayuda, densidad, búsqueda, orden), registro, recorrido con mapa/km/flechas/patrocinador y campo offline/sync (`e2e/fivek-verde.spec.mjs`).
 - [x] `GET /api/5k-verde/courses` y selector de evento/recorrido; nombre del recorrido y enlace en el detalle del evento; filas del historial y auditoría pulsables.
 
-### PR-5KV-05 — Campo: auth PIN y sincronización idempotente (DONE parcial)
-- [x] Verify PIN voluntario/admin -> token de campo con scope/expiración; PIN comparado en tiempo constante; `env` inyectado.
+### PR-5KV-05 — Campo: auth por sesión/rol y sincronización idempotente (DONE parcial)
+- [x] Auth de campo/dirección/admin solo por cookie de sesión y rol; sin PIN ni tokens de campo.
 - [x] `POST /field/events/sync` idempotente (`draftId` + `draftFingerprint`), validación y dedupe de posición/corredor.
 - [x] `GET /field/runners` lista ligera.
 - [x] `PUT /admin/events/:editionNumber` (solo admin) reutiliza el constructor de finishers, marca `corrected`, audita `event.correct` y recalcula.

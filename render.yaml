@@ -16,8 +16,6 @@ services:
         sync: false
       - key: FIVEK_VERDE_JWT_SECRET
         generateValue: true
-      - key: FIVEK_VERDE_FIELD_TOKEN_SECRET
-        generateValue: true
       - key: FIVEK_VERDE_VOLUNTEER_EMAIL
         sync: false
       - key: FIVEK_VERDE_RATE_LIMIT_STORE

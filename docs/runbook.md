@@ -15,7 +15,6 @@ Set these in the Render service environment (never commit real values):
 
 ```env
 FIVEK_VERDE_JWT_SECRET=<long random secret>
-FIVEK_VERDE_FIELD_TOKEN_SECRET=<separate long random secret>
 FIVEK_VERDE_VOLUNTEER_EMAIL=<volunteer form recipient>
 TURNSTILE_SECRET_KEY=<Cloudflare Turnstile secret>
 TURNSTILE_SITE_KEY=<Cloudflare Turnstile site key>
@@ -80,7 +79,7 @@ node scripts/smoke-5k-verde.mjs https://trip-dialed-app.onrender.com
    - `/5k-verde/results/` loads history or the empty state.
    - Content shows: Saturdays at 9:00, dirt paths (not a park), car warning, dogs allowed, timed event, and QR print/mobile reminder.
 4. Auth check: register or log in, open `/5k-verde/me`, confirm the QR image and PNG download work. If wallet credentials are configured, confirm the Apple Wallet / Google Wallet buttons appear and test the pass on a real device.
-5. Field check: open `/5k-verde/admin`, verify PIN, confirm the login card disappears and the session bar shows the role, confirm the runner cache status appears, select the event/course in the draft, add a manual arrival, test stopwatch reset and logout, sync a test draft on a non-production edition, then delete/mark the test event per your data policy.
+5. Field check: open `/5k-verde/admin` while logged in as a volunteer, director or admin; confirm the login card disappears and the session bar shows the role, confirm the runner cache status appears, select the event/course in the draft, add a manual arrival, test stopwatch reset and logout, sync a test draft on a non-production edition, then delete/mark the test event per your data policy.
 6. Password reset check: request a reset from `/5k-verde/forgot-password` using runner ID or email, open the emailed link, set a new password, and confirm the old session is invalidated. In local development without `APP_BASE_URL`, the link uses the request host.
 
 ## 3. Common operations
@@ -110,11 +109,12 @@ Check the response `recalc` counts and verify the event page. If audit write fai
 
 ### Sync a field draft
 
-`POST /api/5k-verde/field/events/sync` with a volunteer/admin field token, CSRF token, and the draft payload:
+`POST /api/5k-verde/field/events/sync` with a logged-in volunteer/director/admin session cookie, CSRF token, and the draft payload:
 - `draftId` is the idempotency key.
 - Re-sending the same `draftId` and same payload returns the canonical event (`idempotent: true`, 200).
 - Same `draftId` with different content returns `409 DRAFT_CONFLICT`.
-- A different draft for an existing edition returns `409 EDITION_CONFLICT` for volunteers. An admin field token can overwrite an existing edition from the draft; the event is marked `corrected`, recalculated and audited as `event.correct`.
+- A different draft for an existing edition returns `409 EDITION_CONFLICT` for volunteers. A director/admin session can overwrite an existing edition from the draft; admin corrections are marked `corrected` and audited as `event.correct`, while new/direct publications are audited as `event.publish_sync` (volunteer submissions audit `event.submit_review`).
+- Simulated events never publish directly; only an admin can approve them with `confirmSimulated: true`.
 - Sync runs the same deterministic recalc as admin corrections.
 
 ### Update the course or GPX
@@ -144,7 +144,7 @@ npx eslint 5k-verde/server 5k-verde/web/js/main.js 5k-verde/web/js/event-table.j
 
 ### Review recent audit logs (admin)
 
-Sign in to `/5k-verde/admin` with the admin PIN. The **Auditoría reciente** section shows the latest audit entries (event sync and admin corrections) from `GET /api/5k-verde/admin/audit-logs?limit=20`. The endpoint requires an admin field token and caps `limit` at 100.
+Sign in to `/5k-verde/admin` as an admin (session cookie, admin role). The **Auditoría reciente** section shows the latest audit entries from `GET /api/5k-verde/admin/audit-logs?limit=20`. The endpoint requires admin scope and caps `limit` at 100.
 
 ### Prune old audit logs (admin)
 
@@ -152,7 +152,8 @@ Use `POST /api/5k-verde/admin/audit-logs/prune` with an admin field token and CS
 
 ### Simulate a completed event (admin)
 
-1. Open `/5k-verde/admin` and sign in with the admin PIN (`scope: admin`). The login card is hidden after success and the session bar shows the role; use **Cerrar sesión de campo** to end the field session.
+1. Open `/5k-verde/admin` and sign in as an admin (session cookie). The login card is hidden after success and the session bar shows the role; use **Cerrar sesión de campo** to end the field session.
+   - Simulated events stay `pending_review` until an admin approves them with confirmation; race directors cannot publish them.
 2. Open the **Admin** tab, click **Simular evento completado** and confirm the action in the dialog. The server seeds or updates 8 simulated runner profiles (`SIM01`–`SIM08`) through `POST /api/5k-verde/admin/simulate-runners` with names, gender, birth year, club, prior runs and base PB so the published event shows category, age grade, PB/First Timer and milestone data.
 3. The draft gets 8 fictional finishers (`SIM01`–`SIM08`) with times from 18:30 to 29:00, a new `draftId`, and a note saying it is simulated. The page returns to the **Modo campo** tab.
 4. Review or change the event/course, edition number and date in the draft, then click **Subir / Volcar resultados**. If an edition already exists, the admin sync overwrites it as a correction after confirmation of the event data.
@@ -162,7 +163,7 @@ Use `POST /api/5k-verde/admin/audit-logs/prune` with an admin field token and CS
 
 Run on a phone against a test event before relying on the field UI:
 
-1. Open `/5k-verde/admin`, sign in with a field PIN, and confirm the login card hides, the session bar shows the role, and the **Datos del evento** card shows course, edition, date and volunteers. Accept the event to collapse it and enter field mode; use **Editar evento** to reopen it. Field tools stay hidden until login and event acceptance; admin-only tools are in the **Admin** tab.
+1. Open `/5k-verde/admin` while logged in as a volunteer, director or admin, and confirm the login card hides, the session bar shows the role, and the **Datos del evento** card shows course, edition, date and volunteers. Accept the event to collapse it and enter field mode; use **Editar evento** to reopen it. Field tools stay hidden until login and event acceptance; admin-only tools are in the **Admin** tab. Directors see **Modo director** (not Modo admin) and only publish/news/status/roster tabs.
 2. In field mode use the **Cronómetro**, **Llegadas** and **Escáner QR** tabs. Start the stopwatch and press **Vuelta / Llegada** at each arrival. The stopwatch shows `Llegada #N`, total time and split (parcial), and the draft shows a pending row.
 3. In **Llegadas**, edit table cells directly: position (reorders rows), time (`mm:ss` or seconds; splits recalculate), runner ID, and token. Use **Asignar / añadir llegada** to link a pending arrival or add a new one.
 4. Scan a runner QR or enter a runner ID: it links the earliest pending arrival to that runner and keeps its time. With no pending arrival, it adds a new arrival at the current time.
@@ -170,13 +171,13 @@ Run on a phone against a test event before relying on the field UI:
 6. Reload the page while offline and confirm the event summary and draft are still present.
 7. Turn off airplane mode. Confirm the pending sync retries and the event appears in `/5k-verde/results`.
 8. Replay the same draft or tap sync again and confirm the event is idempotent (no duplicate edition).
-9. Confirm a volunteer phone cannot overwrite the same edition with a different draft (`EDITION_CONFLICT` / `DRAFT_CONFLICT`); an admin sync overwrites it as a correction.
+9. Confirm a volunteer phone cannot overwrite the same edition with a different draft (`EDITION_CONFLICT` / `DRAFT_CONFLICT`); a director or admin sync overwrites it directly (admin corrections mark it `corrected`).
 10. Confirm destructive actions (borrar borrador, simular evento) ask for confirmation in the dialog, and errors (for example failed sync) appear in a dialog too.
 
 ## 4. Incident response
 
 - **Suspected user session leak:** ask the user to change their password (or use reset); `sessionVersion` invalidates old cookies. Rotating `FIVEK_VERDE_JWT_SECRET` invalidates all user sessions.
-- **Suspected field token secret leak:** rotate `FIVEK_VERDE_FIELD_TOKEN_SECRET` and restart (existing field tokens become invalid). Field access normally relies on the logged-in session role.
+- **Suspected staff session leak:** ask the user to change their password (or reset); `sessionVersion` invalidates old cookies, and rotating `FIVEK_VERDE_JWT_SECRET` invalidates all user sessions. Staff access relies only on the logged-in session cookie; there are no field tokens or PINs.
 - **Accidental simulated event:** admin simulation publishes an event with fictional runners `SIM01`–`SIM08`. Use an admin correction to fix its data, or remove it with the normal maintenance procedure for test events.
 - **Abuse / rate limiting:** by default buckets are in memory per instance and restarting clears them. Set `FIVEK_VERDE_RATE_LIMIT_STORE=mongo` for multi-instance deployments; the store falls back to memory if Mongo is not connected.
 - **Turnstile outage:** registration/forgot-password/volunteer return generic errors/fail closed; users can still log in and view results.

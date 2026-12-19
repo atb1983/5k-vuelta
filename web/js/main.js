@@ -147,7 +147,8 @@ function initMobileBottomNav() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
     const goAdmin = (tab) => {
-      document.getElementById('tab-admin')?.click();
+      const tabId = isAdminField() ? 'tab-admin' : (isRaceDirectorField() ? 'tab-director' : 'tab-admin');
+      document.getElementById(tabId)?.click();
       if (typeof activateAdminTab === 'function') activateAdminTab(tab);
       syncAll();
     };
@@ -176,13 +177,19 @@ function initMobileBottomNav() {
     const renderSheet = () => {
       const field = isFieldMode();
       const adminTab = currentAdminTab();
-      const adminMore = [
+      const adminMore = isAdminField() ? [
         { key: 'maint', label: 'Mantenimiento', icon: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-2.5-2.5z"/>' },
         { key: 'audit', label: 'Auditoría', icon: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h6"/>' },
         { key: 'sim', label: 'Simulación', icon: '<circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>' },
-      ];
+      ] : [];
+      const canSwitchAdmin = isAdminField();
+      const canSwitchDirector = isRaceDirectorField() && !isAdminField();
       const modeSwitch = field
-        ? `<button type="button" class="vk-more-sheet-link" data-admin-key="adminmode">${mkIcon('<path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>')}<span>Modo admin</span></button>`
+        ? (canSwitchAdmin
+            ? `<button type="button" class="vk-more-sheet-link" data-admin-key="adminmode">${mkIcon('<path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>')}<span>Modo admin</span></button>`
+            : (canSwitchDirector
+                ? `<button type="button" class="vk-more-sheet-link" data-admin-key="directormode">${mkIcon('<path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>')}<span>Modo director</span></button>`
+                : ''))
         : `<button type="button" class="vk-more-sheet-link" data-admin-key="fieldmode">${mkIcon('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/>')}<span>Modo campo</span></button>`;
       const extra = field ? '' : adminMore.map((m) => {
         const active = adminTab === m.key;
@@ -281,6 +288,7 @@ function initMobileBottomNav() {
       if (!btn) return;
       const key = btn.dataset.adminKey;
       if (key === 'adminmode') { document.getElementById('tab-admin')?.click(); closeMore(); syncAll(); return; }
+      if (key === 'directormode') { document.getElementById('tab-director')?.click(); closeMore(); syncAll(); return; }
       if (key === 'fieldmode') { goFieldMode(); closeMore(); return; }
       goAdmin(key);
       closeMore();
@@ -322,14 +330,16 @@ function initMobileBottomNav() {
     { href: '/5k-verde/news', label: 'Noticias', icon: '<path d="M4 4h13v16H7a3 3 0 0 1-3-3V4Z"/><path d="M17 8h3v9a3 3 0 0 1-3 3"/><path d="M8 8h5M8 12h5"/>' },
     { href: '/5k-verde/volunteer', label: 'Voluntariado', icon: '<path d="M20.8 8.6a4.5 4.5 0 0 0-7.8-3L12 6.6l-1-1a4.5 4.5 0 0 0-7.8 3c0 1.5.6 2.9 1.7 3.9L12 19.4l7.1-6.9c1.1-1 1.7-2.4 1.7-3.9Z"/>' },
     { href: '/5k-verde/about', label: 'Sobre 5K', icon: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>' },
-    { href: '/5k-verde/admin', label: 'Modo admin', adminOnly: true, icon: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>' },
   ];
   const moreBtnHtml = (active) => `<button type="button" class="vk-bottom-nav-item vk-bottom-more-btn${active ? ' is-active' : ''}" aria-haspopup="dialog" aria-expanded="false" aria-controls="vk-more-sheet">${mkIcon('<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>')}<span class="vk-bottom-nav-label">Más</span></button>`;
   const renderPublicNav = (authed) => {
     const tabs = authed ? userTabs : guestTabs;
-    const moreItems = (authed ? userMore : guestMore).filter((m) => !m.adminOnly || currentUser?.isAdmin === true);
-    const regularMore = moreItems.filter((m) => !m.adminOnly);
-    const adminMore = moreItems.find((m) => m.adminOnly);
+    const staffRole = currentUser?.isAdmin ? 'admin' : (currentUser?.isRaceDirector ? 'director' : (currentUser?.isVolunteer ? 'volunteer' : ''));
+    const staffLabel = staffRole === 'admin' ? 'Panel de equipo' : staffRole === 'director' ? 'Panel de carrera' : staffRole === 'volunteer' ? 'Modo campo' : '';
+    const staffTag = staffRole === 'admin' ? 'Admin' : staffRole === 'director' ? 'Director' : 'Campo';
+    const adminMore = authed && staffLabel ? { href: '/5k-verde/admin', label: staffLabel, tag: staffTag, icon: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>' } : null;
+    const regularMore = authed ? userMore : guestMore;
+    const moreItems = [...regularMore, ...(adminMore ? [adminMore] : [])];
     const moreActive = moreItems.some((m) => is(m.href));
     nav.innerHTML = tabs.map((t) => {
       const active = is(t.href);
@@ -353,7 +363,7 @@ function initMobileBottomNav() {
           </button>
           ${adminMore ? (() => {
             const active = is(adminMore.href);
-            return `<a class="vk-more-sheet-link vk-more-sheet-link--admin${active ? ' is-active' : ''}" href="${adminMore.href}"${active ? ' aria-current="page"' : ''}>${mkIcon(adminMore.icon)}<span>${adminMore.label}</span><span class="vk-more-admin-tag">Admin</span></a>`;
+            return `<a class="vk-more-sheet-link vk-more-sheet-link--admin${active ? ' is-active' : ''}" href="${adminMore.href}"${active ? ' aria-current="page"' : ''}>${mkIcon(adminMore.icon)}<span>${adminMore.label}</span><span class="vk-more-admin-tag">${adminMore.tag}</span></a>`;
           })() : ''}
         </div>
       </div>`;
@@ -1594,7 +1604,9 @@ function bindAuth() {
         const password = String(fd.get('password') || $('login-password')?.value || '');
         await postApi('/api/5k-verde/auth/login', { email, password });
         msg.textContent = 'Sesión iniciada.';
-        location.href = '/5k-verde/me/';
+        const nextRaw = String(new URLSearchParams(location.search).get('next') || '');
+        const nextSafe = nextRaw.startsWith('/5k-verde/') && !nextRaw.startsWith('//') && !nextRaw.includes('\\') ? nextRaw : '/5k-verde/me/';
+        location.href = nextSafe;
       } catch { msg.textContent = 'Email o contraseña incorrectos.'; }
     });
   }
@@ -2118,7 +2130,7 @@ async function seedSimulatedRunners() {
   const res = await fetch('/api/5k-verde/admin/simulate-runners', {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, Authorization: `Bearer ${token}` },
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
     body: JSON.stringify({}),
   });
   const data = await res.json().catch(() => ({}));
@@ -2166,8 +2178,8 @@ function saveDraft(d) {
     invalidatePublishReview();
   }
 }
-function getFieldToken() { return sessionStorage.getItem(FIELD_TOKEN_KEY) || ''; }
-function getFieldScope() { return sessionStorage.getItem(FIELD_SCOPE_KEY) || ''; }
+function getFieldToken() { return sessionStorage.getItem(FIELD_TOKEN_KEY) === 'session' ? 'session' : ''; }
+function getFieldScope() { return getFieldToken() ? (sessionStorage.getItem(FIELD_SCOPE_KEY) || '') : ''; }
 function isAdminField() { return (Boolean(getFieldToken()) && getFieldScope() === 'admin') || currentUser?.isAdmin === true; }
 function isRaceDirectorField() { return (Boolean(getFieldToken()) && getFieldScope() === 'race_director') || (currentUser?.isRaceDirector === true && !isAdminField()); }
 function canAccessAdminPanel() { return isAdminField() || isRaceDirectorField(); }
@@ -2179,9 +2191,9 @@ function isDraftCaptureBlocked(d = loadDraft()) {
   return true; // pending approval: block destructive/capture actions for everyone
 }
 function setFieldToken(t, scope = '') {
-  if (t) {
-    sessionStorage.setItem(FIELD_TOKEN_KEY, t);
-    if (scope) sessionStorage.setItem(FIELD_SCOPE_KEY, scope);
+  if (t === 'session') {
+    sessionStorage.setItem(FIELD_TOKEN_KEY, 'session');
+    sessionStorage.setItem(FIELD_SCOPE_KEY, scope || 'volunteer');
   } else {
     sessionStorage.removeItem(FIELD_TOKEN_KEY);
     sessionStorage.removeItem(FIELD_SCOPE_KEY);
@@ -2256,7 +2268,7 @@ async function openReportDialog(editionNumber, courseSlug) {
   const csrf0 = await getCsrf();
   const prevRes = await fetch('/api/5k-verde/admin/news/preview-report', {
     method: 'POST', credentials: 'same-origin',
-    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf0, 'Authorization': `Bearer ${getFieldToken()}` },
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf0 },
     body: JSON.stringify({ editionNumber, courseSlug }),
   });
   const prev = await prevRes.json().catch(() => ({}));
@@ -2278,7 +2290,7 @@ async function openReportDialog(editionNumber, courseSlug) {
   const csrf = await getCsrf();
   const res = await fetch('/api/5k-verde/admin/news/generate-report', {
     method: 'POST', credentials: 'same-origin',
-    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
     body: JSON.stringify({ editionNumber, courseSlug, title: dlg.values.title || '', body: dlg.values.body || '' }),
   });
   const data = await res.json().catch(() => ({}));
@@ -2294,7 +2306,7 @@ async function openEmailDialog(editionNumber, courseSlug) {
   const csrf0 = await getCsrf();
   const prevRes = await fetch('/api/5k-verde/admin/events/notify-results/preview', {
     method: 'POST', credentials: 'same-origin',
-    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf0, 'Authorization': `Bearer ${getFieldToken()}` },
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf0 },
     body: JSON.stringify({ editionNumber, courseSlug }),
   });
   const prev = await prevRes.json().catch(() => ({}));
@@ -2333,7 +2345,7 @@ async function openEmailDialog(editionNumber, courseSlug) {
   const csrf = await getCsrf();
   const res = await fetch('/api/5k-verde/admin/events/notify-results', {
     method: 'POST', credentials: 'same-origin',
-    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
     body: JSON.stringify({ editionNumber, courseSlug, subject, text }),
   });
   const data = await res.json().catch(() => ({}));
@@ -2496,7 +2508,7 @@ async function loadAdminCourseSummary() {
   try {
     const [rosterData, newsData, statusData, pubData, pendingRes] = await Promise.all([
       fetchJson(`/api/5k-verde/volunteer-roster?courseSlug=${encodeURIComponent(course)}`).catch(() => ({})),
-      fetchJson(`/api/5k-verde/admin/news?courseSlug=${encodeURIComponent(course)}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', ...(getFieldToken() ? { Authorization: `Bearer ${getFieldToken()}` } : {}) } }).catch(() => ({})),
+      fetchJson(`/api/5k-verde/admin/news?courseSlug=${encodeURIComponent(course)}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).catch(() => ({})),
       fetchJson(`/api/5k-verde/event-status?date=${encodeURIComponent(nextDate)}&courseSlug=${encodeURIComponent(course)}`).catch(() => ({})),
       fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(course)}`).catch(() => ({})),
       fetchAdminPending(course).catch(() => ({ status: 0, data: {} })),
@@ -2587,7 +2599,7 @@ function fetchAdminPending(courseSlug = '') {
   }
   const promise = fetch(`/api/5k-verde/admin/events/pending?courseSlug=${encodeURIComponent(key)}`, {
     credentials: 'same-origin',
-    headers: { 'Accept': 'application/json', 'Authorization': `Bearer ${getFieldToken()}` },
+    headers: { 'Accept': 'application/json' },
   }).then(async (r) => ({ status: r.status, data: await r.json().catch(() => ({})) }))
     .catch(() => ({ status: 0, data: {} }));
   _adminPendingFetch = { key, at: now, promise };
@@ -2645,7 +2657,7 @@ async function loadAdminNews() {
     const res = await fetch(`/api/5k-verde/admin/news?courseSlug=${encodeURIComponent(adminCourseSlug())}`, {
       credentials: 'same-origin',
       cache: 'no-store',
-      headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: { Accept: 'application/json' },
     });
     if (res.status === 401) {
       hosts.forEach((host) => { host.innerHTML = adminRetryHtml('Sesión caducada. Vuelve a iniciar sesión como admin.', 'news'); });
@@ -2677,7 +2689,7 @@ async function loadAdminNews() {
           const actorHref = actor && /^[A-Za-z]{1,4}\d{3,}$/i.test(actor) ? `/5k-verde/parkrunner/${encodeURIComponent(actor)}/` : '';
           const actorHtml = actorHref ? `<a href="${esc(actorHref)}" target="_blank" rel="noopener noreferrer">${esc(actor)}</a>` : esc(actor || '—');
           const when = p.publishedAt || p.createdAt;
-          return `<tr>${showEventDate ? `<td data-label="Quedada">${esc(p.eventDate ? fmtDate(p.eventDate) : '—')}</td>` : ''}<td data-label="Registrado">${esc(when ? fmtDateTime(when) : '—')}</td><td data-label="Título">${esc(p.title)}</td><td data-label="Actor">${actorHtml}</td><td><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;"><a class="vk-btn vk-btn--sm" href="${newsHref}" target="_blank" rel="noopener noreferrer">Ver</a><button class="vk-btn vk-btn--sm" type="button" data-news-edit="${esc(p.id)}">Editar</button><button class="vk-btn vk-btn--danger-outline" type="button" data-news-delete="${esc(p.id)}" aria-label="Borrar noticia">${svgIcon('trash')}Borrar</button></div></td></tr>`;
+          return `<tr>${showEventDate ? `<td data-label="Quedada">${esc(p.eventDate ? fmtDate(p.eventDate) : '—')}</td>` : ''}<td data-label="Registrado">${esc(when ? fmtDateTime(when) : '—')}</td><td data-label="Título">${esc(p.title)}</td><td data-label="Actor">${actorHtml}</td><td><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;"><a class="vk-btn vk-btn--sm" href="${newsHref}" target="_blank" rel="noopener noreferrer">Ver</a><button class="vk-btn vk-btn--sm" type="button" data-news-edit="${esc(p.id)}">Editar</button>${isAdminField() ? `<button class="vk-btn vk-btn--danger-outline" type="button" data-news-delete="${esc(p.id)}" aria-label="Borrar noticia">${svgIcon('trash')}Borrar</button>` : ''}</div></td></tr>`;
         }).join('')
       }</tbody></table></div>`);
     hosts.forEach((host) => {
@@ -2707,7 +2719,7 @@ async function loadAdminNews() {
         const csrf = await getCsrf();
         const res = await fetch(`/api/5k-verde/admin/news/${encodeURIComponent(id)}`, {
           method: 'DELETE', credentials: 'same-origin',
-          headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf },
         });
         const data = await res.json().catch(() => ({}));
         if (res.status === 401 || data.error === 'UNAUTHORIZED') { setFieldToken('', ''); void showDialog({ title: 'Sesión caducada', message: 'Vuelve a iniciar sesión como admin.', confirmText: 'Aceptar', showCancel: false }); return; }
@@ -2897,9 +2909,7 @@ async function loadEventStatusHistory() {
   if (!(isAdminField() || isRaceDirectorField())) { host.innerHTML = '<p class="vk-help">No tienes acceso.</p>'; return; }
   host.innerHTML = '<p class="vk-help">Cargando…</p>';
   try {
-    const token = getFieldToken();
     const headers = { Accept: 'application/json' };
-    if (token) headers.Authorization = `Bearer ${token}`;
     const res = await fetch(`/api/5k-verde/admin/event-status-history?courseSlug=${encodeURIComponent(adminCourseSlug())}&limit=30`, {
       credentials: 'same-origin',
       headers,
@@ -2922,7 +2932,7 @@ async function loadEventStatusHistory() {
       const stateClass = h.state === 'cancelled' ? ' vk-status--cancelled' : h.state === 'ongoing' ? ' vk-status--ongoing' : (h.state === 'warning' ? ' vk-status--warning' : '');
       const actor = String(h.actorRunnerId || '').trim();
       const actorHref = actor && /^[A-Za-z]{1,4}\d{3,}$/i.test(actor) ? `/5k-verde/parkrunner/${encodeURIComponent(actor)}/` : '';
-      const actorHtml = actorHref ? `<a href="${esc(actorHref)}" target="_blank" rel="noopener noreferrer">${esc(actor)}</a>` : esc(actor || 'Admin (PIN)');
+      const actorHtml = actorHref ? `<a href="${esc(actorHref)}" target="_blank" rel="noopener noreferrer">${esc(actor)}</a>` : esc(actor || 'Sistema');
       return `<tr>
         <td data-label="Quedada">${esc(h.eventDate ? fmtDate(h.eventDate) : '—')}${h.editionNumber ? ` · #${esc(h.editionNumber)}` : ''}</td>
         <td data-label="Registrado">${esc(h.createdAt ? fmtDateTime(h.createdAt) : '—')}</td>
@@ -2960,7 +2970,7 @@ async function loadEventStatusHistory() {
         const csrf = await getCsrf();
         const res = await fetch(`/api/5k-verde/admin/event-status-history/${encodeURIComponent(id)}`, {
           method: 'DELETE', credentials: 'same-origin',
-          headers: { Accept: 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
         });
         const data = await res.json().catch(() => ({}));
         if (res.status === 401 || data.error === 'UNAUTHORIZED') { toast('Sesión caducada.'); return; }
@@ -2994,6 +3004,13 @@ const AUDIT_ACTION_LABELS = {
   'admin.backup_export': 'Backup exportado',
   'admin.audit_pruned': 'Auditoría depurada',
   'admin.simulate_runners': 'Corredores simulados creados',
+  'event.publish_sync': 'Quedada publicada',
+  'access.volunteer_grant': 'Acceso de campo concedido',
+  'access.volunteer_revoke': 'Acceso de campo retirado',
+  'access.race_director_grant': 'Acceso de director concedido',
+  'access.race_director_revoke': 'Acceso de director retirado',
+  'volunteer_request.accept': 'Solicitud de voluntariado aceptada',
+  'volunteer_request.decline': 'Solicitud de voluntariado rechazada',
 };
 
 function renderAuditLogsList(logs) {
@@ -3054,7 +3071,7 @@ async function loadAuditLogs() {
   try {
     const res = await fetch('/api/5k-verde/admin/audit-logs?limit=20', {
       credentials: 'same-origin',
-      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      headers: { Accept: 'application/json' },
     });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 || data.error === 'UNAUTHORIZED') {
@@ -3098,6 +3115,8 @@ function applyAdminRoleUi() {
   });
   const courseStatusEdit = $('course-status-edit');
   if (courseStatusEdit) courseStatusEdit.hidden = false; // allowed
+  const sendEmailsBtn = $('publish-send-emails');
+  if (sendEmailsBtn) sendEmailsBtn.hidden = !isAdminField();
   if (director) {
     // ensure active tab is allowed
     const activeBtn = document.querySelector('[data-admin-tab].is-active');
@@ -3345,7 +3364,7 @@ async function refreshRunnersCache() {
   try {
     const res = await fetch('/api/5k-verde/field/runners', {
       credentials: 'same-origin',
-      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      headers: { Accept: 'application/json' },
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -3567,7 +3586,6 @@ async function renderDraftDatePicker() {
     try {
       const token = getFieldToken();
       const headers = { Accept: 'application/json' };
-      if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetch(`/api/5k-verde/admin/event-status-history?courseSlug=${encodeURIComponent(course)}&limit=50`, { credentials: 'same-origin', headers });
       const data = await res.json().catch(() => ({}));
       if (req !== _draftDatePickerReq) return;
@@ -4782,7 +4800,7 @@ async function discardSubmittedDraft() {
   const csrf = await getCsrf();
   const res = await fetch('/api/5k-verde/admin/events/discard', {
     method: 'POST', credentials: 'same-origin',
-    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
     body: JSON.stringify({ editionNumber, courseSlug, confirmation: typed }),
   });
   const data = await res.json().catch(() => ({}));
@@ -4827,7 +4845,7 @@ async function reviewDiscardedEvent(editionNumber, courseSlug) {
   const csrf = await getCsrf();
   const res = await fetch('/api/5k-verde/admin/events/restore', {
     method: 'POST', credentials: 'same-origin',
-    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
     body: JSON.stringify({ editionNumber: ed, courseSlug: course }),
   });
   const data = await res.json().catch(() => ({}));
@@ -5665,7 +5683,7 @@ function renderPublishSummary() {
     view.hidden = !d.publishedAt;
   }
   const upload = $('publish-upload');
-  if (upload) { upload.hidden = !!d.publishedAt; upload.disabled = !reviewed || !!d.publishedAt; upload.textContent = d.publishedAt ? 'Publicado' : 'Enviar para revisión del admin'; }
+  if (upload) { upload.hidden = !!d.publishedAt; upload.disabled = !reviewed || !!d.publishedAt; upload.textContent = d.publishedAt ? 'Publicado' : ((isAdminField() || isRaceDirectorField()) ? 'Publicar' : 'Enviar para revisión'); }
   const download = $('publish-download');
   if (download) download.disabled = !reviewed;
   const reviewBtn = $('publish-review');
@@ -5692,7 +5710,7 @@ function renderPublishSummary() {
     publishMsg.innerHTML = `<span class="vk-recap-pill is-ok">${svgIcon('checkCircle')} Publicado</span> <span>Los resultados ya están en la web.</span>`;
     publishMsg.className = 'vk-publish-status is-ok';
   } else if (publishMsg && submitted && !reviewed) {
-    publishMsg.innerHTML = `<span class="vk-recap-pill is-warn">Enviado</span> <span>Pendiente de aprobación del admin.</span>`;
+    publishMsg.innerHTML = `<span class="vk-recap-pill is-warn">Enviado</span> <span>Pendiente de aprobación.</span>`;
     publishMsg.className = 'vk-publish-status is-warn';
   } else if (publishMsg && !publishMsg.dataset.sticky) {
     publishMsg.textContent = '';
@@ -5751,7 +5769,7 @@ function updateFieldStepper(draft) {
     if (locked) el.classList.remove('is-current');
     if ('disabled' in el) el.disabled = locked;
     el.setAttribute('aria-disabled', locked ? 'true' : 'false');
-    if (submitted) el.title = 'Quedada enviada: esperando aprobación del admin';
+    if (submitted) el.title = 'Quedada enviada: esperando aprobación';
     else if (locked) el.title = 'Completa el paso anterior primero';
     else el.removeAttribute('title');
     const small = el.querySelector('small');
@@ -6438,7 +6456,7 @@ async function exportResultsShare() {
     a.click();
     a.remove();
     URL.revokeObjectURL(a.href);
-    if (msg) msg.textContent = `Resultados exportados (${filename}). Puedes enviarlos al admin para revisión.`;
+    if (msg) msg.textContent = `Resultados exportados (${filename}). Puedes enviarlos para revisión.`;
     playBeep('done');
   } catch {
     if (msg) msg.textContent = 'No se pudo exportar. Prueba con otro navegador.';
@@ -6467,7 +6485,6 @@ async function syncDraft({ silent = false, _retried = false } = {}) {
   if (!navigator.onLine) { if (!silent && msg) msg.textContent = 'Sin conexión. Se reintentará al volver online.'; d.pendingSync = true; saveDraft(d); try { const reg = await navigator.serviceWorker?.ready; await reg?.sync?.register('5k-verde-sync'); } catch {} return { ok: false, reason: 'offline' }; }
   const csrf = await getCsrf();
   const headers = { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf };
-  if (token && token !== 'session') headers.Authorization = `Bearer ${token}`;
   try {
     const res = await fetch('/api/5k-verde/field/events/sync', {
       method: 'POST',
@@ -6501,10 +6518,10 @@ async function syncDraft({ silent = false, _retried = false } = {}) {
         return await syncDraft({ silent, _retried: true });
       }
       if (res.status === 401 || data.error === 'UNAUTHORIZED') {
-        if (token !== 'session') setFieldToken('', '');
+        setFieldToken('');
         return { ok: false, reason: 'auth', message: sessionAuthed
           ? 'Tu sesión no tiene permiso para enviar. Vuelve a iniciar sesión.'
-          : 'Sesión caducada. Vuelve a iniciar sesión con PIN.' };
+          : 'Sesión caducada. Vuelve a iniciar sesión.' };
       }
       if (data.error === 'SAME_DAY_CONFLICT') {
         const ed = data.editionNumber ? ` (edición #${data.editionNumber})` : '';
@@ -6549,7 +6566,7 @@ async function syncDraft({ silent = false, _retried = false } = {}) {
     d.pendingReview = !!data.pendingReview;
     if (data.pendingReview) {
       delete d.publishedAt;
-    } else if (isAdminField()) {
+    } else if (isAdminField() || isRaceDirectorField()) {
       d.publishedAt = d.publishedAt || d.lastSyncedAt;
       d.pendingReview = false;
     }
@@ -6563,8 +6580,8 @@ async function syncDraft({ silent = false, _retried = false } = {}) {
       : data.corrected
         ? 'Evento existente actualizado correctamente.'
         : data.pendingReview
-          ? 'Enviado para revisión del admin.'
-          : 'Resultados sincronizados correctamente.';
+          ? 'Enviado para revisión.'
+          : 'Resultados publicados correctamente.';
     if (getFieldScope() === 'admin') loadAuditLogs();
     return { ok: true, pendingReview: !!data.pendingReview, data };
   } catch (err) {
@@ -6613,7 +6630,11 @@ async function refreshFieldSessionAccess({ silent = false } = {}) {
     updateFieldTools();
     await refreshRunnersCache();
     return true;
-  } catch {
+  } catch (err) {
+    if (err?.status === 401 || err?.status === 403) {
+      setFieldToken('');
+      updateFieldTools();
+    }
     if (!silent && msg) msg.textContent = 'No se pudo comprobar el acceso. Revisa tu conexión.';
     return false;
   }
@@ -7066,10 +7087,10 @@ function bindField() {
     }
     const warningCount = pkg.warnings.length;
     const ok = await showDialog({
-      title: 'Enviar para revisión del admin',
+      title: (isAdminField() || isRaceDirectorField()) ? 'Publicar quedada' : 'Enviar para revisión',
       message: warningCount
-        ? `Vas a enviar la edición #${pkg.editionNumber} para revisión del admin con ${warningCount} aviso(s):`
-        : `Vas a enviar la edición #${pkg.editionNumber} (${pkg.date}) para revisión del admin. ¿Continuar?`,
+        ? `Vas a ${(isAdminField() || isRaceDirectorField()) ? 'publicar' : 'enviar'} la edición #${pkg.editionNumber} con ${warningCount} aviso(s):`
+        : `Vas a ${(isAdminField() || isRaceDirectorField()) ? 'publicar' : 'enviar'} la edición #${pkg.editionNumber} (${pkg.date}). ¿Continuar?`,
       details: warningCount ? pkg.warnings : [],
       confirmText: 'Enviar',
       cancelText: 'Cancelar',
@@ -7084,7 +7105,7 @@ function bindField() {
     if (msg) { msg.className = 'vk-publish-status'; msg.hidden = false; msg.textContent = 'Enviando para revisión…'; }
     const result = await syncDraft({ silent: false });
     renderPublishSummary();
-    if (msg) msg.textContent = result?.ok ? 'Enviado para revisión del admin.' : (result?.reason === 'offline' ? 'Sin conexión: se reintentará al volver online.' : 'No se pudo enviar. Revisa el estado.');
+    if (msg) msg.textContent = result?.ok ? (result?.pendingReview ? 'Enviado para revisión.' : 'Publicado.') : (result?.reason === 'offline' ? 'Sin conexión: se reintentará al volver online.' : 'No se pudo enviar. Revisa el estado.');
     if (btn) btn.disabled = false;
   });
   $('publish-download')?.addEventListener('click', () => {
@@ -7123,11 +7144,16 @@ function bindField() {
     }
 
     if (admin && pendingApproval) {
+      if (d.simulated && !isAdminField()) {
+        if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.textContent = 'Solo un administrador puede publicar eventos simulados.'; }
+        return;
+      }
       const ok = await showDialog({
-        title: 'Aprobar y publicar',
+        title: d.simulated ? 'Aprobar y publicar evento simulado' : 'Aprobar y publicar',
         message: pkg.warnings.length
-          ? `¿Aprobar y publicar la edición #${d.editionNumber || '—'} con ${pkg.warnings.length} aviso(s)? Pasará a ser visible en resultados públicos.`
-          : `¿Aprobar y publicar la edición #${d.editionNumber || '—'}? Pasará a ser visible en resultados públicos.`,
+          ? `¿Aprobar y publicar la edición #${d.editionNumber || '—'}${d.simulated ? ' (SIMULADA)' : ''} con ${pkg.warnings.length} aviso(s)? Pasará a ser visible en resultados públicos.`
+          : `¿Aprobar y publicar la edición #${d.editionNumber || '—'}${d.simulated ? ' (SIMULADA)' : ''}? Pasará a ser visible en resultados públicos.`,
+        details: d.simulated ? ['Este evento está marcado como SIMULADO y será visible con esa etiqueta.'] : [],
         details: pkg.warnings,
         confirmText: 'Aprobar y publicar',
         cancelText: 'Cancelar',
@@ -7139,8 +7165,8 @@ function bindField() {
         const csrf = await getCsrf();
         const res = await fetch('/api/5k-verde/admin/events/approve', {
           method: 'POST', credentials: 'same-origin',
-          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
-          body: JSON.stringify({ editionNumber: Number(d.editionNumber), courseSlug: d.courseSlug || adminCourseSlug() || '' }),
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+          body: JSON.stringify({ editionNumber: Number(d.editionNumber), courseSlug: d.courseSlug || adminCourseSlug() || '', confirmSimulated: !!d.simulated }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'APPROVE_FAILED');
@@ -7163,19 +7189,23 @@ function bindField() {
       return;
     }
 
+    if (d.simulated && !isAdminField()) {
+      if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.textContent = 'Solo un administrador puede publicar eventos simulados.'; }
+      return;
+    }
     const warningCount = pkg.warnings.length;
     const ok = await showDialog({
-      title: admin ? 'Publicar quedada' : 'Enviar para revisión del admin',
+      title: admin ? (d.simulated ? 'Publicar evento simulado' : 'Publicar quedada') : 'Enviar para revisión',
       message: warningCount
-        ? `Vas a ${admin ? 'publicar' : 'enviar para aprobación'} la edición #${pkg.editionNumber} con ${warningCount} aviso(s). ${admin ? '' : 'No se publicará hasta que un admin la apruebe.'}`
-        : `Vas a ${admin ? 'publicar' : 'enviar para aprobación'} la edición #${pkg.editionNumber} (${pkg.date}). ${admin ? '' : 'No se publicará hasta que un admin la apruebe.'}`,
+        ? `Vas a ${admin ? 'publicar' : 'enviar para aprobación'} la edición #${pkg.editionNumber}${d.simulated ? ' (SIMULADA)' : ''} con ${warningCount} aviso(s). ${admin ? '' : 'No se publicará hasta que se apruebe.'}`
+        : `Vas a ${admin ? 'publicar' : 'enviar para aprobación'} la edición #${pkg.editionNumber}${d.simulated ? ' (SIMULADA)' : ''} (${pkg.date}). ${admin ? '' : 'No se publicará hasta que se apruebe.'}`,
       details: pkg.warnings,
-      confirmText: admin ? 'Publicar' : 'Enviar para revisión del admin',
+      confirmText: admin ? 'Publicar' : 'Enviar para revisión',
       cancelText: 'Cancelar',
     });
     if (!ok) return;
     if (btn) btn.disabled = true;
-    if (msg) { msg.className = 'vk-publish-status'; msg.hidden = false; msg.textContent = 'Enviando para aprobación…'; }
+        if (msg) { msg.className = 'vk-publish-status'; msg.hidden = false; msg.textContent = admin ? 'Publicando…' : 'Enviando para aprobación…'; }
     const result = await syncDraft({ silent: false });
     let publishedNow = false;
     if (result?.ok) {
@@ -7186,8 +7216,8 @@ function bindField() {
           const csrf = await getCsrf();
           const res = await fetch('/api/5k-verde/admin/events/approve', {
             method: 'POST', credentials: 'same-origin',
-            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
-            body: JSON.stringify({ editionNumber: Number(nd.editionNumber), courseSlug: nd.courseSlug || adminCourseSlug() || '' }),
+            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+            body: JSON.stringify({ editionNumber: Number(nd.editionNumber), courseSlug: nd.courseSlug || adminCourseSlug() || '', confirmSimulated: !!nd.simulated }),
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || 'APPROVE_FAILED');
@@ -7222,8 +7252,8 @@ function bindField() {
         toast('Resultados publicados correctamente.');
         playBeep('done');
       } else {
-        if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.innerHTML = '<span class="vk-recap-pill is-warn">Enviado para revisión</span> El admin debe aprobarlo antes de publicarlo.'; }
-        toast('Quedada enviada para revisión del admin.');
+        if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.innerHTML = '<span class="vk-recap-pill is-warn">Enviado para revisión</span> Un administrador debe aprobarlo antes de publicarlo.'; }
+        toast('Quedada enviada para revisión.');
         playBeep('done');
       }
     } else {
@@ -7336,7 +7366,7 @@ function bindField() {
       if (importBox) importBox.hidden = false;
 
       const statusCell = (kind, ev) => kind === 'pending'
-        ? '<span class="vk-recap-pill is-warn">Pendiente</span>'
+        ? `<span class="vk-recap-pill is-warn">Pendiente</span>${ev.simulated ? ' <span class="vk-recap-pill is-danger" title="Evento simulado">SIM</span>' : ''}`
         : (kind === 'discarded'
           ? `<span class="vk-recap-pill is-danger" title="${esc(fmtDateTime(ev.discardedAt))}">Descartada</span>`
           : '<span class="vk-recap-pill is-ok">Publicada</span>');
@@ -7356,7 +7386,7 @@ function bindField() {
           ? `<div class="vk-actions" style="gap:.4rem;flex-wrap:wrap;align-items:center;"><button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-review-discarded="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}">Revisar de nuevo</button></div>`
           : `<div class="vk-actions" style="gap:.4rem;flex-wrap:wrap;align-items:center;">
               <button class="vk-btn vk-btn--sm" type="button" data-generate-report="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">${reportDone ? 'Editar informe' : 'Crear informe'}</button>
-              <button class="vk-btn vk-btn--sm" type="button" data-send-emails="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">Emails</button>
+              ${isAdminField() ? `<button class="vk-btn vk-btn--sm" type="button" data-send-emails="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">Emails</button>` : ''}
               <a class="vk-btn vk-btn--sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ver</a>
               <details class="vk-draft-menu vk-row-menu">
                 <summary class="vk-btn vk-btn--sm" aria-label="Más acciones edición #${esc(ev.editionNumber)}" title="Más acciones">⋯</summary>
@@ -7539,15 +7569,15 @@ function bindField() {
     if (blocking.length) {
       lastPublishPackage = null;
       renderPublishReview(null);
-      if (submit) { submit.disabled = false; submit.textContent = 'Enviar para revisión del admin'; }
+      if (submit) { submit.disabled = false; submit.textContent = 'Enviar para revisión'; }
       if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.innerHTML = `<span class="vk-recap-pill is-warn">${svgIcon('xCircle')} No se puede enviar</span> ${esc(blocking.join(' '))}`; }
       return;
     }
     if (submit) {
       submit.disabled = false;
-      submit.textContent = pkg.warnings.length ? `Enviar igualmente (${pkg.warnings.length} aviso${pkg.warnings.length === 1 ? '' : 's'})` : 'Enviar para revisión del admin';
+      submit.textContent = pkg.warnings.length ? `Enviar igualmente (${pkg.warnings.length} aviso${pkg.warnings.length === 1 ? '' : 's'})` : 'Enviar para revisión';
     }
-    if (msg) { msg.hidden = false; msg.className = pkg.warnings.length ? 'vk-publish-status is-warn' : 'vk-publish-status is-ok'; msg.innerHTML = pkg.warnings.length ? `<span class="vk-recap-pill is-warn">${svgIcon('alert')} ${pkg.warnings.length} aviso(s)</span> Revisa antes de enviar.` : `<span class="vk-recap-pill is-ok">${svgIcon('checkCircle')} Todo validado</span> Listo para enviar al admin.`; }
+    if (msg) { msg.hidden = false; msg.className = pkg.warnings.length ? 'vk-publish-status is-warn' : 'vk-publish-status is-ok'; msg.innerHTML = pkg.warnings.length ? `<span class="vk-recap-pill is-warn">${svgIcon('alert')} ${pkg.warnings.length} aviso(s)</span> Revisa antes de enviar.` : `<span class="vk-recap-pill is-ok">${svgIcon('checkCircle')} Todo validado</span> Listo para enviar.`; }
   });
 
   $('publish-submit-review')?.addEventListener('click', async () => {
@@ -7567,12 +7597,12 @@ function bindField() {
     renderPublishReview(pkg);
     const warningCount = pkg.warnings.length;
     const ok = await showDialog({
-      title: 'Enviar para revisión del admin',
+      title: 'Enviar para revisión',
       message: warningCount
-        ? `Vas a enviar la quedada #${d.editionNumber || '—'} (${String(d.date || '').slice(0,10) || 'sin fecha'}) con ${warningCount} aviso(s). No se publicará hasta que el admin la apruebe.`
-        : `Vas a enviar la quedada #${d.editionNumber || '—'} (${String(d.date || '').slice(0,10) || 'sin fecha'}) para revisión del admin. No se publicará hasta que el admin la apruebe.`,
+        ? `Vas a enviar la quedada #${d.editionNumber || '—'} (${String(d.date || '').slice(0,10) || 'sin fecha'}) con ${warningCount} aviso(s). No se publicará hasta que se apruebe.`
+        : `Vas a enviar la quedada #${d.editionNumber || '—'} (${String(d.date || '').slice(0,10) || 'sin fecha'}) para revisión. No se publicará hasta que se apruebe.`,
       details: warningCount ? pkg.warnings : [],
-      confirmText: warningCount ? 'Enviar igualmente' : 'Enviar para revisión del admin',
+      confirmText: warningCount ? 'Enviar igualmente' : 'Enviar para revisión',
       cancelText: 'Cancelar',
     });
     if (!ok) return;
@@ -7585,17 +7615,11 @@ function bindField() {
       msg.hidden = false;
       msg.className = result?.ok ? 'vk-publish-status is-ok' : 'vk-publish-status is-warn';
       msg.textContent = result?.ok
-        ? 'Enviado para revisión del admin. Pendiente de aprobación.'
-        : (result?.message || (result?.reason === 'offline' ? 'Sin conexión: se reintentará al volver online.' : (result?.reason === 'auth' ? (currentUser ? 'Sesión caducada. Vuelve a iniciar sesión.' : 'Sesión caducada. Vuelve a iniciar sesión con PIN.') : 'No se pudo enviar. Revisa el estado.')));
+        ? (result?.pendingReview ? 'Enviado para revisión. Pendiente de aprobación.' : 'Publicado.')
+        : (result?.message || (result?.reason === 'offline' ? 'Sin conexión: se reintentará al volver online.' : (result?.reason === 'auth' ? (currentUser ? 'Sesión caducada. Vuelve a iniciar sesión.' : 'Sesión caducada. Vuelve a iniciar sesión.') : 'No se pudo enviar. Revisa el estado.')));
     }
     if (!result?.ok && result?.reason === 'auth') {
-      if (currentUser) {
-        toast(result.message || 'Vuelve a iniciar sesión.');
-      } else {
-        const pin = document.getElementById('field-pin') || document.querySelector('[name="pin"]');
-        if (pin && typeof pin.focus === 'function') pin.focus();
-        toast('Sesión caducada. Inicia sesión con PIN.');
-      }
+      toast(result.message || 'Vuelve a iniciar sesión.');
     }
     if (btn) btn.disabled = false;
   });
@@ -7610,6 +7634,7 @@ function bindField() {
     catch (err) { if (msg) msg.textContent = `No se pudo generar el informe (${err?.message || 'error'}).`; }
   });
   $('publish-send-emails')?.addEventListener('click', async () => {
+    if (!isAdminField()) return;
     const msg = $('publish-post-msg');
     const d = loadDraft();
     const editionNumber = Number($('admin-publish-edition')?.value || d.editionNumber);
@@ -7665,7 +7690,7 @@ function bindField() {
         const res = await fetch(`/api/5k-verde/admin/events/${edition}?courseSlug=${encodeURIComponent(adminCourseSlug())}`, {
           method: 'DELETE',
           credentials: 'same-origin',
-          headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf },
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -7705,7 +7730,7 @@ function bindField() {
         const res = await fetch('/api/5k-verde/admin/simulated-users', {
           method: 'DELETE',
           credentials: 'same-origin',
-          headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf },
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -7763,7 +7788,7 @@ function bindField() {
         const res = await fetch('/api/5k-verde/admin/status', {
           method: 'PUT',
           credentials: 'same-origin',
-          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
           body: JSON.stringify({ state, message, courseSlug: adminCourseSlug() }),
         });
         const data = await res.json().catch(() => ({}));
@@ -7817,7 +7842,7 @@ function bindField() {
         const res = await fetch('/api/5k-verde/admin/event-status', {
           method: 'PUT',
           credentials: 'same-origin',
-          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
           body: JSON.stringify({ courseSlug: adminCourseSlug(), eventDate, editionNumber, state, message }),
         });
         const data = await res.json().catch(() => ({}));
@@ -7942,7 +7967,7 @@ function bindField() {
           if (entryId && !selectedDates.has(date)) {
             const delRes = await fetch(`/api/5k-verde/admin/volunteer-roster/${encodeURIComponent(entryId)}`, {
               method: 'DELETE', credentials: 'same-origin',
-              headers: { Accept: 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+              headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
             });
             if (delRes.ok) delCount += 1;
             else { const data = await delRes.json().catch(() => ({})); lastError = data.error === 'UNAUTHORIZED' ? 'Sesión caducada. Vuelve a iniciar sesión.' : 'No se pudo quitar una fecha.'; if (lastError.includes('Sesión')) break; }
@@ -7957,14 +7982,14 @@ function bindField() {
             // role changed: replace entry
             const delRes = await fetch(`/api/5k-verde/admin/volunteer-roster/${encodeURIComponent(existing.dataset.rosterEntryId)}`, {
               method: 'DELETE', credentials: 'same-origin',
-              headers: { Accept: 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+              headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
             });
             if (!delRes.ok) { const data = await delRes.json().catch(() => ({})); lastError = data.error === 'UNAUTHORIZED' ? 'Sesión caducada. Vuelve a iniciar sesión.' : 'No se pudo actualizar una fecha.'; if (lastError.includes('Sesión')) break; continue; }
             delCount += 1;
           }
           const res = await fetch('/api/5k-verde/admin/volunteer-roster', {
             method: 'POST', credentials: 'same-origin',
-            headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
             body: JSON.stringify({ courseSlug: adminCourseSlug(), date, role, runnerId: person.runnerId || '', name: person.name || '' }),
           });
           const data = await res.json().catch(() => ({}));
@@ -8019,7 +8044,7 @@ function bindField() {
       const res = await fetch(`/api/5k-verde/admin/users/${encodeURIComponent(runnerId)}/${endpoint}`, {
         method: 'PUT',
         credentials: 'same-origin',
-        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
         body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
@@ -8051,7 +8076,7 @@ function bindField() {
         if (msg) msg.textContent = 'Preparando backup…';
         const res = await fetch('/api/5k-verde/admin/backup', {
           credentials: 'same-origin',
-          headers: { 'Accept': 'application/json', 'Authorization': `Bearer ${getFieldToken()}` },
+          headers: { 'Accept': 'application/json' },
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
@@ -8094,7 +8119,7 @@ function bindField() {
         const csrf = await getCsrf();
         const res = await fetch('/api/5k-verde/admin/audit-logs/prune', {
           method: 'POST', credentials: 'same-origin',
-          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
           body: JSON.stringify({}),
         });
         const data = await res.json().catch(() => ({}));
@@ -8134,7 +8159,7 @@ function bindField() {
         const res = await fetch(wasEditing ? `/api/5k-verde/admin/news/${encodeURIComponent(wasEditing)}` : '/api/5k-verde/admin/news', {
           method: wasEditing ? 'PUT' : 'POST',
           credentials: 'same-origin',
-          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
           body: JSON.stringify({ title, body, kind: 'notice', courseSlug: adminCourseSlug(), published: true }),
         });
         const data = await res.json().catch(() => ({}));
@@ -9208,7 +9233,7 @@ async function loadAdminVolunteerRequests() {
     const token = getFieldToken();
     const res = await fetch(`/api/5k-verde/admin/volunteer-requests?courseSlug=${encodeURIComponent(adminCourseSlug())}`, {
       credentials: 'same-origin',
-      headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: { Accept: 'application/json' },
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -9279,7 +9304,7 @@ async function loadAdminVolunteerRequests() {
           const res2 = await fetch(`/api/5k-verde/admin/volunteer-requests/${encodeURIComponent(id)}`, {
             method: 'PATCH',
             credentials: 'same-origin',
-            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, ...(token2 ? { Authorization: `Bearer ${token2}` } : {}) },
+            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
             body: JSON.stringify({ status, reviewNote }),
           });
           const data2 = await res2.json().catch(() => ({}));
@@ -9291,7 +9316,7 @@ async function loadAdminVolunteerRequests() {
               const addRes = await fetch('/api/5k-verde/admin/volunteers', {
                 method: 'POST',
                 credentials: 'same-origin',
-                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, ...(token2 ? { Authorization: `Bearer ${token2}` } : {}) },
+                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
                 body: JSON.stringify({ courseSlug: adminCourseSlug(), runnerId, defaultRole: 'Voluntario' }),
               });
               if (!addRes.ok && addRes.status !== 409) {
@@ -9340,11 +9365,11 @@ async function loadAdminVolunteers({ refetch = true } = {}) {
       const [res, rosterRes] = await Promise.all([
         fetch(`/api/5k-verde/admin/volunteers?courseSlug=${encodeURIComponent(adminCourseSlug())}`, {
           credentials: 'same-origin',
-          headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          headers: { Accept: 'application/json' },
         }),
         fetch(`/api/5k-verde/admin/volunteer-roster?courseSlug=${encodeURIComponent(adminCourseSlug())}`, {
           credentials: 'same-origin',
-          headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          headers: { Accept: 'application/json' },
         }).catch(() => null),
       ]);
       const data = await res.json().catch(() => ({}));
@@ -9452,7 +9477,7 @@ async function loadAdminVolunteers({ refetch = true } = {}) {
             ${mailto ? `<a class="vk-actions-menu-item" href="${esc(mailto)}">Contactar</a>` : ''}
             <button class="vk-actions-menu-item" type="button" data-volunteer-assignments="${esc(v.id)}">Asignar fechas</button>
             <button class="vk-actions-menu-item" type="button" data-volunteer-edit="${esc(v.id)}">Editar</button>
-            <button class="vk-actions-menu-item vk-actions-menu-item--danger" type="button" data-volunteer-delete="${esc(v.id)}">Quitar</button>
+            ${isAdminField() ? `<button class="vk-actions-menu-item vk-actions-menu-item--danger" type="button" data-volunteer-delete="${esc(v.id)}">Quitar</button>` : ''}
           </div>
         </details>
       </td>
@@ -9582,7 +9607,7 @@ async function loadAdminVolunteers({ refetch = true } = {}) {
         const csrf = await getCsrf();
         const delRes = await fetch(`/api/5k-verde/admin/volunteers/${encodeURIComponent(id)}`, {
           method: 'DELETE', credentials: 'same-origin',
-          headers: { Accept: 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
         });
         if (!delRes.ok) { toast('No se pudo quitar del equipo.'); return; }
         if (editingVolunteerId === id) editingVolunteerId = '';
@@ -9599,7 +9624,7 @@ async function loadAdminVolunteers({ refetch = true } = {}) {
         const csrf = await getCsrf();
         const res = await fetch(id ? `/api/5k-verde/admin/volunteers/${encodeURIComponent(id)}` : '/api/5k-verde/admin/volunteers', {
           method: id ? 'PUT' : 'POST', credentials: 'same-origin',
-          headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
           body: JSON.stringify({ courseSlug: adminCourseSlug(), runnerId, name, defaultRole }),
         });
         const data2 = await res.json().catch(() => ({}));
@@ -9695,7 +9720,7 @@ async function loadAdminRoster() {
   try {
     const res = await fetch(`/api/5k-verde/admin/volunteer-roster?courseSlug=${encodeURIComponent(adminCourseSlug())}`, {
       credentials: 'same-origin',
-      headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: { Accept: 'application/json' },
     });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 || data.error === 'UNAUTHORIZED') {
@@ -9737,7 +9762,7 @@ async function loadAdminRoster() {
             <div class="vk-actions-menu-pop">
               ${mailto ? `<a class="vk-actions-menu-item" href="${esc(mailto)}">Contactar</a>` : ''}
               <button class="vk-actions-menu-item" type="button" data-roster-assign="${esc(id)}" data-roster-assign-name="${esc(v.displayName || '')}">Editar</button>
-              <button class="vk-actions-menu-item vk-actions-menu-item--danger" type="button" data-roster-delete="${esc(v.id)}">Quitar</button>
+              ${isAdminField() ? `<button class="vk-actions-menu-item vk-actions-menu-item--danger" type="button" data-roster-delete="${esc(v.id)}">Quitar</button>` : ''}
             </div>
           </details>
         </td>
@@ -9799,7 +9824,7 @@ async function loadAdminRoster() {
         const csrf = await getCsrf();
         const delRes = await fetch(`/api/5k-verde/admin/volunteer-roster/${encodeURIComponent(id)}`, {
           method: 'DELETE', credentials: 'same-origin',
-          headers: { Accept: 'application/json', 'X-CSRF-Token': csrf, 'Authorization': `Bearer ${getFieldToken()}` },
+          headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
         });
         const delData = await delRes.json().catch(() => ({}));
         if (!delRes.ok) { toast(delData.error === 'UNAUTHORIZED' ? 'Sesión caducada.' : 'No se pudo quitar del roster.'); return; }

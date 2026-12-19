@@ -145,6 +145,8 @@ export async function syncEventDraft(payload, actor = {}) {
   const editionNumber = Number(payload.editionNumber);
   const courseSlug = String(payload.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
   const isAdmin = actor.scope === 'admin';
+  const isRaceDirector = actor.scope === 'race_director';
+  const isPrivileged = isAdmin || isRaceDirector;
   const existing = await eventsRepo.findByEditionNumber(editionNumber, courseSlug);
 
   if (existing) {
@@ -155,13 +157,13 @@ export async function syncEventDraft(payload, actor = {}) {
       const incoming = draftFingerprint(payload);
       if (existing.draftFingerprint === incoming) return { event: existing.toObject(), idempotent: true };
       // Volunteer updating their own pending draft: allow (same draftId, new content).
-      if (!isAdmin && existing.status !== 'pending_review') {
+      if (!isPrivileged && existing.status !== 'pending_review') {
         const err = new Error('DRAFT_CONFLICT');
         err.code = 'DRAFT_CONFLICT';
         throw err;
       }
-      // Admin may update any same-draft payload; volunteer may update only pending_review.
-    } else if (!sameDraft && !isAdmin) {
+      // Admin/director may update any same-draft payload; volunteer may update only pending_review.
+    } else if (!sameDraft && !isPrivileged) {
       const err = new Error('EDITION_CONFLICT');
       err.code = 'EDITION_CONFLICT';
       throw err;
@@ -170,7 +172,7 @@ export async function syncEventDraft(payload, actor = {}) {
     }
 
     // Volunteer can only update their own pending review draft.
-    if (!isAdmin && existing.status !== 'pending_review') {
+    if (!isPrivileged && existing.status !== 'pending_review') {
       const err = new Error('EDITION_CONFLICT');
       err.code = 'EDITION_CONFLICT';
       throw err;
@@ -197,30 +199,36 @@ export async function syncEventDraft(payload, actor = {}) {
     existing.draftFingerprint = payload.draftId ? draftFingerprint(payload) : existing.draftFingerprint;
     existing.finishers = finishers;
 
-    // All sync submissions go to pending review; only explicit admin approve publishes.
+    // Volunteers submit for review. Race directors and admins publish directly.
     const wasPublic = existing.status === 'published' || existing.status === 'corrected';
+    const canPublishDirect = !payload.simulated && !existing.simulated && isPrivileged;
     const adminCorrectsPublic = isAdmin && wasPublic;
-    existing.status = adminCorrectsPublic ? 'corrected' : 'pending_review';
+    const publishedDirect = canPublishDirect && !adminCorrectsPublic;
+    existing.status = adminCorrectsPublic ? 'corrected' : (publishedDirect ? 'published' : 'pending_review');
     await eventsRepo.saveEvent(existing);
-    if (adminCorrectsPublic) await recalcAllStats();
+    if (adminCorrectsPublic || publishedDirect) await recalcAllStats();
 
     const saved = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
+    const actorLabel = isAdmin ? 'Admin' : (isRaceDirector ? 'Race director' : 'Volunteer');
+    const auditAction = adminCorrectsPublic ? 'event.correct' : (publishedDirect ? 'event.publish_sync' : 'event.submit_review');
     try {
       await FiveKVerdeAuditLog.create({
-        actorType: isAdmin ? 'admin' : 'volunteer',
+        actorType: canPublishDirect ? 'admin' : 'volunteer',
         actorRunnerId: actor.runnerId || '',
-        action: adminCorrectsPublic ? 'event.correct' : 'event.submit_review',
+        action: auditAction,
         targetType: 'event',
         targetId: String(editionNumber),
         summary: adminCorrectsPublic
           ? `Admin corrected event #${editionNumber} via sync`
-          : `${isAdmin ? 'Admin' : 'Volunteer'} submitted event #${editionNumber} for review`,
+          : (publishedDirect
+            ? `${actorLabel} published event #${editionNumber} via sync`
+            : `${actorLabel} submitted event #${editionNumber} for review`),
         metadata: { finishers: finishers.length, eventDate: new Date(payload.date).toISOString().slice(0, 10), via: 'sync', status: existing.status },
       });
     } catch {
       // audit failure should not hide the saved event
     }
-    return { event: saved || existing.toObject(), idempotent: false, corrected: adminCorrectsPublic, pendingReview: !adminCorrectsPublic };
+    return { event: saved || existing.toObject(), idempotent: false, corrected: adminCorrectsPublic, pendingReview: !canPublishDirect };
   }
 
   // Reject draftId reuse for a different edition.
@@ -239,14 +247,16 @@ export async function syncEventDraft(payload, actor = {}) {
   const { distanceKm, finishers } = buildFinishersForPayload(payload, users);
   await assertNoSameDayEvent(courseSlug, payload.date, null);
 
-  // All sync submissions go to pending review; only explicit admin approve publishes.
-  const status = 'pending_review';
+  // Volunteers submit for review. Race directors and admins publish directly (except simulated events).
+  const simulated = !!payload.simulated || String(payload.draftId || '').startsWith('draft_sim_') || String(payload.notes || '').includes('Evento simulado');
+  const canPublishDirect = !simulated && isPrivileged;
+  const status = canPublishDirect ? 'published' : 'pending_review';
   const event = await eventsRepo.createEvent({
     editionNumber,
     courseSlug,
     draftId: payload.draftId || null,
     draftFingerprint: payload.draftId ? draftFingerprint(payload) : null,
-    simulated: !!payload.simulated || String(payload.draftId || '').startsWith('draft_sim_') || String(payload.notes || '').includes('Evento simulado'),
+    simulated,
     date: new Date(payload.date),
     timezone: payload.timezone || 'Europe/Madrid',
     locationName: payload.locationName || '5K La Vuelta Verde',
@@ -261,21 +271,24 @@ export async function syncEventDraft(payload, actor = {}) {
     status,
   });
 
+  if (canPublishDirect) await recalcAllStats();
   const saved = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
-
+  const actorLabel = isAdmin ? 'Admin' : (isRaceDirector ? 'Race director' : 'Volunteer');
   try {
     await FiveKVerdeAuditLog.create({
-      actorType: isAdmin ? 'admin' : 'volunteer',
+      actorType: canPublishDirect ? 'admin' : 'volunteer',
       actorRunnerId: actor.runnerId || '',
-      action: 'event.submit_review',
+      action: canPublishDirect ? 'event.publish_sync' : 'event.submit_review',
       targetType: 'event',
       targetId: String(event.editionNumber),
-      summary: `${isAdmin ? 'Admin' : 'Volunteer'} submitted event #${event.editionNumber} for review`,
+      summary: canPublishDirect
+        ? `${actorLabel} published event #${event.editionNumber} via sync`
+        : `${actorLabel} submitted event #${event.editionNumber} for review`,
       metadata: { draftId: payload.draftId || null, finishers: finishers.length, eventDate: new Date(event.date).toISOString().slice(0, 10), status },
     });
   } catch {
     // audit failure should not hide the saved event
   }
 
-  return { event: saved || event.toObject(), idempotent: false, pendingReview: true };
+  return { event: saved || event.toObject(), idempotent: false, pendingReview: !canPublishDirect };
 }

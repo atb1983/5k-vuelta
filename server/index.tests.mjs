@@ -58,6 +58,18 @@ test('5K La Vuelta Verde router validates bad payloads without DB', async () => 
     const deleteSimUsers = await fetch(`${base}/api/5k-verde/admin/simulated-users`, { method: 'DELETE' });
     assert.equal(deleteSimUsers.status, 401);
 
+    const deleteNews = await fetch(`${base}/api/5k-verde/admin/news/1`, { method: 'DELETE' });
+    assert.equal(deleteNews.status, 401);
+
+    const deleteVolunteer = await fetch(`${base}/api/5k-verde/admin/volunteers/1`, { method: 'DELETE' });
+    assert.equal(deleteVolunteer.status, 401);
+
+    const deleteRoster = await fetch(`${base}/api/5k-verde/admin/volunteer-roster/1`, { method: 'DELETE' });
+    assert.equal(deleteRoster.status, 401);
+
+    const notifyResults = await fetch(`${base}/api/5k-verde/admin/events/notify-results`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(notifyResults.status, 401);
+
     const status = await fetch(`${base}/api/5k-verde/admin/status`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: '{}' });
     assert.equal(status.status, 401);
 

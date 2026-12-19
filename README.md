@@ -53,13 +53,13 @@ En local y desarrollo, `APP_BASE_URL` es obligatorio en producción para el Cont
 - [ ] Run the data migration in dry-run mode first, then for real:
   `node scripts/migrate-to-own-db.mjs --mongo "$MONGO_URI" --source-db trip-planner --dry-run`
   `node scripts/migrate-to-own-db.mjs --mongo "$MONGO_URI" --source-db trip-planner`
-- [ ] Set all Render env vars from `.env.example`: `APP_BASE_URL`, `FIVEK_VERDE_JWT_SECRET`, `FIVEK_VERDE_FIELD_TOKEN_SECRET`, admin/volunteer PINs, `FIVEK_VERDE_VOLUNTEER_EMAIL`, `FIVEK_VERDE_RATE_LIMIT_STORE=mongo`.
+- [ ] Set all Render env vars from `.env.example`: `APP_BASE_URL`, `FIVEK_VERDE_JWT_SECRET`, `FIVEK_VERDE_VOLUNTEER_EMAIL`, `FIVEK_VERDE_RATE_LIMIT_STORE=mongo`.
 - [ ] Add production Cloudflare Turnstile keys: `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
 - [ ] Add Resend email settings (`RESEND_API_KEY`, `EMAIL_FROM`) and test a password reset and a volunteer email.
 - [ ] Optional: configure Apple Wallet and Google Wallet credentials, then test a pass.
 - [ ] Deploy and open `/healthz`. The response must be `{"ok":true,"app":"5k-la-vuelta-verde"}`.
 - [ ] Run `npm run smoke` against the live URL: `FIVEK_VERDE_BASE_URL=https://<your-site> npm run smoke`.
-- [ ] Test in a browser: register, login, field PIN login, sync results, admin approve, public results, event status, footer sponsor logo, and admin pending list (no 429).
+- [ ] Test in a browser: register, login, staff session access (volunteer/director/admin), sync results, review/approve, public results, event status, footer sponsor logo, and admin pending list (no 429).
 - [ ] Check the audit backup, retention prune, and rate limits on the new Render service.
 - [ ] Android: run `npm run android:add`, set the deployed server URL if the app needs the API, then run `npm run apk`. Test the APK on a device.
 - [ ] Decide the final URL. Current paths are `/5k-verde/` and `/api/5k-verde/`; `/` redirects to `/5k-verde/`. Moving to root paths needs a link rewrite.

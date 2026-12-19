@@ -77,6 +77,66 @@ test('syncEventDraft keeps volunteer edits pending; admin sync corrects publishe
   }
 });
 
+test('syncEventDraft publishes director new events directly and keeps simulated events pending', async () => {
+  const original = {
+    findEvent: eventsRepo.findByEditionNumber, findLean: eventsRepo.findByEditionNumberLean,
+    create: eventsRepo.createEvent, findDraft: eventsRepo.findByDraftId, findRange: eventsRepo.findAnyByDateRange,
+    findAllEvents: eventsRepo.findAllForRecalc, saveEvent: eventsRepo.saveEvent,
+    findUsers: usersRepo.findByNormalizedRunnerIds, findAllUsers: usersRepo.findAllForRecalc,
+    saveUser: usersRepo.saveUser, createAudit: FiveKVerdeAuditLog.create,
+  };
+  const created = [];
+  const auditEntries = [];
+  let savedLean = null;
+  try {
+    eventsRepo.findByEditionNumber = async () => null;
+    eventsRepo.findByDraftId = async () => null;
+    eventsRepo.findAnyByDateRange = async () => null;
+    eventsRepo.createEvent = async (doc) => {
+      const event = { ...doc, markModified() {}, toObject() { return { ...this }; } };
+      created.push(event);
+      savedLean = event;
+      return event;
+    };
+    eventsRepo.findByEditionNumberLean = async () => savedLean;
+    eventsRepo.findAllForRecalc = async () => [];
+    eventsRepo.saveEvent = async () => {};
+    usersRepo.findByNormalizedRunnerIds = async () => [];
+    usersRepo.findAllForRecalc = async () => [];
+    usersRepo.saveUser = async () => {};
+    FiveKVerdeAuditLog.create = async (entry) => { auditEntries.push(entry); return entry; };
+
+    const directorPayload = {
+      draftId: 'director-draft', editionNumber: 21, date: '2026-06-01T08:00:00Z', locationName: 'Playa Park',
+      distanceKm: 5, finishers: [{ position: 1, runnerId: 'R1', timeSeconds: 1200 }],
+    };
+    const directorResult = await syncEventDraft(directorPayload, { scope: 'race_director', runnerId: 'D1' });
+    assert.equal(directorResult.pendingReview, false);
+    assert.equal(created[0].status, 'published');
+    assert.equal(auditEntries[0].action, 'event.publish_sync');
+
+    const simulatedResult = await syncEventDraft({
+      ...directorPayload, draftId: 'sim-draft', editionNumber: 22, simulated: true,
+    }, { scope: 'admin', runnerId: 'A1' });
+    assert.equal(simulatedResult.pendingReview, true);
+    assert.equal(created[1].status, 'pending_review');
+    assert.equal(created[1].simulated, true);
+    assert.equal(auditEntries[1].action, 'event.submit_review');
+  } finally {
+    eventsRepo.findByEditionNumber = original.findEvent;
+    eventsRepo.findByEditionNumberLean = original.findLean;
+    eventsRepo.createEvent = original.create;
+    eventsRepo.findByDraftId = original.findDraft;
+    eventsRepo.findAnyByDateRange = original.findRange;
+    eventsRepo.findAllForRecalc = original.findAllEvents;
+    eventsRepo.saveEvent = original.saveEvent;
+    usersRepo.findByNormalizedRunnerIds = original.findUsers;
+    usersRepo.findAllForRecalc = original.findAllUsers;
+    usersRepo.saveUser = original.saveUser;
+    FiveKVerdeAuditLog.create = original.createAudit;
+  }
+});
+
 test('buildFinisherDocs links known users and keeps unknown rows', () => {
   const users = new Map([['a1', { _id: 'u1', runnerId: 'A1', normalizedRunnerId: 'a1', firstName: 'Ana', lastName: 'Uno', showFullName: true, gender: 'Female', club: 'Club' }]]);
   const docs = buildFinisherDocs([
