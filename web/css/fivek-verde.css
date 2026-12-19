@@ -4598,3 +4598,45 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-date-picker-names { line-height: 1.3; }
 .vk-date-pick-meta { align-items: center; align-content: center; }
 .vk-date-pill { min-height: 24px; }
+
+/* App install card: steps + APK QR */
+.vk-app-install-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
+  gap: 1rem;
+  align-items: center;
+  margin: .75rem 0;
+}
+.vk-app-install-steps { margin: 0 0 .85rem; padding-left: 1.2rem; display: grid; gap: .45rem; }
+.vk-app-install-steps li { line-height: 1.45; }
+.vk-app-install-steps code { font-size: .88em; padding: .1em .35em; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); }
+.vk-app-install-qr { display: grid; justify-items: center; gap: .5rem; }
+.vk-qr-box {
+  margin: 0;
+  padding: .75rem;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 18px rgba(15, 47, 31, 0.12);
+  display: grid;
+  justify-items: center;
+  gap: .45rem;
+}
+.vk-qr-box img { display: block; width: 190px; height: 190px; max-width: 100%; }
+.vk-qr-box figcaption { color: #14211a; font-size: .78rem; font-weight: 700; text-align: center; }
+.vk-app-install-qr-note { text-align: center; max-width: 34ch; margin: 0; }
+.vk-app-install-note { margin-top: .75rem; }
+@media (max-width: 640px) {
+  .vk-app-install-grid { grid-template-columns: 1fr; }
+  .vk-qr-box img { width: 170px; height: 170px; }
+}
+
+/* iOS "add to home screen" instructions inside the app install card */
+.vk-ios-install {
+  margin-top: 1rem;
+  padding-top: .9rem;
+  border-top: 1px solid var(--line);
+}
+.vk-ios-install .vk-eyebrow { display: inline-flex; align-items: center; gap: .4rem; }
+.vk-ios-install .vk-eyebrow .vk-icon { width: 16px; height: 16px; }
+.vk-ios-share-icon { width: 15px; height: 15px; vertical-align: -2px; color: var(--sky); }

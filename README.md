@@ -65,6 +65,41 @@ En local y desarrollo, `APP_BASE_URL` es obligatorio en producción para el Cont
 - [ ] Decide the final URL. Current paths are `/5k-verde/` and `/api/5k-verde/`; `/` redirects to `/5k-verde/`. Moving to root paths needs a link rewrite.
 - [ ] After the new site works, remove the old `5k-verde/` folder from the Trip Dialer repository and update any links there.
 
+## Instalar la app y publicar el APK
+
+La web se puede instalar como PWA desde la portada (botón «Instalar app» en Chrome/Android; en iPhone, Safari → Compartir → «Añadir a pantalla de inicio»). El manifest está en `web/manifest.webmanifest` y los iconos en `web/img/icon-192.png` y `web/img/icon-512.png`. El botón «Descargar APK Android» de la portada enlaza a `https://github.com/atb1983/5k-vuelta/releases/latest`. La portada también muestra un QR que apunta a la ruta corta `/app`, que redirige (302) a esa URL de GitHub; se puede cambiar con la variable `FIVEK_VERDE_APK_URL`.
+
+### APK firmado (release)
+
+1. Crear el keystore una sola vez y guardarlo fuera del repo (y una copia de seguridad):
+   ```bash
+   /opt/homebrew/opt/openjdk@21/bin/keytool -genkeypair -v -storetype PKCS12 \
+     -keystore ~/keystores/la-vuelta-verde-upload.p12 -alias upload -keyalg RSA -keysize 2048 -validity 10000
+   ```
+2. Crear `android/keystore.properties` (está en `.gitignore`; no se sube a git):
+   ```properties
+   storeFile=/Users/alex/keystores/la-vuelta-verde-upload.p12
+   storePassword=TU_CONTRASEÑA
+   keyAlias=upload
+   keyPassword=TU_CONTRASEÑA_DE_CLAVE
+   ```
+3. Antes de construir, comprobar que `capacitor.config.json` tiene `server.url` con el servidor desplegado (`https://la-vuelta-verde.onrender.com/5k-verde/`). Sin esa URL, el APK carga los archivos locales pero no puede usar la API.
+4. Construir:
+   ```bash
+   bash scripts/build-apk.sh assembleRelease
+   ```
+   El APK queda en `android/app/build/outputs/apk/release/app-release.apk`.
+5. Publicar en GitHub Releases (requiere `gh auth login` o `GH_TOKEN`):
+   ```bash
+   npm run apk:test   # APK de prueba (debug) -> pre-release test-YYYYMMDD-HHMMSS
+   npm run apk:prod   # APK firmado de producción -> release v<versionName> marcado como latest
+   ```
+   - `apk:test` sube `5k-verde-test.apk` como pre-release. No cambia el release `latest`. El id de la app es `es.lavueltaverde.app.test`, así que se instala al lado de la app de producción.
+   - `apk:prod` exige `android/keystore.properties`, sube `5k-verde-android.apk` y marca el release como `latest`. El botón «Descargar APK Android» y el QR de la portada (`/releases/latest` y `/app`) siempre llevan a ese APK.
+   - También están como tareas de VS Code: «5K: Publish TEST APK to GitHub» y «5K: Publish PROD APK to GitHub».
+   - Sin `gh` local: el workflow de GitHub Actions `.github/workflows/android-test-apk.yml` construye y sube el APK de prueba como pre-release cuando se empuja un tag `test-*` (por ejemplo `git tag test-20261219-01 && git push origin test-20261219-01`) o al lanzarlo a mano desde la pestaña Actions. Usa el `GITHUB_TOKEN` automático, no necesita claves locales.
+6. En cada versión, subir `versionCode` (1, 2, 3…) y `versionName` en `android/app/build.gradle`. Firmar siempre con el mismo keystore y alias; si cambia la clave, Android rechaza la actualización sobre la app instalada.
+
 ## Pruebas
 
 ```bash

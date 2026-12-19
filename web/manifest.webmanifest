@@ -1,0 +1,15 @@
+{
+  "name": "5K La Vuelta Verde",
+  "short_name": "La Vuelta Verde",
+  "description": "Quedadas gratuitas de 5 km: corre, trota o camina a tu ritmo y consulta tus resultados.",
+  "lang": "es",
+  "start_url": "/5k-verde/",
+  "scope": "/5k-verde/",
+  "display": "standalone",
+  "background_color": "#0f1713",
+  "theme_color": "#1f7a45",
+  "icons": [
+    { "src": "/5k-verde/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/5k-verde/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

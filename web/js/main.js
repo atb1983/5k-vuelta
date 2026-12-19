@@ -8568,10 +8568,69 @@ async function loadFooter() {
   } catch {}
 }
 
+// PWA install prompt (Android Chrome) plus iOS/browser hints.
+let _deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  _deferredInstallPrompt = event;
+  try { initAppInstall(); } catch {}
+});
+window.addEventListener('appinstalled', () => {
+  _deferredInstallPrompt = null;
+  try { initAppInstall(); } catch {}
+});
+
+function initAppInstall() {
+  const section = $('app-install');
+  if (!section) return;
+  const btn = $('pwa-install-btn');
+  const hint = $('pwa-install-hint');
+  const qrImg = $('app-download-qr');
+  const qrBox = $('app-install-qr-box');
+  if (qrImg && !qrImg.getAttribute('src')) {
+    try {
+      qrImg.src = qrSvgDataUrl(`${location.origin}/app`);
+    } catch {
+      if (qrBox) qrBox.hidden = true;
+    }
+  }
+  const ua = navigator.userAgent || '';
+  const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  if (standalone) { section.hidden = true; return; }
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(ua);
+  if (btn) {
+    if (_deferredInstallPrompt) {
+      btn.hidden = false;
+      btn.onclick = async () => {
+        try { _deferredInstallPrompt.prompt(); await _deferredInstallPrompt.userChoice; } catch {}
+        _deferredInstallPrompt = null;
+        initAppInstall();
+      };
+    } else {
+      btn.hidden = true;
+      btn.onclick = null;
+    }
+  }
+  if (hint) {
+    if (isIOS) {
+      hint.textContent = 'En iPhone o iPad: abre esta página en Safari, toca Compartir y elige «Añadir a pantalla de inicio».';
+      hint.hidden = false;
+    } else if (isAndroid) {
+      hint.textContent = 'En Chrome: abre el menú (⋮) y elige «Instalar app» o «Añadir a pantalla de inicio».';
+      hint.hidden = Boolean(_deferredInstallPrompt);
+    } else {
+      hint.textContent = 'En el navegador: abre el menú y elige «Instalar app» o «Añadir a pantalla de inicio».';
+      hint.hidden = Boolean(_deferredInstallPrompt);
+    }
+  }
+}
+
 if ('serviceWorker' in navigator && location.pathname.startsWith('/5k-verde')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/5k-verde/sw.js', { scope: '/5k-verde/' }).catch(() => {});
   });
+  try { initAppInstall(); } catch {}
 }
 
 document.addEventListener('click', (e) => {
@@ -10254,6 +10313,7 @@ function _runInit() {
   try { loadVolunteerRoster(); } catch (e) {}
   try { enhancePasswordToggles(); } catch (e) {}
   try { initCollapsibleSections(); } catch (e) {}
+  try { initAppInstall(); } catch (e) {}
   try { updateAccountNav(); } catch (e) {}
 }
 

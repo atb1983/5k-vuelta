@@ -43,6 +43,22 @@
       "presentation": { "reveal": "always", "panel": "shared", "clear": true }
     },
     {
+      "label": "5K: Publish TEST APK to GitHub",
+      "type": "shell",
+      "command": "bash scripts/release-apk.sh test",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    },
+    {
+      "label": "5K: Publish PROD APK to GitHub",
+      "type": "shell",
+      "command": "bash scripts/release-apk.sh prod",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    },
+    {
       "label": "5K: Android Add Project",
       "type": "shell",
       "command": "npx cap add android",

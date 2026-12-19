@@ -1,0 +1,73 @@
+name: Android test APK
+
+# Trigger options:
+#   - Push a tag that starts with "test-" (for example: test-20261219-01).
+#   - Or run this workflow manually from the Actions tab (Run workflow).
+# The runner builds the debug/test APK and publishes it as a GitHub pre-release
+# using the automatic GITHUB_TOKEN. It never changes the "latest" release, so
+# the website download link stays on the production APK.
+
+on:
+  push:
+    tags:
+      - 'test-*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-test-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync web assets to Android project
+        run: npx cap sync android
+
+      - name: Build test APK (debug)
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Show APK
+        run: ls -lh android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish test APK as pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="test-$(date -u +%Y%m%d-%H%M%S)"
+          fi
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          NOTES="APK de prueba (debug, id es.lavueltaverde.app.test). Se instala aparte de la app de produccion. Build: ${GITHUB_SHA}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${APK}#5k-verde-test.apk" --clobber
+          else
+            gh release create "$TAG" "${APK}#5k-verde-test.apk" \
+              --title "5K La Vuelta Verde test build (${TAG})" \
+              --notes "$NOTES" \
+              --prerelease --latest=false
+          fi
+          echo "Published: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG}"

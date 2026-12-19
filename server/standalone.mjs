@@ -53,6 +53,9 @@ app.use('/5k-verde', express.static(path.resolve(__dirname, '../web'), { index: 
 app.use('/5k-verde', createFiveKVerdePagesRouter({}));
 
 app.get('/', (_req, res) => res.redirect(302, '/5k-verde/'));
+// Short link for the Android APK (encoded in the home page QR code).
+const apkDownloadUrl = String(process.env.FIVEK_VERDE_APK_URL || 'https://github.com/atb1983/5k-vuelta/releases/latest').trim();
+app.get('/app', (_req, res) => res.redirect(302, apkDownloadUrl));
 app.get('/healthz', (_req, res) => res.status(200).json({ ok: true, app: '5k-la-vuelta-verde' }));
 
 if (mongoUri) {

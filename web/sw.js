@@ -1,6 +1,7 @@
-const CACHE = '5k-verde-shell-v310';
+const CACHE = '5k-verde-shell-v313';
 const SHELL = [
   '/5k-verde/',
+  '/5k-verde/manifest.webmanifest',
   '/5k-verde/css/fivek-verde.css',
   '/5k-verde/js/main.js',
   '/5k-verde/js/event-table.js',
