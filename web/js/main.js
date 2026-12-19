@@ -1742,7 +1742,13 @@ async function ensureTurnstile() {
 async function renderTurnstile(containerId) {
   const key = await ensureTurnstile();
   const el = $(containerId);
-  if (!key || !el || !window.turnstile || _turnstileWidgets.has(containerId)) return;
+  if (!key || !el || !window.turnstile) return;
+  // After SPA navigation the old container is gone but the cached widget id remains.
+  // Drop it so the widget is rendered again in the new container.
+  if (_turnstileWidgets.has(containerId) && !el.querySelector('iframe')) {
+    _turnstileWidgets.delete(containerId);
+  }
+  if (_turnstileWidgets.has(containerId)) return;
   try {
     const id = window.turnstile.render(el, { sitekey: key, theme: 'light' });
     _turnstileWidgets.set(containerId, id);
@@ -1893,6 +1899,7 @@ function bindAuth() {
         if (code === 'EMAIL_TAKEN') message = 'Ese email ya tiene cuenta. Prueba a iniciar sesión.';
         else if (code === 'RUNNER_ID_TAKEN') message = 'No se pudo generar tu ID. Inténtalo de nuevo.';
         else if (code === 'TURNSTILE_FAILED') message = 'No se pudo completar la verificación anti-bots. Recarga la página e inténtalo de nuevo.';
+        else if (code === 'TURNSTILE_NOT_CONFIGURED') message = 'La verificación anti-bots no está configurada en el servidor. Avisa al administrador.';
         else if (code === 'INVALID_BODY') message = 'Revisa el email y la contraseña (mínimo 8 caracteres).';
         else if (code === 'AUTH_CONFIG_ERROR') message = 'El registro no está configurado correctamente en el servidor.';
         else if (err?.status === 429) message = 'Demasiados intentos. Espera un poco y vuelve a probar.';
