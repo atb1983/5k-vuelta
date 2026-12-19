@@ -66,16 +66,21 @@ if ! gh auth status >/dev/null 2>&1; then
 fi
 
 REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
+# Copy to a stable asset filename (gh uses the file name as the asset name).
+STAGE_DIR="$(mktemp -d)"
+trap 'rm -rf "$STAGE_DIR"' EXIT
+cp "$APK" "$STAGE_DIR/$ASSET"
+STAGED_APK="$STAGE_DIR/$ASSET"
 echo "Publishing ${ASSET} to ${REPO} (${TAG})..."
 
 if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
-  gh release upload "$TAG" "${APK}#${ASSET}" -R "$REPO" --clobber
+  gh release upload "$TAG" "$STAGED_APK" -R "$REPO" --clobber
 else
   if [ "$MODE" = "prod" ]; then
     NOTES="${NOTES} Descarga directa: https://github.com/${REPO}/releases/latest"
-    gh release create "$TAG" "${APK}#${ASSET}" -R "$REPO" --title "$TITLE" --notes "$NOTES" --latest
+    gh release create "$TAG" "$STAGED_APK" -R "$REPO" --title "$TITLE" --notes "$NOTES" --latest
   else
-    gh release create "$TAG" "${APK}#${ASSET}" -R "$REPO" --title "$TITLE" --notes "$NOTES" --prerelease --latest=false
+    gh release create "$TAG" "$STAGED_APK" -R "$REPO" --title "$TITLE" --notes "$NOTES" --prerelease --latest=false
   fi
 fi
 

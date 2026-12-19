@@ -61,11 +61,14 @@ jobs:
             TAG="test-$(date -u +%Y%m%d-%H%M%S)"
           fi
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          STAGE_DIR="$(mktemp -d)"
+          cp "$APK" "${STAGE_DIR}/5k-verde-test.apk"
+          STAGED_APK="${STAGE_DIR}/5k-verde-test.apk"
           NOTES="APK de prueba (debug, id es.lavueltaverde.app.test). Se instala aparte de la app de produccion. Build: ${GITHUB_SHA}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${APK}#5k-verde-test.apk" --clobber
+            gh release upload "$TAG" "$STAGED_APK" --clobber
           else
-            gh release create "$TAG" "${APK}#5k-verde-test.apk" \
+            gh release create "$TAG" "$STAGED_APK" \
               --title "5K La Vuelta Verde test build (${TAG})" \
               --notes "$NOTES" \
               --prerelease --latest=false
