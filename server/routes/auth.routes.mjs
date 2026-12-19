@@ -89,7 +89,7 @@ export function createAuthRoutes(deps = {}) {
   router.post('/auth/register', authLimit, async (req, res) => {
     const parsed = registerSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
-    const turnstile = await verifyTurnstileToken({ token: req.body?.turnstileToken, remoteIp: req.ip, env });
+    const turnstile = await verifyTurnstileToken({ token: req.body?.turnstileToken, remoteIp: req.ip, hostname: req.hostname, env });
     if (!turnstile.ok) return res.status(400).json({ ok: false, error: 'TURNSTILE_FAILED' });
     try {
       const user = await registerUser(parsed.data);
@@ -136,7 +136,7 @@ export function createAuthRoutes(deps = {}) {
     const parsed = forgotPasswordSchema.safeParse(req.body || {});
     // Generic response to avoid account enumeration.
     if (!parsed.success) return res.status(200).json({ ok: true });
-    const turnstile = await verifyTurnstileToken({ token: req.body?.turnstileToken, remoteIp: req.ip, env });
+    const turnstile = await verifyTurnstileToken({ token: req.body?.turnstileToken, remoteIp: req.ip, hostname: req.hostname, env });
     if (!turnstile.ok) return res.status(200).json({ ok: true });
     try {
       const result = await createPasswordResetToken(parsed.data);

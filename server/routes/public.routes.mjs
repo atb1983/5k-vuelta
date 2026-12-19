@@ -454,7 +454,7 @@ export function createPublicRoutes(deps = {}) {
   router.post('/volunteer', volunteerLimit, async (req, res) => {
     const parsed = volunteerSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
-    const turnstile = await verifyTurnstileToken({ token: parsed.data.turnstileToken, remoteIp: req.ip, env });
+    const turnstile = await verifyTurnstileToken({ token: parsed.data.turnstileToken, remoteIp: req.ip, hostname: req.hostname, env });
     if (!turnstile.ok) return res.status(400).json({ ok: false, error: 'TURNSTILE_FAILED' });
     try {
       if (typeof deps.sendVolunteerEmail === 'function') {
