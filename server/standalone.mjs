@@ -15,6 +15,19 @@ dotenv.config({ path: path.resolve(__dirname, '../.env'), override: false });
 const app = express();
 // Render sits in front of the app; trust one proxy hop so req.ip is the client.
 app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+// Baseline security headers for every response.
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=()');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+  }
+  next();
+});
 const port = Number(process.env.PORT || 3010);
 const mongoUri = process.env.FIVEK_VERDE_MONGO_URI || process.env.FIVEK_VERDE_MONGODB_URI || process.env.MONGO_URI || process.env.MONGO_URI_LOCAL || process.env.MONGODB_URI || '';
 if (process.env.NODE_ENV === 'production') {
@@ -49,7 +62,21 @@ app.use('/api/5k-verde', createFiveKVerdeApiRouter({
 }));
 
 // All 5K assets (including Leaflet) live in the 5K web folder.
-app.use('/5k-verde', express.static(path.resolve(__dirname, '../web'), { index: false }));
+// Cache policy: sw.js must always revalidate; static assets get a short HTTP cache
+// (the service worker handles offline/precaching); HTML is served with no-cache.
+app.use('/5k-verde', express.static(path.resolve(__dirname, '../web'), {
+  index: false,
+  setHeaders(res, filePath) {
+    const base = path.basename(String(filePath || ''));
+    if (base === 'sw.js') {
+      res.setHeader('Cache-Control', 'no-cache');
+    } else if (/\.(?:css|js|png|jpe?g|webp|gif|svg|ico|woff2?)$/i.test(base)) {
+      res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    } else {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  },
+}));
 app.use('/5k-verde', createFiveKVerdePagesRouter({}));
 
 app.get('/', (_req, res) => res.redirect(302, '/5k-verde/'));
@@ -58,9 +85,29 @@ const apkDownloadUrl = String(process.env.FIVEK_VERDE_APK_URL || 'https://github
 app.get('/app', (_req, res) => res.redirect(302, apkDownloadUrl));
 app.get('/healthz', (_req, res) => res.status(200).json({ ok: true, app: '5k-la-vuelta-verde' }));
 
+// Start listening first so static pages and /healthz stay available even when
+// Mongo is slow or down. DB connection retries in the background.
+async function connectMongoWithRetry() {
+  let delayMs = 5000;
+  for (;;) {
+    try {
+      await connectFiveKDatabase(mongoUri, process.env);
+      console.log(`[5K] Mongo connected (database: ${getFiveKDbName(process.env)})`);
+      return;
+    } catch (err) {
+      let message = String(err?.message || err || 'unknown error');
+      if (/alert number 80|ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR/i.test(message)) {
+        message += ' (hint: check the MongoDB Atlas Network Access IP allowlist)'; 
+      }
+      console.error(`[5K] Mongo connection failed: ${message}. Retrying in ${Math.round(delayMs / 1000)}s`);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      delayMs = Math.min(delayMs * 2, 60_000);
+    }
+  }
+}
+
 if (mongoUri) {
-  await connectFiveKDatabase(mongoUri, process.env);
-  console.log(`[5K] Mongo connected (database: ${getFiveKDbName(process.env)})`);
+  void connectMongoWithRetry();
 } else {
   console.warn('[5K] MONGO_URI missing; DB features unavailable');
 }

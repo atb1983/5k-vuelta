@@ -166,41 +166,17 @@
       <div class="vk-card"><p class="vk-eyebrow">Voluntariado</p><h3 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg></span>Echa una mano</h3><p class="vk-help">Puedes ayudar en meta, en la toma de tiempos o dando la bienvenida. No hace falta experiencia.</p><p><a href="/5k-verde/volunteer"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>Quiero ayudar</a></p></div>
     </section>
 
-    <section class="vk-card vk-app-install" id="app-install" aria-labelledby="app-install-title">
-      <h2 id="app-install-title" class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/><path d="M12 7v6"/><path d="M9.5 10.5L12 13l2.5-2.5"/></svg></span>Lleva la 5K en el móvil</h2>
-      <p class="vk-help">Descarga la app de Android desde GitHub o instala la web como app. Es gratis y no necesita ninguna tienda.</p>
-      <div class="vk-app-install-grid">
-        <div class="vk-app-install-info">
-          <ol class="vk-app-install-steps">
-            <li><strong>Elige cómo descargarla:</strong> pulsa <strong>Descargar APK Android</strong> o escanea el QR con la cámara del móvil.</li>
-            <li><strong>Abre el archivo</strong> descargado en el móvil (<code>app-release.apk</code>).</li>
-            <li><strong>Permite la instalación</strong> si Android lo pide: activa «Instalar apps desconocidas» para ese navegador o app de archivos.</li>
-            <li><strong>Abre la app</strong> y entra con tu cuenta o crea una nueva.</li>
-          </ol>
-          <div class="vk-actions">
-            <button id="pwa-install-btn" class="vk-btn vk-btn-primary" type="button" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>Instalar app</button>
-            <a id="apk-download-link" class="vk-btn" href="https://github.com/atb1983/5k-vuelta/releases/latest" target="_blank" rel="noopener noreferrer"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>Descargar APK Android</a>
-          </div>
-          <p class="vk-help" id="pwa-install-hint">En el navegador: abre el menú y elige «Instalar app» o «Añadir a pantalla de inicio».</p>
+    <section class="vk-card vk-app-quick" id="app-install" aria-labelledby="app-install-title">
+      <div class="vk-app-quick-row">
+        <div class="vk-app-quick-copy">
+          <h2 id="app-install-title" class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/><path d="M12 7v6"/><path d="M9.5 10.5L12 13l2.5-2.5"/></svg></span>Lleva la 5K en el móvil</h2>
+          <p class="vk-help">Gratis, sin tiendas: APK para Android o acceso directo en iPhone.</p>
         </div>
-        <div class="vk-app-install-qr" id="app-install-qr-box">
-          <figure class="vk-qr-box">
-            <img id="app-download-qr" alt="Código QR para descargar la app de Android" width="190" height="190">
-            <figcaption>Escanea con el móvil para descargar</figcaption>
-          </figure>
-          <p class="vk-help vk-app-install-qr-note">Abre la cámara del móvil, apunta al QR y toca el enlace. Te lleva al último APK publicado en GitHub.</p>
+        <div class="vk-actions vk-app-quick-actions">
+          <button id="pwa-install-btn" class="vk-btn vk-btn-primary" type="button" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>Instalar app</button>
+          <a id="apk-download-link" class="vk-btn" href="https://github.com/atb1983/5k-vuelta/releases/latest" target="_blank" rel="noopener noreferrer"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>Descargar APK Android</a>
+          <a class="vk-link-muted vk-app-quick-more" href="/5k-verde/instalar">Cómo instalar en Android o iPhone →</a>
         </div>
-      </div>
-      <p class="vk-help vk-app-install-note">El APK está en <a href="https://github.com/atb1983/5k-vuelta/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a>. Android puede avisar de que la app no viene de Play Store; es normal al instalar fuera de la tienda.</p>
-      <div class="vk-ios-install" id="ios-install">
-        <p class="vk-eyebrow"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>iPhone o iPad · sin app nativa</p>
-        <p class="vk-help">La web funciona igual en iOS. Crea un acceso directo y se abrirá como una app, con su icono en la pantalla de inicio:</p>
-        <ol class="vk-app-install-steps vk-ios-install-steps">
-          <li>Abre esta página en <strong>Safari</strong>.</li>
-          <li>Toca el botón <strong>Compartir</strong> <svg class="vk-icon vk-ios-share-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg> (el cuadrado con la flecha hacia arriba).</li>
-          <li>Desliza y elige <strong>«Añadir a pantalla de inicio»</strong>.</li>
-          <li>Toca <strong>«Añadir»</strong>. Ya tienes el icono de La Vuelta Verde en tu iPhone o iPad.</li>
-        </ol>
       </div>
     </section>
 

@@ -27,7 +27,10 @@ function configuredCourses() {
 
 export function createPageRoutes(_deps = {}) {
   const router = express.Router();
-  const page = (file) => (_req, res) => res.sendFile(path.join(webDir, file));
+  const page = (file) => (_req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    return res.sendFile(path.join(webDir, file));
+  };
   // Landing = the 5K home page. Canonical URLs never include a course slug.
   router.get('/', page('index.html'));
   router.get('/course', page('course.html'));
@@ -44,6 +47,8 @@ export function createPageRoutes(_deps = {}) {
   router.get('/news/', page('news.html'));
   router.get('/walk', page('walk.html'));
   router.get('/walk/', page('walk.html'));
+  router.get('/instalar', page('app.html'));
+  router.get('/instalar/', page('app.html'));
   // Legacy slug URLs: hide the course slug and keep one canonical path.
   router.get('/course/:slug', (_req, res) => res.redirect(301, '/5k-verde/course/'));
   router.get('/course/:slug/', (_req, res) => res.redirect(301, '/5k-verde/course/'));

@@ -4640,3 +4640,22 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-ios-install .vk-eyebrow { display: inline-flex; align-items: center; gap: .4rem; }
 .vk-ios-install .vk-eyebrow .vk-icon { width: 16px; height: 16px; }
 .vk-ios-share-icon { width: 15px; height: 15px; vertical-align: -2px; color: var(--sky); }
+
+/* Compact app-install teaser on the home page */
+.vk-app-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1rem;
+}
+.vk-app-quick-copy { flex: 1 1 220px; min-width: 0; }
+.vk-app-quick-copy .vk-section-title { margin-bottom: .25rem; }
+.vk-app-quick-copy .vk-help { margin: 0; }
+.vk-app-quick-actions { flex: 1 1 auto; justify-content: flex-end; align-items: center; }
+.vk-app-quick-actions .vk-app-quick-more { white-space: nowrap; }
+@media (max-width: 640px) {
+  .vk-app-quick-actions { width: 100%; flex-direction: column; align-items: stretch; }
+  .vk-app-quick-actions .vk-btn { width: 100%; justify-content: center; }
+  .vk-app-quick-actions .vk-app-quick-more { white-space: normal; text-align: center; }
+}

@@ -1,4 +1,4 @@
-const CACHE = '5k-verde-shell-v313';
+const CACHE = '5k-verde-shell-v315';
 const SHELL = [
   '/5k-verde/',
   '/5k-verde/manifest.webmanifest',
@@ -12,6 +12,7 @@ const SHELL = [
   '/5k-verde/vendor/leaflet/leaflet.css',
   '/5k-verde/vendor/leaflet/leaflet.js',
   '/5k-verde/course',
+  '/5k-verde/instalar',
   '/5k-verde/results/',
   '/5k-verde/activities',
   '/5k-verde/challenges',
@@ -41,15 +42,23 @@ self.addEventListener('fetch', (event) => {
       !url.pathname.startsWith('/api/5k-verde/admin/') &&
       !url.pathname.startsWith('/api/5k-verde/field/');
     if (isSafePublicGet) {
+      // Stale-while-revalidate: return the cached response at once and refresh in
+      // the background, so repeat visits do not wait on (or load) the server.
       event.respondWith((async () => {
         const cache = await caches.open(CACHE);
-        try {
-          const res = await fetch(req);
+        const cached = await cache.match(req);
+        const refresh = fetch(req).then((res) => {
           if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
           return res;
+        });
+        if (cached) {
+          refresh.catch(() => {});
+          return cached;
+        }
+        try {
+          return await refresh;
         } catch {
-          const cached = await cache.match(req);
-          return cached || new Response(JSON.stringify({ ok: false, error: 'offline' }), {
+          return new Response(JSON.stringify({ ok: false, error: 'offline' }), {
             status: 503,
             headers: { 'Content-Type': 'application/json' },
           });
@@ -68,16 +77,27 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-  if (url.pathname.startsWith('/5k-verde/css/')) {
-    event.respondWith(
-      fetch(req).then((res) => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
-        }
+  const isStaticAsset = /\.(?:css|js|mjs|png|jpe?g|webp|gif|svg|ico|woff2?|webmanifest)$/i.test(url.pathname);
+  if (url.pathname.startsWith('/5k-verde/') && isStaticAsset) {
+    // Cache-first for shell assets (CSS/JS/images) with a background refresh.
+    // Keeps the page styled when the network is slow or offline.
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const cached = await cache.match(req);
+      const refresh = fetch(req).then((res) => {
+        if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
         return res;
-      }).catch(async () => (await caches.match(req)) || Response.error())
-    );
+      });
+      if (cached) {
+        refresh.catch(() => {});
+        return cached;
+      }
+      try {
+        return await refresh;
+      } catch {
+        return Response.error();
+      }
+    })());
     return;
   }
   if (url.pathname.startsWith('/5k-verde/')) {

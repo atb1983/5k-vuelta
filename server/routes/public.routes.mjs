@@ -19,13 +19,19 @@ import { volunteerRosterRepo } from '../repositories/volunteer-roster.repo.mjs';
 import { buildRosterDates } from '../services/volunteer-roster.service.mjs';
 import { FiveKVerdeEventStatus } from '../models/FiveKVerdeEventStatus.mjs';
 import { getFiveKReadyState } from '../db.mjs';
+import { publicApiCache } from '../services/cache.service.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const courseConfigPath = path.resolve(__dirname, '../../data/course-config.json');
+let courseRawCache = { mtimeMs: -1, data: null };
 
 function loadCourseConfigRaw() {
   try {
-    return JSON.parse(fs.readFileSync(courseConfigPath, 'utf8'));
+    const mtimeMs = fs.statSync(courseConfigPath).mtimeMs;
+    if (courseRawCache.mtimeMs === mtimeMs) return courseRawCache.data;
+    const data = JSON.parse(fs.readFileSync(courseConfigPath, 'utf8'));
+    courseRawCache = { mtimeMs, data };
+    return data;
   } catch {
     return null;
   }
@@ -233,14 +239,17 @@ export function createPublicRoutes(deps = {}) {
   router.get('/summary', async (req, res) => {
     try {
       const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
-      const [latest, totalEvents, totalRunners, stats] = await Promise.all([
-        eventsRepo.findLatestSummaryLean(courseSlug),
-        eventsRepo.countEvents(courseSlug),
-        usersRepo.countUsers(),
-        eventsRepo.getSummaryStats(courseSlug),
-      ]);
+      const payload = await publicApiCache.wrap(`summary:${courseSlug}`, 30_000, async () => {
+        const [latest, totalEvents, totalRunners, stats] = await Promise.all([
+          eventsRepo.findLatestSummaryLean(courseSlug),
+          eventsRepo.countEvents(courseSlug),
+          usersRepo.countUsers(),
+          eventsRepo.getSummaryStats(courseSlug),
+        ]);
+        return { ok: true, latest: eventDto(latest), totals: { totalEvents, totalRunners, totalFinishes: stats.totalFinishes, recordSeconds: stats.recordSeconds } };
+      });
       setPublicCache(res, 60, 300);
-      res.json({ ok: true, latest: eventDto(latest), totals: { totalEvents, totalRunners, totalFinishes: stats.totalFinishes, recordSeconds: stats.recordSeconds } });
+      res.json(payload);
     } catch (err) {
       res.status(500).json({ ok: false, error: 'SUMMARY_FAILED' });
     }
@@ -249,11 +258,14 @@ export function createPublicRoutes(deps = {}) {
   router.get('/volunteer-roster', async (req, res) => {
     try {
       const courseSlug = String(req.query?.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
-      const today = new Date().toISOString().slice(0, 10);
-      const entries = await volunteerRosterRepo.listFrom(courseSlug, today).catch(() => []);
-      const dates = (await buildRosterDates(entries)).slice(0, 12);
+      const payload = await publicApiCache.wrap(`roster:${courseSlug}`, 30_000, async () => {
+        const today = new Date().toISOString().slice(0, 10);
+        const entries = await volunteerRosterRepo.listFrom(courseSlug, today).catch(() => []);
+        const dates = (await buildRosterDates(entries)).slice(0, 12);
+        return { ok: true, courseSlug, today, dates };
+      });
       setPublicCache(res, 60, 300);
-      res.json({ ok: true, courseSlug, today, dates });
+      res.json(payload);
     } catch {
       res.status(500).json({ ok: false, error: 'ROSTER_FAILED' });
     }
@@ -262,31 +274,34 @@ export function createPublicRoutes(deps = {}) {
   router.get('/news', async (req, res) => {
     try {
       const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase() || 'ciudad-real-playa-park';
-      const [posts, status] = await Promise.all([
-        newsRepo.listPublished(30, courseSlug),
-        newsRepo.getStatus(courseSlug),
-      ]);
-      setPublicCache(res, 30, 300);
-      res.json({
-        ok: true,
-        courseSlug,
-        status: {
-          state: status?.state || 'normal',
-          message: status?.message || '',
-          updatedAt: status?.updatedAt || null,
-        },
-        posts: (posts || []).map((p) => ({
-          id: String(p._id),
-          title: p.title,
-          body: p.body,
-          kind: p.kind || 'notice',
-          source: p.source || 'manual',
-          eventDate: p.eventDate || '',
-          editionNumber: p.editionNumber ?? null,
-          courseSlug: p.courseSlug || courseSlug,
-          publishedAt: p.publishedAt || p.createdAt || null,
-        })),
+      const payload = await publicApiCache.wrap(`news:${courseSlug}`, 20_000, async () => {
+        const [posts, status] = await Promise.all([
+          newsRepo.listPublished(30, courseSlug),
+          newsRepo.getStatus(courseSlug),
+        ]);
+        return {
+          ok: true,
+          courseSlug,
+          status: {
+            state: status?.state || 'normal',
+            message: status?.message || '',
+            updatedAt: status?.updatedAt || null,
+          },
+          posts: (posts || []).map((p) => ({
+            id: String(p._id),
+            title: p.title,
+            body: p.body,
+            kind: p.kind || 'notice',
+            source: p.source || 'manual',
+            eventDate: p.eventDate || '',
+            editionNumber: p.editionNumber ?? null,
+            courseSlug: p.courseSlug || courseSlug,
+            publishedAt: p.publishedAt || p.createdAt || null,
+          })),
+        };
       });
+      setPublicCache(res, 30, 300);
+      res.json(payload);
     } catch {
       res.status(500).json({ ok: false, error: 'NEWS_FAILED' });
     }
@@ -324,9 +339,12 @@ export function createPublicRoutes(deps = {}) {
   router.get('/results', async (req, res) => {
     try {
       const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
-      const events = await eventsRepo.listEventsLean(courseSlug);
+      const payload = await publicApiCache.wrap(`results:${courseSlug}`, 30_000, async () => {
+        const events = await eventsRepo.listEventsLean(courseSlug);
+        return { ok: true, results: events.map(eventDto) };
+      });
       setPublicCache(res, 60, 600);
-      res.json({ ok: true, results: events.map(eventDto) });
+      res.json(payload);
     } catch {
       res.status(500).json({ ok: false, error: 'RESULTS_FAILED' });
     }
@@ -335,10 +353,14 @@ export function createPublicRoutes(deps = {}) {
   router.get('/results/latest', async (req, res) => {
     try {
       const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
-      const ev = await eventWithDateStatus(await eventsRepo.findLatestLean(courseSlug));
-      if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      const payload = await publicApiCache.wrap(`result:latest:${courseSlug}`, 30_000, async () => {
+        const ev = await eventWithDateStatus(await eventsRepo.findLatestLean(courseSlug));
+        if (!ev) return null;
+        return { ok: true, event: await eventDetailDto(ev) };
+      });
+      if (!payload) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
       setPublicCache(res, 60, 600);
-      res.json({ ok: true, event: await eventDetailDto(ev) });
+      res.json(payload);
     } catch {
       res.status(500).json({ ok: false, error: 'RESULT_FAILED' });
     }
@@ -351,10 +373,14 @@ export function createPublicRoutes(deps = {}) {
       const start = new Date(date + 'T00:00:00.000Z');
       const end = new Date(date + 'T23:59:59.999Z');
       const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
-      const ev = await eventWithDateStatus(await eventsRepo.findByDateRange(start, end, courseSlug));
-      if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      const payload = await publicApiCache.wrap(`result:${date}:${courseSlug}`, 60_000, async () => {
+        const ev = await eventWithDateStatus(await eventsRepo.findByDateRange(start, end, courseSlug));
+        if (!ev) return null;
+        return { ok: true, event: await eventDetailDto(ev) };
+      });
+      if (!payload) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
       setPublicCache(res, 300, 86400);
-      res.json({ ok: true, event: await eventDetailDto(ev) });
+      res.json(payload);
     } catch {
       res.status(500).json({ ok: false, error: 'RESULT_FAILED' });
     }
@@ -366,15 +392,18 @@ export function createPublicRoutes(deps = {}) {
       const date = String(req.query?.date || '');
       if (!isValidCalendarDate(date)) return res.status(400).json({ ok: false, error: 'INVALID_DATE' });
       const courseSlug = String(req.query?.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
-      const start = new Date(date + 'T00:00:00.000Z');
-      const end = new Date(date + 'T23:59:59.999Z');
-      const ev = await eventsRepo.findByDateRange(start, end, courseSlug);
-      const record = await FiveKVerdeEventStatus.findOne({ courseSlug, eventDate: date }).lean().catch(() => null);
-      const eventState = ev?.publicStatus && ev.publicStatus !== 'normal' ? ev.publicStatus : '';
-      const state = eventState || record?.state || 'normal';
-      const message = eventState ? (ev.publicStatusMessage || '') : (record?.state && record.state !== 'normal' ? (record.message || '') : '');
+      const payload = await publicApiCache.wrap(`event-status:${courseSlug}:${date}`, 15_000, async () => {
+        const start = new Date(date + 'T00:00:00.000Z');
+        const end = new Date(date + 'T23:59:59.999Z');
+        const ev = await eventsRepo.findByDateRange(start, end, courseSlug);
+        const record = await FiveKVerdeEventStatus.findOne({ courseSlug, eventDate: date }).lean().catch(() => null);
+        const eventState = ev?.publicStatus && ev.publicStatus !== 'normal' ? ev.publicStatus : '';
+        const state = eventState || record?.state || 'normal';
+        const message = eventState ? (ev.publicStatusMessage || '') : (record?.state && record.state !== 'normal' ? (record.message || '') : '');
+        return { ok: true, status: { courseSlug, date, state, message: state === 'normal' ? '' : message } };
+      });
       setPublicCache(res, 30, 300);
-      res.json({ ok: true, status: { courseSlug, date, state, message: state === 'normal' ? '' : message } });
+      res.json(payload);
     } catch {
       res.status(500).json({ ok: false, error: 'STATUS_FAILED' });
     }
@@ -385,10 +414,14 @@ export function createPublicRoutes(deps = {}) {
       const editionNumber = Number(req.params.editionNumber);
       if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
       const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
-      const ev = await eventWithDateStatus(await eventsRepo.findPublishedByEditionNumberLean(editionNumber, courseSlug));
-      if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      const payload = await publicApiCache.wrap(`event:${editionNumber}:${courseSlug}`, 60_000, async () => {
+        const ev = await eventWithDateStatus(await eventsRepo.findPublishedByEditionNumberLean(editionNumber, courseSlug));
+        if (!ev) return null;
+        return { ok: true, event: await eventDetailDto(ev) };
+      });
+      if (!payload) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
       setPublicCache(res, 300, 86400);
-      res.json({ ok: true, event: await eventDetailDto(ev) });
+      res.json(payload);
     } catch {
       res.status(500).json({ ok: false, error: 'RESULT_FAILED' });
     }
@@ -400,15 +433,19 @@ export function createPublicRoutes(deps = {}) {
   router.get('/parkrunner/:runnerId', async (req, res) => {
     try {
       const runnerId = String(req.params.runnerId || '').trim();
-      const user = await usersRepo.findByNormalizedRunnerId(runnerId.toLowerCase());
-      if (!user) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
-      const [events, volunteerEvents] = await Promise.all([
-        eventsRepo.findByFinisherUser(user._id),
-        eventsRepo.findByVolunteerRunnerId(user.runnerId),
-      ]);
-      const stats = buildRunnerStats({ user, events, volunteerEvents, courses: loadCourses() });
+      const payload = await publicApiCache.wrap(`runner:${runnerId.toLowerCase()}`, 30_000, async () => {
+        const user = await usersRepo.findByNormalizedRunnerId(runnerId.toLowerCase());
+        if (!user) return null;
+        const [events, volunteerEvents] = await Promise.all([
+          eventsRepo.findByFinisherUser(user._id),
+          eventsRepo.findByVolunteerRunnerId(user.runnerId),
+        ]);
+        const stats = buildRunnerStats({ user, events, volunteerEvents, courses: loadCourses() });
+        return { ok: true, ...stats };
+      });
+      if (!payload) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
       setPublicCache(res, 60, 300);
-      res.json({ ok: true, ...stats });
+      res.json(payload);
     } catch {
       res.status(500).json({ ok: false, error: 'RUNNER_FAILED' });
     }
