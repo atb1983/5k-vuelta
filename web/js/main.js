@@ -1026,15 +1026,15 @@ async function loadNews() {
       if (st.state === 'cancelled') {
         statusEl.hidden = false;
         statusEl.className = 'vk-card vk-status vk-status--cancelled';
-        statusEl.innerHTML = `<h2>Evento cancelado</h2><p>${esc(st.message || 'El próximo evento está cancelado.')}</p>`;
+        statusEl.innerHTML = `<h2>Quedada cancelada</h2><p>${esc(st.message || 'La próxima quedada está cancelada.')}</p>`;
       } else if (st.state === 'warning') {
         statusEl.hidden = false;
         statusEl.className = 'vk-card vk-status vk-status--warning';
-        statusEl.innerHTML = `<h2>En curso con avisos</h2><p>${esc(st.message || 'La quedada está en curso con avisos activos.')}</p>`;
+        statusEl.innerHTML = `<h2>Quedada en curso con avisos</h2><p>${esc(st.message || 'La quedada está en curso con avisos activos.')}</p>`;
       } else if (st.state === 'ongoing') {
         statusEl.hidden = false;
         statusEl.className = 'vk-card vk-status vk-status--ongoing';
-        statusEl.innerHTML = `<h2>Evento en curso</h2><p>${esc(st.message || 'El evento está en curso ahora mismo.')}</p>`;
+        statusEl.innerHTML = `<h2>Quedada en curso</h2><p>${esc(st.message || 'La quedada está en curso ahora mismo.')}</p>`;
       } else {
         statusEl.hidden = true;
         statusEl.innerHTML = '';
@@ -1047,13 +1047,15 @@ async function loadNews() {
     }
     host.innerHTML = posts.map((p) => {
       const date = p.publishedAt ? fmtDate(p.publishedAt) : '';
+      const dateIso = p.publishedAt ? String(p.publishedAt).slice(0, 10) : '';
       const tag = p.kind === 'report' ? 'Informe de la quedada' : 'Aviso';
       const body = esc(p.body || '').replace(/\n/g, '<br>');
-      const editionLink = p.editionNumber ? ` · <a href="/events/${p.editionNumber}">Edición #${esc(p.editionNumber)}</a>` : '';
+      const editionLink = p.editionNumber ? ` · <a href="/events/${encodeURIComponent(p.editionNumber)}">Edición #${esc(p.editionNumber)}</a>` : '';
+      const dateHtml = date ? `<time datetime="${esc(dateIso)}">${esc(date)}</time>` : '';
       return `<article class="vk-card vk-news-post">
         <p class="vk-eyebrow">${esc(tag)}</p>
         <h2>${esc(p.title)}</h2>
-        <p class="vk-help">${esc(date)}${editionLink}</p>
+        <p class="vk-help">${dateHtml}${editionLink}</p>
         <div class="vk-news-body">${body}</div>
       </article>`;
     }).join('');
