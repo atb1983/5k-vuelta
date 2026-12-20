@@ -76,4 +76,5 @@ test('googleAuthClientId prefers the 5K variable', () => {
   assert.equal(googleAuthClientId({}), '');
   assert.equal(googleAuthClientId({ GOOGLE_CLIENT_ID: 'a' }), 'a');
   assert.equal(googleAuthClientId({ FIVEK_VERDE_GOOGLE_CLIENT_ID: 'b', GOOGLE_CLIENT_ID: 'a' }), 'b');
+  assert.equal(googleAuthClientId({ GOOGLE_AUTH_CLIENT_ID: 'c' }), 'c');
 });
