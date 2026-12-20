@@ -20,6 +20,9 @@
   "engines": {
     "node": ">=20 <23"
   },
+  "overrides": {
+    "tar": "^8.0.2"
+  },
   "dependencies": {
     "@capacitor/filesystem": "^7.1.9",
     "@capacitor/share": "^7.0.4",
