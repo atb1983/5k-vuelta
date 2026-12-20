@@ -18,6 +18,7 @@ import { volunteerRequestsRepo } from '../repositories/volunteer-requests.repo.m
 import { attendanceRepo } from '../repositories/attendance.repo.mjs';
 import { buildRosterDates } from '../services/volunteer-roster.service.mjs';
 import { buildResultsReadyEmail } from '../services/email.service.mjs';
+import { DEFAULT_VOLUNTEER_ROLE, formatVolunteerRoles } from '../../web/js/volunteer-roles.js';
 import { FiveKVerdeEventStatus } from '../models/FiveKVerdeEventStatus.mjs';
 import { FiveKVerdeEvent } from '../models/FiveKVerdeEvent.mjs';
 import { loadCourses } from '../services/courses.service.mjs';
@@ -63,7 +64,7 @@ const eventStatusByDateSchema = z.object({
 const rosterEntrySchema = z.object({
   courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
   date: z.string().trim().refine(isValidCalendarDate, { message: 'INVALID_DATE' }),
-  role: z.string().trim().min(1).max(120),
+  role: z.string().trim().min(1).max(120).transform((v) => formatVolunteerRoles(v)),
   runnerId: z.string().trim().max(20).optional().default(''),
   name: z.string().trim().max(120).optional().default(''),
 }).refine((v) => !!(v.runnerId || v.name), { message: 'runnerId or name required' });
@@ -72,7 +73,7 @@ const volunteerEntrySchema = z.object({
   courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
   runnerId: z.string().trim().max(20).optional().default(''),
   name: z.string().trim().max(120).optional().default(''),
-  defaultRole: z.string().trim().min(1).max(120).optional().default('Voluntario'),
+  defaultRole: z.string().trim().min(1).max(120).optional().default(DEFAULT_VOLUNTEER_ROLE).transform((v) => formatVolunteerRoles(v)),
 }).refine((v) => !!(v.runnerId || v.name), { message: 'runnerId or name required' });
 
 function maskEmail(email) {

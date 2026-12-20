@@ -3,6 +3,7 @@ import { eventsRepo } from '../repositories/events.repo.mjs';
 import { usersRepo } from '../repositories/users.repo.mjs';
 import { FiveKVerdeAuditLog } from '../models/FiveKVerdeAuditLog.mjs';
 import { recalcAllStats } from './recalc.service.mjs';
+import { formatVolunteerRoles } from '../../web/js/volunteer-roles.js';
 
 export function safeName(user) {
   const full = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim();
@@ -28,7 +29,7 @@ export function normalizeVolunteers(payload = {}) {
     .map((v) => ({
       runnerId: String(v?.runnerId || '').trim(),
       name: String(v?.name || '').trim().slice(0, 120),
-      role: (String(v?.role || 'Voluntario').trim() || 'Voluntario').slice(0, 120),
+      role: formatVolunteerRoles(v?.role).slice(0, 120),
     }))
     .filter((v) => v.runnerId || v.name);
 }

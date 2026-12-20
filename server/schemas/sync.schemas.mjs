@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_VOLUNTEER_ROLE, formatVolunteerRoles } from '../../web/js/volunteer-roles.js';
 
 export function isValidCalendarDate(dateStr) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))) return false;
@@ -33,7 +34,7 @@ export const finisherSchema = z.object({
 export const volunteerEntrySchema = z.object({
   runnerId: z.string().trim().max(20).optional().default(''),
   name: z.string().trim().max(120).optional().default(''),
-  role: z.string().trim().max(120).optional().default('Voluntario'),
+  role: z.string().trim().max(120).optional().default(DEFAULT_VOLUNTEER_ROLE).transform((v) => formatVolunteerRoles(v)),
 }).refine((v) => v.runnerId || v.name, { message: 'VOLUNTEER_ID_OR_NAME_REQUIRED' });
 
 const checklistAtSchema = z.string().trim().max(40).optional().default('');

@@ -1,4 +1,5 @@
 import { usersRepo } from '../repositories/users.repo.mjs';
+import { DEFAULT_VOLUNTEER_ROLE, formatVolunteerRoles } from '../../web/js/volunteer-roles.js';
 
 // Group roster assignments by date and resolve public display names.
 // Assignments with a runnerId use the profile public name; other entries use their stored name.
@@ -23,10 +24,10 @@ export async function buildRosterDates(entries, { includeEmail = false } = {}) {
     const full = [u?.firstName, u?.lastName].filter(Boolean).join(' ').trim();
     const displayName = rid
       ? ((u?.showFullName && full) ? full : `@${rid}`)
-      : String(e.name || 'Voluntario').trim();
+      : String(e.name || DEFAULT_VOLUNTEER_ROLE).trim();
     const item = {
       id: String(e._id || e.id || ''),
-      role: String(e.role || 'Voluntario').trim() || 'Voluntario',
+      role: formatVolunteerRoles(e.role),
       runnerId: rid,
       displayName,
     };

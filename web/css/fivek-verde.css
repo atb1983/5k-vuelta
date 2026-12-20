@@ -539,8 +539,22 @@ a:hover { color: var(--green-950); }
   color: var(--text);
   overflow-wrap: anywhere;
 }
-#runner-summary.vk-grid { grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: .75rem; }
-#runner-summary .vk-stat-card { background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--brand) 6%, var(--surface))); border: 1px solid var(--line); }
+#runner-summary.vk-grid { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+.vk-runner-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: .65rem; }
+.vk-runner-stats-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
+#runner-summary .vk-stat-card { background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--brand) 6%, var(--surface))); border: 1px solid var(--line); padding: .8rem .9rem; gap: .2rem; }
+#runner-summary .vk-stat-label { min-height: 0; align-items: center; font-size: .72rem; letter-spacing: .03em; }
+#runner-summary .vk-stat-icon { width: 26px; height: 26px; margin-top: 0; }
+#runner-summary .vk-stat-value { font-size: clamp(1.3rem, 2.4vw, 1.65rem); padding-top: .15rem; }
+.vk-runner-stats-grid .vk-stat-card:nth-child(3n+2) .vk-stat-icon { background: var(--sky-soft); color: var(--sky); }
+.vk-runner-stats-grid .vk-stat-card:nth-child(3n) .vk-stat-icon { background: var(--sun-soft, var(--brand-soft)); color: var(--sun, var(--brand)); }
+#runner-summary .vk-stat-card--goal { border-color: color-mix(in srgb, var(--brand) 26%, var(--line)); background: linear-gradient(160deg, color-mix(in srgb, var(--brand-soft) 44%, var(--surface)), var(--surface) 70%); }
+.vk-goal-body { display: flex; align-items: center; gap: .65rem; padding-top: .25rem; }
+.vk-goal-body .vk-badge--milestone { margin-left: 0; }
+.vk-goal-copy { display: grid; gap: .05rem; min-width: 0; }
+.vk-goal-copy strong { font-size: 1rem; line-height: 1.2; }
+.vk-goal-copy span { font-size: .78rem; color: var(--muted); font-weight: 600; }
+.vk-stat-card--goal .vk-progress-bar { margin-top: .4rem; }
 .vk-event-stats { display:grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap:.75rem; margin: 1rem 0; }
 .vk-event-stats:empty, .vk-event-stats[hidden] { display:none !important; }
 .vk-event-stat .vk-stat-value--text { font-size: 1rem; line-height: 1.3; font-weight: 700; display:flex; flex-direction:column; gap:.15rem; margin-top:auto; padding-top:.25rem; }
@@ -664,7 +678,7 @@ a.vk-event-stat-name:hover { color: var(--brand); text-decoration: underline; }
 
 /* Tabs */
 .vk-tabs { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0 0 1rem; }
-.vk-tabs--mode { margin-bottom: 1rem; }
+.vk-segmented--mode { margin-bottom: 1rem; }
 .vk-tabs--admin { margin-top: 0.25rem; align-items: center; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
 .vk-tabs--admin .vk-tab { white-space: nowrap; flex: 0 0 auto; }
 .vk-tabs-sep { width: 1px; align-self: stretch; background: var(--border, #d7e2d8); margin: .2rem .35rem; flex: 0 0 1px; }
@@ -1365,6 +1379,14 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 .vk-admin-course-select-input:hover { border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); background-color: color-mix(in srgb, var(--surface) 92%, var(--brand-soft)); }
 .vk-admin-course-select-input:focus { outline:none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
 .vk-admin-course-select-input:disabled { opacity:.65; cursor:not-allowed; }
+.vk-admin-course-select--status { padding: .3rem .35rem .3rem .75rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); transition: border-color .15s ease, box-shadow .15s ease; }
+.vk-admin-course-select-main { display: flex; align-items: center; gap: .65rem; flex: 1 1 auto; min-width: 0; }
+.vk-admin-course-select--status:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.vk-admin-course-select--status .vk-admin-course-select-input { border-color: transparent; background-color: transparent; box-shadow: none; padding-left: .4rem; }
+.vk-admin-course-select--status .vk-admin-course-select-input:hover { border-color: transparent; background-color: color-mix(in srgb, var(--surface) 90%, var(--brand-soft)); }
+.vk-admin-course-select--status .vk-admin-course-select-input:focus { border-color: transparent; box-shadow: none; }
+.vk-admin-course-status { display: inline-flex; align-items: center; gap: .4rem; padding-left: .65rem; border-left: 1px solid var(--line); white-space: nowrap; flex: 0 0 auto; }
+.vk-admin-course-status .vk-admin-course-select-label { font-size: .68rem; }
 .vk-admin-course-meta { display:flex; align-items:center; gap:.6rem .75rem; flex-wrap:wrap; margin-left:auto; padding-bottom:.15rem; }
 .vk-admin-course-card--compact #admin-pending-approval { margin:.65rem 0 0; }
 .vk-admin-course-summary { margin-top: .65rem; padding-top: .65rem; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: .45rem .5rem; align-items: stretch; }
@@ -1434,7 +1456,7 @@ details[open] > .vk-publish-details-summary::after { content: '−'; }
 .vk-page-head-note { margin: 0; text-align: right; }
 .vk-session-bar--compact { align-items: center; gap: .75rem; }
 .vk-session-bar-actions { display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; margin-left:auto; }
-.vk-session-bar-actions .vk-tabs--mode { margin: 0; }
+.vk-session-bar-actions .vk-segmented--mode { margin: 0; }
 .vk-sort-btn { appearance: none; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 800; font-size: inherit; letter-spacing: inherit; text-transform: inherit; padding: .35rem .5rem; margin: -.35rem -.5rem; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; transition: background-color .12s ease, color .12s ease; }
 .vk-sort-btn:hover { background: var(--brand-soft); color: var(--text); }
 .vk-sort-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
@@ -1448,9 +1470,11 @@ th.is-sorted .vk-sort-btn[data-dir="asc"]::after { -webkit-mask-image: url("data
 .vk-segmented-btn { appearance: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .88rem; font-weight: 600; padding: .45rem .7rem; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: .4rem; line-height: 1; }
 .vk-segmented-btn .vk-icon { width: 16px; height: 16px; flex: 0 0 auto; }
 .vk-segmented-btn:hover { color: var(--text); background: var(--brand-soft); }
-.vk-segmented-btn.is-active { background: var(--surface); color: var(--brand); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.vk-segmented-btn.is-active,
+.vk-segmented-btn[aria-selected="true"] { background: var(--surface); color: var(--brand); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 .vk-segmented-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-:root[data-theme="dark"] .vk-segmented-btn.is-active { background: var(--brand-soft); color: var(--brand-strong); box-shadow: inset 0 0 0 1px rgba(87,199,134,.25); }
+:root[data-theme="dark"] .vk-segmented-btn.is-active,
+:root[data-theme="dark"] .vk-segmented-btn[aria-selected="true"] { background: var(--brand-soft); color: var(--brand-strong); box-shadow: inset 0 0 0 1px rgba(87,199,134,.25); }
 :root[data-theme="dark"] .vk-toolbar { background: color-mix(in srgb, var(--surface) 88%, transparent); }
 @media (max-width: 700px) { .vk-segmented { width: 100%; } .vk-segmented-btn { flex: 1; justify-content: center; } }
 @media (max-width: 700px) {
@@ -1786,7 +1810,7 @@ body.vk-dialog-open { overflow: hidden; }
   .vk-session-role { margin: 0; font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #runners-cache-status { display: none; }
   .vk-session-bar-actions { margin-left: auto; width: auto; justify-content: flex-end; flex: 0 0 auto; }
-  .vk-session-bar-actions .vk-tabs--mode { display: none; }
+  .vk-session-bar-actions .vk-segmented--mode { display: none; }
   .vk-session-bar #field-logout { min-height: 36px; padding: 0.4rem 0.65rem; font-size: 0.78rem; }
   .vk-session-bar #field-logout .vk-icon { width: 15px; height: 15px; }
   .vk-stepper { display: none !important; }
@@ -2072,6 +2096,9 @@ body.vk-dialog-open { overflow: hidden; }
   .vk-admin-course-card--compact .vk-admin-course-select-input { padding: .38rem 1.9rem .38rem .6rem; font-size: .86rem; border-radius: 9px; background-position: right .45rem center; background-size: 14px 14px; }
   .vk-admin-course-card--compact .vk-admin-course-meta { width: 100%; margin: 0; padding: 0; flex-wrap: nowrap; align-items: center; gap: .35rem; overflow-x: auto; }
   .vk-admin-course-card--compact .vk-admin-course-meta .vk-status-line { margin: 0; font-size: .78rem; white-space: nowrap; }
+  .vk-admin-course-select--status { flex-wrap: wrap; gap: .35rem .5rem; padding: .4rem .45rem .4rem .65rem; }
+  .vk-admin-course-select--status .vk-admin-course-select-main { flex: 1 1 100%; }
+  .vk-admin-course-select--status .vk-admin-course-status { border-left: 0; padding-left: 0; }
   .vk-admin-course-card--compact .vk-admin-course-meta .vk-btn { min-height: 32px; padding: .25rem .5rem; font-size: .78rem; white-space: nowrap; flex: 0 0 auto; }
   .vk-admin-course-card--compact .vk-admin-course-meta .vk-btn svg { width: 14px; height: 14px; }
 }
@@ -2563,10 +2590,11 @@ body:not(.vk-dialog-open) { overflow-y: auto; overflow-x: clip; }
 /* Logged-in home summary: stats, chart and quick actions */
 .vk-home-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem; flex-wrap: wrap; }
 .vk-home-quick { display: flex; gap: .4rem; flex-wrap: wrap; }
-.vk-home-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin: .8rem 0 .7rem; }
+.vk-home-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: .8rem 0 .7rem; }
 .vk-home-stat { display: grid; gap: .15rem; padding: .6rem .65rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); color: var(--text); text-decoration: none; transition: border-color .15s ease, transform .15s ease, background .15s ease; }
 .vk-home-stat:hover { border-color: var(--brand); background: var(--surface); transform: translateY(-1px); }
-.vk-home-stat strong { font-size: 1.05rem; line-height: 1.1; }
+.vk-home-stat strong { font-size: 1.05rem; line-height: 1.1; min-height: 34px; display: flex; align-items: center; }
+.vk-home-stat strong .vk-badge--milestone { margin-left: 0; }
 .vk-home-stat span { font-size: .72rem; color: var(--muted); font-weight: 600; }
 .vk-home-chart-card { margin-top: .7rem; padding: .65rem .7rem .55rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
 .vk-home-chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin-bottom: .35rem; }
@@ -2655,7 +2683,7 @@ html[data-auth="user"] .vk-nav-more-panel a[aria-current="page"] { box-shadow: n
   html[data-auth="user"] body.vk-page-home #home-updates,
   html[data-auth="user"] body.vk-page-home #next-event { margin-top: 0; }
   html[data-auth="user"] body.vk-page-home .vk-home-chart { height: 132px; }
-  html[data-auth="user"] body.vk-page-home .vk-home-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html[data-auth="user"] body.vk-page-home .vk-home-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* Nav: keep dropdown menus visible (no clipping) */
@@ -2795,6 +2823,8 @@ html[data-auth="user"] .vk-nav-more-panel a[aria-current="page"] { box-shadow: n
 .vk-planner-chip.is-warning.is-active { background: var(--warning-soft); border-color: var(--warning); color: var(--warning); }
 .vk-planner-chip.is-warning .vk-planner-flag,
 .vk-planner-chip.is-cancelled .vk-planner-flag { font-weight: 900; }
+:root[data-theme="dark"] .vk-planner-chip.is-active,
+:root[data-theme="dark"] .vk-planner-chip.is-warning.is-active { color: #ffffff; }
 
 /* Home status banner */
 .vk-home-status-banner { display: flex; align-items: center; gap: .85rem; flex-wrap: wrap; border-left-width: 6px; }
@@ -2845,7 +2875,8 @@ html[data-auth="user"] .vk-nav-more-panel a[aria-current="page"] { box-shadow: n
 }
 .vk-home-personal .vk-home-stats { gap: 0; margin: .7rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: .4rem 0; }
 .vk-home-personal .vk-home-stat { border: 0; border-radius: 0; background: transparent; padding: .25rem .7rem; border-right: 1px solid var(--line); }
-.vk-home-personal .vk-home-stat:last-child { border-right: 0; }
+.vk-home-personal .vk-home-stat:last-child,
+.vk-home-personal .vk-home-stat:nth-child(3n) { border-right: 0; }
 .vk-home-personal .vk-home-stat:hover { transform: none; background: var(--surface-2); border-radius: 8px; }
 .vk-home-personal .vk-latest-card { border-color: var(--line); box-shadow: none; }
 .vk-planner-alerts { gap: .3rem; margin-top: .35rem; }
@@ -3159,8 +3190,9 @@ html { -webkit-tap-highlight-color: transparent; }
   .vk-toolbar label, .vk-toolbar input, .vk-toolbar select, .vk-toolbar button { width: 100%; }
   .vk-toolbar input, .vk-toolbar select { background: var(--surface); border-radius: 12px; min-height: 44px; }
 
-  #runner-summary.vk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
-  #runner-summary .vk-stat-card { border-radius: 16px; padding: .85rem; }
+  .vk-runner-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+  .vk-runner-goals { grid-template-columns: 1fr; gap: .55rem; }
+  #runner-summary .vk-stat-card { border-radius: 16px; padding: .8rem; }
   .vk-profile-hero {
     border-radius: 22px;
     background: linear-gradient(150deg, var(--surface), var(--brand-tint));
@@ -3619,7 +3651,7 @@ tr.is-warning td { background: rgba(255, 247, 230, 0.7); }
   html[data-auth="user"] body.vk-page-home #home-updates { grid-column: 2; grid-row: auto; }
   html[data-auth="user"] body.vk-page-home #summary-counters { grid-column: 1 / -1; grid-row: auto; }
   html[data-auth="user"] body.vk-page-home #next-event { grid-column: 1 / -1; grid-row: auto; }
-  html[data-auth="user"] body.vk-page-home .vk-home-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html[data-auth="user"] body.vk-page-home .vk-home-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 760px) {
@@ -4008,7 +4040,7 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 /* Volunteer roles visual grid */
 .vk-vol-roles {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: .85rem;
 }
 .vk-vol-role {
@@ -4454,8 +4486,8 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-more-subtitle { margin: 0 0 .35rem; font-size: 1rem; font-weight: 800; color: var(--green-950); }
 .vk-more-subsection ul { margin: 0; padding-left: 1.2rem; }
 #course-safety #safety-list { list-style: none; padding: 0; margin: .75rem 0 0; display: grid; gap: .55rem; clear: both; }
-#course-safety #safety-list li { display: grid; grid-template-columns: 1.35rem 1fr; gap: .55rem; align-items: start; }
-#course-safety .vk-safety-icon { color: var(--brand); margin-top: .1rem; }
+#course-safety #safety-list li { display: flex; gap: .55rem; align-items: flex-start; }
+#course-safety .vk-safety-icon { flex: 0 0 auto; color: var(--brand); margin-top: .1rem; }
 #course-safety .vk-safety-icon svg { width: 1.2rem; height: 1.2rem; display: block; }
 :root[data-theme="dark"] .vk-collapse-toggle {
   background: linear-gradient(180deg, color-mix(in srgb, var(--brand) 6%, var(--surface)) 0%, var(--surface) 55%);
@@ -4658,6 +4690,8 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-ios-share-icon { width: 15px; height: 15px; vertical-align: -2px; color: var(--sky); }
 
 /* Compact app-install teaser on the home page */
+.vk-app-quick { position: relative; padding-right: 3.6rem; }
+.vk-app-quick-close { position: absolute; top: .6rem; right: .6rem; width: 40px; height: 40px; min-height: 0; padding: 0; display: inline-grid; place-items: center; border-radius: 50%; }
 .vk-app-quick-row {
   display: flex;
   flex-wrap: wrap;

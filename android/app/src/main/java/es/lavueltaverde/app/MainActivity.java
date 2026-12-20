@@ -1,6 +1,7 @@
 package es.lavueltaverde.app;
 
 import android.os.Build;
+import android.os.Bundle;
 import android.webkit.ServiceWorkerClient;
 import android.webkit.ServiceWorkerController;
 import android.webkit.WebResourceRequest;
@@ -9,6 +10,12 @@ import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(ScreenBrightnessPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
 
     @Override
     protected void load() {

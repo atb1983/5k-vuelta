@@ -2,6 +2,8 @@
  * Challenge progress for a runner. Pure functions, no database access.
  * Each challenge returns { id, title, description, value, target, unit, percent, done }.
  */
+import { formatVolunteerRoles } from '../../web/js/volunteer-roles.js';
+
 const norm = (value) => String(value || '').trim().toLowerCase();
 const unique = (list) => [...new Set(list.filter(Boolean))];
 
@@ -45,7 +47,7 @@ export function buildChallenges({ history = [], volunteerEvents = [], totalRuns 
   const vols = Array.isArray(volunteerEvents) ? volunteerEvents : [];
   const runCourses = unique(runs.map((h) => norm(h.courseSlug)));
   const volCourses = unique(vols.map((v) => norm(v.courseSlug)));
-  const volRoles = unique(vols.map((v) => String(v.role || 'Voluntario').trim()));
+  const volRoles = unique(vols.map((v) => formatVolunteerRoles(v.role)));
   const streak = longestTouristStreak(runs);
   const attempts = runs.length + vols.length;
   const ratio = attempts > 0 ? Math.round((vols.length / attempts) * 100) : 0;

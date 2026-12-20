@@ -1,5 +1,6 @@
 import { buildChallenges } from './challenges.service.mjs';
 import { milestone, nextMilestone, volunteerMilestone, nextVolunteerMilestone } from './stats.service.mjs';
+import { formatVolunteerRoles } from '../../web/js/volunteer-roles.js';
 
 function courseNameMap(courses = []) {
   const map = new Map();
@@ -69,7 +70,7 @@ export function buildRunnerStats({ user, events = [], volunteerEvents = [], cour
         date: ev.date,
         courseSlug: slug,
         locationName: names.get(slug) || ev.locationName || 'Recorrido',
-        role: String(v.role || 'Voluntario').trim() || 'Voluntario',
+        role: formatVolunteerRoles(v?.role),
       });
     }
   }

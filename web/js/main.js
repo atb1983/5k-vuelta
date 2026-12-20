@@ -3,6 +3,7 @@ import { qrSvgDataUrl, qrPngDataUrl } from './qr.js';
 import { geojsonToLatLngs, parseGpxTrack, decodePolyline, cumulativeDistances, pointAtDistance, haversineMeters } from './course-track.js';
 import { buildSimulatedFinishers } from './simulate-event.js';
 import { parseTimeInput, arrivalSplitSeconds, linkArrivalToRunner } from './field-timing.js';
+import { VOLUNTEER_ROLES, DEFAULT_VOLUNTEER_ROLE, VOLUNTEER_ROLE_SHORT, parseVolunteerRoles, formatVolunteerRoles } from './volunteer-roles.js';
 
 const THEME_KEY = 'fkv_theme';
 
@@ -642,6 +643,8 @@ function statCardIcon(label) {
     'próximo hito': '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
     'hito': '<path d="M12 2l3 7 7 .6-5.3 4.6 1.6 6.8L12 17l-6.3 4 1.6-6.8L2 9.6 9 9z"/>',
     'ediciones': '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+    'recorridos': '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h6a4 4 0 0 0 0-8H9a4 4 0 0 1 0-8h7"/>',
+    'voluntariados': '<path d="M20.8 8.6a4.5 4.5 0 0 0-7.8-3L12 6.6l-1-1a4.5 4.5 0 0 0-7.8 3c0 1.5.6 2.9 1.7 3.9L12 19.4l7.1-6.9c1.1-1 1.7-2.4 1.7-3.9Z"/>',
     'corredores': '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     'récord': '<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 8H5a2 2 0 0 1 0-4h2"/><path d="M17 8h2a2 2 0 0 0 0-4h-2"/>',
   };
@@ -666,7 +669,9 @@ function milestoneBadge(n, opts = {}) {
 }
 function statCard(label, value, opts = {}) {
   const val = opts.html ? String(value ?? '') : esc(value);
-  return `<div class="vk-card vk-stat-card"><div class="vk-stat-label">${statCardIcon(label)}<span>${esc(label)}</span></div><div class="vk-stat-value">${val}</div></div>`;
+  const cls = opts.className ? ` ${esc(opts.className)}` : '';
+  const sub = opts.sub ? `<div class="vk-stat-sub">${esc(opts.sub)}</div>` : '';
+  return `<div class="vk-card vk-stat-card${cls}"><div class="vk-stat-label">${statCardIcon(label)}<span>${esc(label)}</span></div><div class="vk-stat-value">${val}</div>${sub}</div>`;
 }
 const DEFAULT_COURSE_SLUG = 'ciudad-real-playa-park';
 const COURSE_PREF_KEY = 'fkv_selected_course';
@@ -1314,19 +1319,43 @@ async function loadRunner() {
       msHost.hidden = !msHtml;
     }
     if (summary) {
-      const cards = [
-        ['Carreras', r.totalRuns],
+      const goalCard = ({ label, badge, title, sub, pct }) => `<div class="vk-card vk-stat-card vk-stat-card--goal">
+        <div class="vk-stat-label"><span>${esc(label)}</span></div>
+        <div class="vk-goal-body">${badge}<div class="vk-goal-copy"><strong>${esc(title)}</strong><span>${esc(sub)}</span></div></div>
+        <div class="vk-progress-bar" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></div>
+      </div>`;
+      const goals = [];
+      if (r.nextMilestone) {
+        const done = Number(r.totalRuns) || 0;
+        const left = r.runsUntilNextMilestone ?? Math.max(0, r.nextMilestone - done);
+        goals.push(goalCard({
+          label: 'Próximo hito',
+          badge: milestoneBadge(r.nextMilestone, { className: 'vk-milestone--lg' }),
+          title: `${r.nextMilestone} quedadas`,
+          sub: `${left} ${left === 1 ? 'queda' : 'quedan'}`,
+          pct: Math.min(100, Math.round((done / r.nextMilestone) * 100)),
+        }));
+      }
+      if (r.volunteerNextMilestone) {
+        const done = Number(r.volunteerCount) || 0;
+        const left = r.volunteerUntilNextMilestone ?? Math.max(0, r.volunteerNextMilestone - done);
+        goals.push(goalCard({
+          label: 'Próximo hito voluntario',
+          badge: milestoneBadge(r.volunteerNextMilestone, { className: 'vk-milestone--lg', type: 'volunteer' }),
+          title: `${r.volunteerNextMilestone} voluntariados`,
+          sub: `${left} ${left === 1 ? 'queda' : 'quedan'}`,
+          pct: Math.min(100, Math.round((done / r.volunteerNextMilestone) * 100)),
+        }));
+      }
+      const stats = [
+        ['Carreras', r.totalRuns ?? 0],
         ['Mejor tiempo', fmtTime(r.pbSeconds)],
+        ['Voluntariados', r.volunteerCount ?? 0],
+        ['Recorridos', r.totalLocations ?? 0],
         ['Mejor posición', r.bestPosition ?? '—'],
         ['Mejor age grade', r.bestAgeGrade ? `${Number(r.bestAgeGrade).toFixed(2)}%` : '—'],
-        ['Recorridos', r.totalLocations ?? '—'],
-        ['Voluntariados', r.volunteerCount ?? 0],
       ];
-      if (r.nextMilestone) cards.push(['Próximo hito', milestoneBadge(r.nextMilestone, { className: 'vk-milestone--lg' }), true]);
-      if (r.milestone) cards.push(['Hito', milestoneBadge(r.milestone, { className: 'vk-milestone--lg' }), true]);
-      if (r.volunteerMilestone) cards.push(['Hito voluntario', milestoneBadge(r.volunteerMilestone, { className: 'vk-milestone--lg', type: 'volunteer' }), true]);
-      else if (r.volunteerNextMilestone) cards.push(['Próximo hito voluntario', milestoneBadge(r.volunteerNextMilestone, { className: 'vk-milestone--lg', type: 'volunteer' }), true]);
-      summary.innerHTML = cards.map(([k,v,html]) => statCard(k, v, { html: !!html })).join('');
+      summary.innerHTML = `${goals.length ? `<div class="vk-runner-goals">${goals.join('')}</div>` : ''}<div class="vk-runner-stats-grid">${stats.map(([k, v]) => statCard(k, v)).join('')}</div>`;
     }
     const rows = data.history || [];
     tbody.innerHTML = rows.length ? rows.map((h) => {
@@ -1661,7 +1690,8 @@ async function loadCourse() {
       }
     }
     renderHeroRoutePreview(heroPreview, cfg);
-    if (safetyList) safetyList.innerHTML = ((cfg.safety && cfg.safety.bullets) || []).map((b) => `<li>${esc(b)}</li>`).join('') || '<li>Pendiente de confirmar.</li>';
+    const safetyIcon = '<span class="vk-safety-icon" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M9 12l2 2 4-4"></path></svg></span>';
+    if (safetyList) safetyList.innerHTML = ((cfg.safety && cfg.safety.bullets) || []).map((b) => `<li>${safetyIcon}<span>${esc(b)}</span></li>`).join('') || `<li>${safetyIcon}<span>Pendiente de confirmar.</span></li>`;
     const steps = $('course-steps');
     if (steps) steps.innerHTML = ((cfg.description && cfg.description.steps) || []).map((b) => `<li>${esc(b)}</li>`).join('') || '<li>Pendiente de confirmar.</li>';
     const fac = $('facilities-list');
@@ -2121,18 +2151,60 @@ async function updateAccountNav() {
   }
 }
 
-async function loadWalletActions() {
-  const wrap = $('wallet-actions');
+function nativeAppPlatform() {
+  const cap = window.Capacitor;
+  try {
+    if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) {
+      return String((typeof cap.getPlatform === 'function' ? cap.getPlatform() : cap.platform) || 'native').toLowerCase();
+    }
+    if (window.androidBridge) return 'android';
+    if (window.webkit?.messageHandlers?.bridge) return 'ios';
+  } catch {}
+  return '';
+}
+
+async function loadWalletActions(wrapId = 'wallet-actions', { fallback = '<p class="vk-help">Puedes descargar el QR como imagen o imprimirlo.</p>' } = {}) {
+  const wrap = $(wrapId);
   if (!wrap) return;
-  const fallback = '<p class="vk-help">Puedes descargar el QR como imagen o imprimirlo.</p>';
   try {
     const data = await fetchJson('/api/5k-verde/me/wallet', { credentials: 'same-origin' });
-    const parts = [];
-    if (data.apple?.available) parts.push(`<a class="vk-btn" href="${esc(data.apple.url)}">Añadir a Apple Wallet</a>`);
-    if (data.google?.available && data.google.url) parts.push(`<a class="vk-btn" href="${esc(data.google.url)}" target="_blank" rel="noopener noreferrer">Añadir a Google Wallet</a>`);
-    wrap.innerHTML = parts.length ? parts.join('') : fallback;
+    const platform = nativeAppPlatform();
+    const ua = navigator.userAgent || '';
+    const isAndroid = platform === 'android' || /Android/i.test(ua);
+    const isIOS = platform === 'ios' || /iPhone|iPad|iPod/i.test(ua);
+    const appleBtn = data.apple?.available ? `<a class="vk-btn${isIOS ? ' vk-btn-primary' : ''}" href="${esc(data.apple.url)}">Añadir a Apple Wallet</a>` : '';
+    const googleBtn = (data.google?.available && data.google.url) ? `<a class="vk-btn${isAndroid ? ' vk-btn-primary' : ''}" href="${esc(data.google.url)}" target="_blank" rel="noopener noreferrer">Añadir a Google Wallet</a>` : '';
+    const parts = isAndroid ? [googleBtn, appleBtn] : [appleBtn, googleBtn];
+    const html = parts.filter(Boolean).join('');
+    wrap.innerHTML = html || fallback;
+    wrap.hidden = !wrap.innerHTML;
   } catch {
     wrap.innerHTML = fallback;
+    wrap.hidden = !fallback;
+  }
+}
+
+let _qrWakeLock = null;
+let _qrBrightnessBound = false;
+async function setQrScreenBrightness(on) {
+  const cap = window.Capacitor;
+  let plugin = cap?.Plugins?.ScreenBrightness || null;
+  try {
+    if (!plugin && cap && typeof cap.registerPlugin === 'function') plugin = cap.registerPlugin('ScreenBrightness');
+  } catch {}
+  if (plugin && typeof plugin.set === 'function') {
+    try { await plugin.set({ brightness: on ? 1 : -1 }); } catch {}
+  }
+  if (on) {
+    try {
+      if (!_qrWakeLock && navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+        _qrWakeLock = await navigator.wakeLock.request('screen');
+        _qrWakeLock.addEventListener?.('release', () => { _qrWakeLock = null; });
+      }
+    } catch {}
+  } else if (_qrWakeLock) {
+    try { await _qrWakeLock.release(); } catch {}
+    _qrWakeLock = null;
   }
 }
 
@@ -3491,16 +3563,19 @@ function setFieldTab(tab, { persist = true } = {}) {
   const tabDirector = $('tab-director');
   if (tabField) {
     tabField.setAttribute('aria-selected', String(active === 'field'));
+    tabField.classList.toggle('is-active', active === 'field');
     tabField.tabIndex = active === 'field' ? 0 : -1;
   }
   if (tabAdmin) {
     tabAdmin.hidden = !isAdmin;
     tabAdmin.setAttribute('aria-selected', String(active === 'admin'));
+    tabAdmin.classList.toggle('is-active', active === 'admin');
     tabAdmin.tabIndex = active === 'admin' ? 0 : -1;
   }
   if (tabDirector) {
     tabDirector.hidden = !canDirector;
     tabDirector.setAttribute('aria-selected', String(active === 'director'));
+    tabDirector.classList.toggle('is-active', active === 'director');
     tabDirector.tabIndex = active === 'director' ? 0 : -1;
   }
   applyAdminRoleUi();
@@ -4225,9 +4300,12 @@ function renderArrivalTable(d) {
       ${runnerCell ? `<div class="vk-arrival-row-bottom">${runnerCell}</div>` : ''}
     </div>`;
   }).join('');
-  const pendingMsg = pending
-    ? `<span class="vk-arrivals-pending"><strong>${pending}</strong> pendiente${pending === 1 ? '' : 's'}</span>`
-    : `<span class="vk-arrivals-pending is-done">Todas asignadas.</span>`;
+  const hasFinishers = Array.isArray(d.finishers) && d.finishers.length > 0;
+  const pendingMsg = !hasFinishers
+    ? ''
+    : (pending
+      ? `<span class="vk-arrivals-pending"><strong>${pending}</strong> pendiente${pending === 1 ? '' : 's'}</span>`
+      : `<span class="vk-arrivals-pending is-done">Todas asignadas.</span>`);
   host.innerHTML = `<p class="vk-help vk-arrivals-summary" id="pending-summary">${pendingMsg}</p><div class="vk-arrivals-list">${rows || '<p class="vk-help" style="margin:.5rem 0 0;">Sin llegadas.</p>'}</div>`;
 
   host.querySelectorAll('[data-edit-field]').forEach((input) => input.addEventListener('change', () => {
@@ -4820,7 +4898,7 @@ function renderAdminVolunteers() {
         return arr;
       })()
     : mergeOperatorVolunteer(d.volunteers);
-  const roles = (typeof VOLUNTEER_ROLE_OPTIONS !== 'undefined' && Array.isArray(VOLUNTEER_ROLE_OPTIONS)) ? VOLUNTEER_ROLE_OPTIONS : ['Voluntario', 'Cronometrador', 'Escáner', 'Meta', 'Director de carrera', 'Revisión del recorrido'];
+  const roles = VOLUNTEER_ROLES;
   const operatorIds = new Set([getVolunteerId(), sessionVolunteerId()].filter(Boolean).map((s) => s.toLowerCase()));
 
   // snapshot original once (for undo/modified indicator)
@@ -5749,18 +5827,6 @@ function printEventQr() {
   w.document.close();
 }
 
-const VOLUNTEER_ROLE_OPTIONS = ['Voluntario', 'Cronometrador', 'Escáner', 'Meta', 'Director de carrera', 'Revisión del recorrido'];
-function parseVolunteerRoles(value) {
-  const raw = Array.isArray(value) ? value : String(value || '').split(/[\/,]/);
-  const out = [];
-  for (const item of raw) {
-    const r = String(item || '').trim();
-    if (!r) continue;
-    const match = VOLUNTEER_ROLE_OPTIONS.find((o) => o.toLowerCase() === r.toLowerCase()) || r;
-    if (!out.includes(match)) out.push(match);
-  }
-  return out.length ? out : ['Voluntario'];
-}
 function parseVolunteerIdInput(raw) {
   const s = String(raw || '').trim();
   if (!s) return '';
@@ -5771,7 +5837,6 @@ function parseVolunteerIdInput(raw) {
   return s;
 }
 
-function formatVolunteerRoles(value) { return parseVolunteerRoles(value).join(' / '); }
 
 let _rosterPrefillKey = '';
 async function prefillDraftVolunteersFromRoster(d) {
@@ -5854,7 +5919,7 @@ function renderPublishVolunteers() {
     const isOp = !!id && operatorIds.has(id.toLowerCase());
     const removable = own.has(key) && !isOp;
     const selected = parseVolunteerRoles(v.role || 'Voluntario');
-    const checks = VOLUNTEER_ROLE_OPTIONS.map((r) => {
+    const checks = VOLUNTEER_ROLES.map((r) => {
       const checked = selected.includes(r) ? ' checked' : '';
       return `<label class="vk-role-check"><input type="checkbox" data-volunteer-role-option="${esc(key)}" value="${esc(r)}"${checked}> ${esc(r)}</label>`;
     }).join('');
@@ -6093,12 +6158,12 @@ function updateFieldStepper(draft) {
   const stepHints = { 1: 'Recorrido y edición', 2: 'Créditos con QR o ID', 3: 'Marca llegadas', 4: 'QR o ID', 5: 'Revisar y subir' };
   document.querySelectorAll('[data-step]').forEach((el) => {
     const n = Number(el.dataset.step);
-    const locked = (n > 1 && !confirmed) || (n === 5 && !hasFinishers) || (lockedForUser && (n === 3 || n === 4)) || submitted;
+    const locked = (n > 1 && !confirmed) || ((n === 4 || n === 5) && !hasFinishers) || (lockedForUser && (n === 3 || n === 4)) || submitted;
     const done = !locked && (
       n < activeSub ||
       (n === 2 && confirmed) ||
       (n === 3 && hasFinishers) ||
-      (n === 4 && arrivalsDone) ||
+      (n === 4 && hasFinishers && arrivalsDone) ||
       (n === 5 && submitted)
     );
     el.classList.remove('is-active'); // legacy class; current step uses is-current
@@ -7145,8 +7210,8 @@ function bindField() {
       let current = getVolunteerId();
       let currentRole = 'Voluntario';
       try { currentRole = localStorage.getItem(VOL_ROLE_KEY) || 'Voluntario'; } catch {}
-      const roles = ['Cronometrador', 'Escáner', 'Meta', 'Voluntario'];
-      if (!roles.includes(currentRole)) currentRole = 'Voluntario';
+      const roles = VOLUNTEER_ROLES;
+      if (!roles.includes(currentRole)) currentRole = DEFAULT_VOLUNTEER_ROLE;
       const dlgPromise = showAdminActionDialog({
         title: 'Mi crédito de voluntario',
         confirmText: 'Guardar',
@@ -8689,9 +8754,22 @@ window.addEventListener('appinstalled', () => {
   try { initAppInstall(); } catch {}
 });
 
+const APP_QUICK_DISMISS_KEY = 'fkv_app_quick_dismissed';
 function initAppInstall() {
   const section = $('app-install');
   if (!section) return;
+  if (section.classList.contains('vk-app-quick')) {
+    const closeBtn = $('app-install-dismiss');
+    if (closeBtn) {
+      closeBtn.onclick = () => {
+        try { localStorage.setItem(APP_QUICK_DISMISS_KEY, '1'); } catch {}
+        section.hidden = true;
+      };
+    }
+    let dismissed = false;
+    try { dismissed = localStorage.getItem(APP_QUICK_DISMISS_KEY) === '1'; } catch {}
+    if (dismissed) { section.hidden = true; return; }
+  }
   const btn = $('pwa-install-btn');
   const hint = $('pwa-install-hint');
   const qrImg = $('app-download-qr');
@@ -9122,18 +9200,6 @@ async function loadPersonalHome() {
     const latest = data.latest;
     const runs = Number(r.totalRuns) || 0;
     const locs = Number(r.totalLocations) || 0;
-    const pbText = r.pbSeconds != null ? ` · Mejor marca ${fmtTime(r.pbSeconds)}${r.pbCourseName ? ` en ${r.pbCourseName}` : ''}` : '';
-    const progress = [];
-    if (r.nextMilestone) {
-      progress.push(progressHtml(`Hito de ${r.nextMilestone} quedadas`, `${r.runsUntilNextMilestone} más`, Math.round((runs / r.nextMilestone) * 100)));
-    } else if (r.milestone) {
-      progress.push(progressHtml(`Hito ${r.milestone} completado`, 'Hecho', 100));
-    }
-    if (r.volunteerNextMilestone) {
-      progress.push(progressHtml(`Voluntariado · hito ${r.volunteerNextMilestone}`, `${r.volunteerUntilNextMilestone} más`, Math.round(((Number(r.volunteerCount) || 0) / r.volunteerNextMilestone) * 100)));
-    } else {
-      progress.push(progressHtml('Voluntariado', `${Number(r.volunteerCount) || 0} veces`, Number(r.volunteerCount) > 0 ? 100 : 0));
-    }
     const latestHtml = latest ? `<div class="vk-latest-card">
         <div class="vk-latest-head">
           <span class="vk-latest-date">${esc(fmtDate(latest.date))}</span>
@@ -9174,9 +9240,12 @@ async function loadPersonalHome() {
       : '';
     const pbValue = r.pbSeconds != null ? fmtTime(r.pbSeconds) : '—';
     const volunteerCount = Number(r.volunteerCount) || 0;
-    const nextMilestone = r.nextMilestone ?? r.milestone ?? '—';
-    const nextGoalValue = r.runsUntilNextMilestone != null ? String(r.runsUntilNextMilestone) : (r.milestone ? 'Hecho' : '—');
-    const nextGoalLabel = r.nextMilestone ? `para hito ${r.nextMilestone}` : 'Próximo hito';
+    const runMilestoneNum = r.nextMilestone || r.milestone || null;
+    const runMilestoneBadge = runMilestoneNum ? milestoneBadge(runMilestoneNum) : '—';
+    const runMilestoneLabel = r.nextMilestone ? 'Próximo hito' : (r.milestone ? 'Hito completado' : 'Próximo hito');
+    const volMilestoneNum = r.volunteerNextMilestone || r.volunteerMilestone || null;
+    const volMilestoneBadge = volMilestoneNum ? milestoneBadge(volMilestoneNum, { type: 'volunteer' }) : '—';
+    const volMilestoneLabel = r.volunteerNextMilestone ? 'Próximo hito voluntario' : 'Hito voluntario';
     const runnerHref = r.runnerId ? `/5k-verde/parkrunner/${encodeURIComponent(r.runnerId)}/` : '/5k-verde/me/';
     host.hidden = false;
     const hasActivity = runs > 0 || volunteerCount > 0;
@@ -9185,7 +9254,6 @@ async function loadPersonalHome() {
         <div>
           <p class="vk-eyebrow">Tu resumen</p>
           <h2 class="vk-home-greeting">Hola ${esc(r.displayName || r.runnerId || '')}</h2>
-          <p class="vk-help vk-home-meta">${runs} quedada${runs === 1 ? '' : 's'} en ${locs} recorrido${locs === 1 ? '' : 's'}${esc(pbText)}</p>
         </div>
         <div class="vk-home-quick">
           <a class="vk-btn vk-btn--sm vk-btn-primary" href="/5k-verde/qr">Mi QR</a>
@@ -9194,15 +9262,15 @@ async function loadPersonalHome() {
       </div>
       <div class="vk-home-stats">
         <a class="vk-home-stat" href="/5k-verde/activities"><strong>${runs}</strong><span>Quedadas</span></a>
+        <a class="vk-home-stat" href="/5k-verde/activities"><strong>${locs}</strong><span>Recorridos</span></a>
         <a class="vk-home-stat" href="${runnerHref}"><strong>${pbValue}</strong><span>Mejor marca</span></a>
         <a class="vk-home-stat" href="/5k-verde/activities"><strong>${volunteerCount}</strong><span>Voluntariado</span></a>
-        <a class="vk-home-stat" href="/5k-verde/challenges"><strong>${esc(nextGoalValue)}</strong><span>${esc(nextGoalLabel)}</span></a>
+        <a class="vk-home-stat" href="/5k-verde/challenges"><strong>${runMilestoneBadge}</strong><span>${esc(runMilestoneLabel)}</span></a>
+        <a class="vk-home-stat" href="/5k-verde/challenges"><strong>${volMilestoneBadge}</strong><span>${esc(volMilestoneLabel)}</span></a>
       </div>
       ${latestHtml}
       ${chartHtml}
-      ${hasActivity
-        ? `<details class="vk-home-progress"><summary>Progreso y hitos</summary><div class="vk-progress-list">${progress.join('')}</div></details>`
-        : '<p class="vk-home-empty">Aún no tienes quedadas. Cuando termines una, verás aquí tu resumen y tu progreso.</p>'}`;
+      ${hasActivity ? '' : '<p class="vk-home-empty">Apunta la fecha de tu primera quedada en tu agenda.</p>'}`;
   } catch {
     host.hidden = true;
   }
@@ -9342,6 +9410,33 @@ async function loadBarcode() {
       code.textContent = qrText;
       qrEl.appendChild(img);
       qrEl.appendChild(code);
+      const dl = $('barcode-download');
+      if (dl) {
+        dl.disabled = false;
+        dl.addEventListener('click', () => {
+          const png = qrPngDataUrl(qrText, { scale: 10 });
+          if (!png) return;
+          const a = document.createElement('a');
+          a.href = png;
+          a.download = `5k-verde-qr-${String(u.runnerId).replace(/[^a-zA-Z0-9_-]/g, '')}.png`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        });
+      }
+    }
+    const platform = nativeAppPlatform();
+    const isIOS = platform === 'ios' || /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    void loadWalletActions('barcode-wallet-actions', { fallback: isIOS ? '<p class="vk-help">Puedes guardar el QR en Fotos o en Apple Wallet si tu organizador ha activado el pase.</p>' : '' });
+    const hint = $('barcode-brightness-hint');
+    if (hint && platform === 'android') hint.textContent = 'Brillo de pantalla al máximo. Muestra este QR en meta.';
+    void setQrScreenBrightness(true);
+    if (!_qrBrightnessBound) {
+      _qrBrightnessBound = true;
+      window.addEventListener('pagehide', () => { void setQrScreenBrightness(false); });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && $('barcode-card')) void setQrScreenBrightness(true);
+      });
     }
     const fs = $('barcode-fullscreen');
     if (fs) fs.addEventListener('click', () => {
@@ -9398,6 +9493,19 @@ function initDesktopNavExtras() {
   });
 }
 
+function populateStaticVolunteerRolePickers() {
+  const targets = [
+    ['field-volunteer-role-options', 'volunteer-role'],
+    ['roster-role-options', 'roster-role'],
+  ];
+  for (const [id, name] of targets) {
+    const host = document.getElementById(id);
+    if (!host) continue;
+    const existing = new Set(Array.from(host.querySelectorAll(`input[name="${name}"]:checked`)).map((c) => c.value));
+    host.innerHTML = VOLUNTEER_ROLES.map((role) => `<label class="vk-role-check"><input type="checkbox" name="${name}" value="${esc(role)}"${(existing.size ? existing.has(role) : role === DEFAULT_VOLUNTEER_ROLE) ? ' checked' : ''}> ${esc(role)}</label>`).join('');
+  }
+}
+
 initThemeToggle();
 initMobileBottomNav();
 initAdminTableSorting();
@@ -9420,12 +9528,12 @@ async function loadVolunteerRoster() {
     const datesWithPeople = dates.filter((d) => Array.isArray(d.volunteers) && d.volunteers.length);
     if (!datesWithPeople.length) { section.hidden = true; return; }
     const roleShort = (roleStr) => {
-      const all = ['Voluntario', 'Cronometrador', 'Escáner', 'Meta', 'Director de carrera', 'Revisión del recorrido'];
-      const parts = String(roleStr || 'Voluntario').split('/').map((s) => s.trim()).filter(Boolean);
-      const full = parts.join(' / ') || 'Voluntario';
-      if (!parts.length) return { text: 'Voluntario', full };
+      const all = VOLUNTEER_ROLES;
+      const parts = parseVolunteerRoles(roleStr);
+      const full = parts.join(' / ') || DEFAULT_VOLUNTEER_ROLE;
+      if (!parts.length) return { text: DEFAULT_VOLUNTEER_ROLE, full };
       if (all.every((r) => parts.includes(r)) && parts.length === all.length) return { text: 'Todos los roles', full };
-      const short = { 'Voluntario': 'Vol.', 'Cronometrador': 'Crono', 'Escáner': 'Escáner', 'Meta': 'Meta', 'Director de carrera': 'Director', 'Revisión del recorrido': 'Recorrido' };
+      const short = VOLUNTEER_ROLE_SHORT;
       if (parts.length <= 2) return { text: parts.map((p) => short[p] || p).join(' · '), full };
       return { text: `${short[parts[0]] || parts[0]} +${parts.length - 1}`, full };
     };
@@ -9645,7 +9753,7 @@ function resetVolunteerForm() {
 }
 
 function teamRolePickerHtml(prefix, selectedValue) {
-  const roles = ['Voluntario', 'Cronometrador', 'Escáner', 'Meta', 'Director de carrera', 'Revisión del recorrido'];
+  const roles = VOLUNTEER_ROLES;
   const selected = new Set(String(selectedValue || 'Voluntario').split('/').map((x) => x.trim()).filter(Boolean));
   if (!selected.size) selected.add('Voluntario');
   const summary = [...selected].join(' / ');
@@ -9858,12 +9966,12 @@ async function loadAdminVolunteerRequests() {
 }
 
 function condenseRoles(roleStr) {
-  const all = ['Voluntario', 'Cronometrador', 'Escáner', 'Meta', 'Director de carrera', 'Revisión del recorrido'];
-  const parts = String(roleStr || 'Voluntario').split('/').map((s) => s.trim()).filter(Boolean);
-  if (!parts.length) return { text: 'Voluntario', full: 'Voluntario' };
+  const all = VOLUNTEER_ROLES;
+  const parts = parseVolunteerRoles(roleStr);
+  if (!parts.length) return { text: DEFAULT_VOLUNTEER_ROLE, full: DEFAULT_VOLUNTEER_ROLE };
   const full = parts.join(' / ');
   if (all.every((r) => parts.includes(r)) && parts.length === all.length) return { text: 'Todos', full };
-  const short = { 'Voluntario': 'Vol.', 'Cronometrador': 'Crono', 'Escáner': 'Escáner', 'Meta': 'Meta', 'Director de carrera': 'Director', 'Revisión del recorrido': 'Recorrido' };
+  const short = VOLUNTEER_ROLE_SHORT;
   if (parts.length <= 2) return { text: parts.map((p) => short[p] || p).join(' · '), full };
   return { text: `${short[parts[0]] || parts[0]} +${parts.length - 1}`, full };
 }
@@ -10387,6 +10495,7 @@ document.querySelectorAll('[data-admin-tab]').forEach((btn) => {
   });
 });
 try { const savedAdminTab = localStorage.getItem('fkv_admin_tab'); if (savedAdminTab) activateAdminTab(savedAdminTab, false, false); } catch {}
+populateStaticVolunteerRolePickers();
 bindAuth();
 bindField();
 loadHome();

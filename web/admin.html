@@ -62,10 +62,10 @@
           </div>
         </div>
         <div class="vk-session-bar-actions">
-          <div class="vk-tabs vk-tabs--mode" role="tablist" aria-label="Modo">
-            <button id="tab-field" class="vk-tab" type="button" role="tab" aria-selected="true" aria-controls="field-panel" tabindex="0">Campo</button>
-            <button id="tab-director" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-panel" hidden tabindex="-1">Director</button>
-            <button id="tab-admin" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-panel" hidden tabindex="-1">Admin</button>
+          <div class="vk-segmented vk-segmented--mode" role="tablist" aria-label="Modo">
+            <button id="tab-field" class="vk-segmented-btn is-active" type="button" role="tab" aria-selected="true" aria-controls="field-panel" tabindex="0">Campo</button>
+            <button id="tab-director" class="vk-segmented-btn" type="button" role="tab" aria-selected="false" aria-controls="admin-panel" hidden tabindex="-1">Director</button>
+            <button id="tab-admin" class="vk-segmented-btn" type="button" role="tab" aria-selected="false" aria-controls="admin-panel" hidden tabindex="-1">Admin</button>
           </div>
           <button id="field-logout" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>Cerrar sesión</button>
         </div>
@@ -200,14 +200,7 @@
                   <span class="vk-help">Roles</span>
                   <details class="vk-role-picker" id="volunteer-role-picker">
                     <summary class="vk-role-picker-summary" id="volunteer-role-summary">Voluntario</summary>
-                    <div class="vk-role-picker-popover" id="field-volunteer-role-options">
-                      <label class="vk-role-check"><input type="checkbox" name="volunteer-role" value="Voluntario" checked> Voluntario</label>
-                      <label class="vk-role-check"><input type="checkbox" name="volunteer-role" value="Cronometrador"> Cronometrador</label>
-                      <label class="vk-role-check"><input type="checkbox" name="volunteer-role" value="Escáner"> Escáner</label>
-                      <label class="vk-role-check"><input type="checkbox" name="volunteer-role" value="Meta"> Meta</label>
-                      <label class="vk-role-check"><input type="checkbox" name="volunteer-role" value="Director de carrera"> Director de carrera</label>
-                      <label class="vk-role-check"><input type="checkbox" name="volunteer-role" value="Revisión del recorrido"> Revisión del recorrido</label>
-                    </div>
+                    <div class="vk-role-picker-popover" id="field-volunteer-role-options"></div>
                   </details>
                 </div>
                 <div class="vk-actions vk-actions--tight vk-volunteer-add-actions">
@@ -270,12 +263,17 @@
       <div id="admin-panel" class="vk-admin-panel" role="tabpanel" aria-labelledby="tab-admin" hidden>
         <section class="vk-card vk-admin-course-card vk-admin-course-card--compact">
           <div class="vk-admin-course-row">
-            <label class="vk-admin-course-select">
-              <span class="vk-admin-course-select-label">Recorrido</span>
-              <select id="admin-course-slug" class="vk-admin-course-select-input"></select>
-            </label>
+            <div class="vk-admin-course-select vk-admin-course-select--status">
+              <label class="vk-admin-course-select-main">
+                <span class="vk-admin-course-select-label">Recorrido</span>
+                <select id="admin-course-slug" class="vk-admin-course-select-input"></select>
+              </label>
+              <span class="vk-admin-course-status" title="Estado del recorrido">
+                <span class="vk-admin-course-select-label">Estado</span>
+                <span id="admin-course-status-badge" class="vk-badge">Normal</span>
+              </span>
+            </div>
             <div class="vk-admin-course-meta">
-              <span class="vk-help vk-status-line" style="margin:0;">Estado: <span id="admin-course-status-badge" class="vk-badge">Normal</span></span>
               <button id="course-status-edit" class="vk-btn vk-btn--sm" type="button">Editar estado</button>
               <a id="admin-course-view-link" class="vk-btn vk-btn--sm" href="/5k-verde/course/" target="_blank" rel="noopener noreferrer">Ver página</a>
             </div>
@@ -406,14 +404,7 @@
                   <span class="vk-help" style="display:block; margin-bottom:.35rem;">Rol</span>
                   <details class="vk-role-picker" id="roster-role-picker">
                     <summary class="vk-role-picker-summary" id="roster-role-summary">Voluntario</summary>
-                    <div class="vk-role-picker-popover" id="roster-role-options">
-                      <label class="vk-role-check"><input type="checkbox" name="roster-role" value="Voluntario" checked> Voluntario</label>
-                      <label class="vk-role-check"><input type="checkbox" name="roster-role" value="Cronometrador"> Cronometrador</label>
-                      <label class="vk-role-check"><input type="checkbox" name="roster-role" value="Escáner"> Escáner</label>
-                      <label class="vk-role-check"><input type="checkbox" name="roster-role" value="Meta"> Meta</label>
-                      <label class="vk-role-check"><input type="checkbox" name="roster-role" value="Director de carrera"> Director de carrera</label>
-                      <label class="vk-role-check"><input type="checkbox" name="roster-role" value="Revisión del recorrido"> Revisión del recorrido</label>
-                    </div>
+                    <div class="vk-role-picker-popover" id="roster-role-options"></div>
                   </details>
                 </div>
               </div>

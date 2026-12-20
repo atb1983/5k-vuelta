@@ -1,6 +1,6 @@
 # 5K Verde — Security audit (admin and user data)
 
-Date: 2026-12-19
+Date: 2026-12-20
 
 ## Admin, director and field access
 
@@ -12,7 +12,7 @@ Date: 2026-12-19
 - Rate-limit buckets are separated: `5kv-admin-write` (60/min), `5kv-admin-read` (240/min) and `5kv-self` (120/min).
 - Full volunteer emails are returned only to admin scope; race directors receive `emailMasked` only.
 - Event, volunteer-request and access changes write audit entries (`event.publish_sync`, `event.correct`, `volunteer_request.accept/decline`, `access.volunteer_grant/revoke`, `access.race_director_grant/revoke`).
-- Course updates validate `courseSlug` against `5k-verde/data/courses.json`.
+- Course updates validate `courseSlug` against `data/courses.json`.
 - Backup export removes `passwordHash`, `resetPasswordTokenHash`, and `resetPasswordExpiresAt`.
 
 ## User data
@@ -30,14 +30,14 @@ Date: 2026-12-19
 
 ## Transport and browser headers
 
-- `server/middleware/security-headers.mjs` sets on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, a Content-Security-Policy, and HSTS in production.
-- CSP allows only self-hosted shell files, Leaflet tiles (Esri/OpenStreetMap), Cloudflare Turnstile, and the inline theme/UI styles the static pages use. `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'self'`, `form-action 'self'`; production adds `upgrade-insecure-requests`.
+- `server/middleware/security-headers.mjs` sets on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(self), geolocation=(self), microphone=()`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, a Content-Security-Policy, and HSTS in production (`max-age=15552000`).
+- CSP allows only self-hosted shell files, Leaflet tiles (Esri/OpenStreetMap), Cloudflare Turnstile, and the inline scripts/styles the static pages use (`'unsafe-inline'` in `script-src` and `style-src`). Also sets `worker-src 'self' blob:`, `manifest-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'self'`, `form-action 'self'`; production adds `upgrade-insecure-requests`.
 - Static file serving ignores dotfiles; `X-Powered-By` is disabled.
 - The Android APK serves the bundled shell locally (same remote origin) so the UI still renders during a cold start; API calls and cookies still go to the deployed server.
 
 ## Backups
 
-- Full backups include password hashes to allow complete restores; files are written with mode `600`, encrypted with AES-256 in GitHub Actions and stored as repository artifacts (private to collaborators). HEADS UP: never commit backup files or share them unencrypted.
+- Full backups include password hashes to allow complete restores; files are written with mode `600`. The GitHub Actions workflow encrypts them with `openssl enc -aes-256-cbc -pbkdf2 -iter 200000` using the `BACKUP_ENCRYPTION_KEY` secret, then uploads the encrypted file as a workflow artifact (kept 90 days, visible to repository collaborators). The admin backup export removes `passwordHash`, `resetPasswordTokenHash` and `resetPasswordExpiresAt`. HEADS UP: never commit backup files or share them unencrypted.
 
 ## Remaining checks
 

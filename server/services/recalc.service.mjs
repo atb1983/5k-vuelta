@@ -1,6 +1,7 @@
 import { eventsRepo } from '../repositories/events.repo.mjs';
 import { usersRepo } from '../repositories/users.repo.mjs';
 import { ageGroup, ageGradePercent, computePb, isFirstTimer } from './stats.service.mjs';
+import { formatVolunteerRoles } from '../../web/js/volunteer-roles.js';
 
 function pacePerKm(timeSeconds, distanceKm) {
   const d = Number(distanceKm) || 5;
@@ -46,7 +47,7 @@ export function recalcStatsFromEvents({ events, users }) {
       const vu = byNorm.get(rid);
       if (!vu) continue;
       volunteerSeen.add(rid);
-      const role = String(v?.role || 'Voluntario').trim() || 'Voluntario';
+      const role = formatVolunteerRoles(v?.role);
       vu.volunteerCount = Number(vu.volunteerCount || 0) + 1;
       if (!Array.isArray(vu.volunteerRoles)) vu.volunteerRoles = [];
       if (!vu.volunteerRoles.includes(role)) vu.volunteerRoles.push(role);
