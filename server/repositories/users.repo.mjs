@@ -67,7 +67,7 @@ export function createUsersRepo(Model = FiveKVerdeUser) {
     listFieldRunners() {
       return Model.find(
         {},
-        { runnerId: 1, firstName: 1, lastName: 1, showFullName: 1 }
+        { runnerId: 1, firstName: 1, lastName: 1, showFullName: 1, simulated: 1 }
       ).sort({ runnerId: 1 }).lean();
     },
     countUsers() {
@@ -93,6 +93,9 @@ export function createUsersRepo(Model = FiveKVerdeUser) {
     },
     deleteSimulatedUsers() {
       return Model.deleteMany({ simulated: true });
+    },
+    deleteSimulatedVolunteerUsers() {
+      return Model.deleteMany({ simulated: true, normalizedRunnerId: /^simv/ });
     },
     findByIdsWithEmail(ids) {
       if (!Array.isArray(ids) || !ids.length) return Promise.resolve([]);

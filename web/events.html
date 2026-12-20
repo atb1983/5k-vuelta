@@ -26,7 +26,6 @@
         <summary class="vk-nav-more-btn">Más<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary>
         <div class="vk-nav-more-panel">
           <a href="/courses">Recorridos</a>
-          <a href="/walk" hidden>Walk</a>
           <a href="/results/" aria-current="page">Resultados</a>
           <a href="/news">Noticias</a>
           <a href="/volunteer">Voluntariado</a>
@@ -44,10 +43,11 @@
       <p id="course-page-name" class="vk-help" style="margin-top:.25rem;"></p>
       <p class="vk-help">Todas las ediciones publicadas, de la más reciente a la más antigua.</p>
     </div>
-    <div id="events-stats" class="vk-event-stats vk-hero-stats" aria-label="Estadísticas del recorrido"></div>
-    <div class="vk-table-wrap">
-      <table class="vk-table" id="events-table">
-        <thead><tr><th scope="col">Event #</th><th scope="col">Fecha</th><th scope="col">Finishers</th><th scope="col">Voluntarios</th><th scope="col">Primer hombre</th><th scope="col">Primera mujer</th></tr></thead>
+    <div id="events-stats" class="vk-event-stats vk-hero-stats" role="group" aria-label="Estadísticas del recorrido"></div>
+    <div class="vk-table-wrap vk-table-wrap--stack">
+      <table class="vk-table vk-table--stack" id="events-table">
+        <caption class="vk-sr-only">Historial de quedadas publicadas, de la más reciente a la más antigua.</caption>
+        <thead><tr><th scope="col">Edición</th><th scope="col">Fecha</th><th scope="col">Llegadas</th><th scope="col">Voluntarios</th><th scope="col">Primer hombre</th><th scope="col">Primera mujer</th></tr></thead>
         <tbody id="events-tbody"><tr class="vk-skeleton-row" aria-hidden="true"><td colspan="6"><div class="vk-skeleton-stack"><span class="vk-skeleton vk-skeleton-line" style="width:88%"></span><span class="vk-skeleton vk-skeleton-line" style="width:72%"></span><span class="vk-skeleton vk-skeleton-line" style="width:80%"></span><span class="vk-skeleton vk-skeleton-line" style="width:60%"></span></div></td></tr></tbody>
       </table>
     </div>

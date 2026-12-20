@@ -16,6 +16,7 @@ import { buildRunnerStats } from '../services/runner-stats.service.mjs';
 import { isValidCalendarDate } from '../schemas/sync.schemas.mjs';
 import { newsRepo } from '../repositories/news.repo.mjs';
 import { volunteerRosterRepo } from '../repositories/volunteer-roster.repo.mjs';
+import { simulatedCoursesRepo } from '../repositories/simulated-courses.repo.mjs';
 import { buildRosterDates } from '../services/volunteer-roster.service.mjs';
 import { FiveKVerdeEventStatus } from '../models/FiveKVerdeEventStatus.mjs';
 import { getFiveKReadyState } from '../db.mjs';
@@ -329,12 +330,31 @@ export function createPublicRoutes(deps = {}) {
     res.json({ ok: true, course: loadCourseConfig() });
   });
 
-  router.get('/course/:slug', (req, res) => {
+  router.get('/course/:slug', async (req, res) => {
     const slug = String(req.params.slug || '').trim().toLowerCase();
     const cfg = loadCourseConfig(slug);
-    if (!cfg) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
-    setPublicCache(res, 3600, 86400);
-    res.json({ ok: true, course: cfg });
+    if (cfg) {
+      setPublicCache(res, 3600, 86400);
+      return res.json({ ok: true, course: cfg });
+    }
+    // Simulated courses live in Mongo (admin-only data) and are flagged as simulated.
+    const sim = await simulatedCoursesRepo.findBySlug(slug).catch(() => null);
+    if (!sim) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+    setPublicCache(res, 60, 300);
+    return res.json({
+      ok: true,
+      course: {
+        simulated: true,
+        course: { slug: sim.slug, name: sim.name, distanceKm: sim.distanceKm || 5 },
+        safety: {},
+        map: {},
+        description: {},
+        facilities: {},
+        gettingThere: {},
+        postRunCoffee: {},
+        footer: { sponsors: [], social: {} },
+      },
+    });
   });
 
   router.get('/results', async (req, res) => {

@@ -26,6 +26,9 @@ export function createVolunteerRosterRepo(Model = FiveKVerdeVolunteerRoster) {
     deleteById(id) {
       return Model.deleteOne({ _id: id });
     },
+    deleteSimulated() {
+      return Model.deleteMany({ simulated: true });
+    },
   };
 }
 

@@ -26,7 +26,6 @@
         <summary class="vk-nav-more-btn">Más<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary>
         <div class="vk-nav-more-panel">
           <a href="/courses">Recorridos</a>
-          <a href="/walk" hidden>Walk</a>
           <a href="/results/" aria-current="page">Resultados</a>
           <a href="/news">Noticias</a>
           <a href="/volunteer">Voluntariado</a>
@@ -42,12 +41,12 @@
     <h1 id="event-title">Quedada</h1>
     <div id="event-status" class="vk-card vk-card--inset" role="status" hidden></div>
     <p class="vk-help" id="event-course"><strong id="event-course-name">Recorrido 5K La Vuelta Verde</strong> · <a id="event-course-link" href="/course/">Ver recorrido</a></p>
-    <div id="event-stats" class="vk-event-stats" aria-label="Resumen de la quedada"></div>
+    <div id="event-stats" class="vk-event-stats" role="group" aria-label="Resumen de la quedada"></div>
     <div class="vk-toolbar" role="search" aria-label="Filtrar resultados">
       <input id="results-search" type="search" placeholder="Buscar nombre, ID o club" aria-label="Buscar por nombre, ID o club">
       <div class="vk-toolbar-actions">
         <button type="button" id="results-help-btn" class="vk-btn vk-btn--sm" aria-label="Ayuda sobre la tabla" title="Ayuda">?</button>
-        <div class="vk-segmented" id="results-density" role="radiogroup" aria-label="Densidad de la tabla">
+        <div class="vk-segmented" id="results-density" role="group" aria-label="Densidad de la tabla">
           <button type="button" class="vk-segmented-btn is-active" data-density="detailed" aria-pressed="true" aria-label="Vista detallada" title="Detallada">
             <svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16"></path><path d="M4 12h16"></path><path d="M4 17h16"></path></svg>
           </button>
@@ -57,8 +56,9 @@
         </div>
       </div>
     </div>
-    <div class="vk-table-wrap" id="results-table-wrap">
+    <div class="vk-table-wrap" id="results-table-wrap" role="region" aria-label="Tabla de resultados de la quedada" tabindex="0">
       <table class="vk-table" id="results-table">
+        <caption class="vk-sr-only">Resultados de la quedada: posición, corredor, género, age grade, club y tiempo.</caption>
         <thead><tr>
           <th scope="col" aria-sort="ascending"><button type="button" class="vk-sort-btn" data-sort="position">Posición</button></th>
           <th scope="col"><button type="button" class="vk-sort-btn" data-sort="name">Corredor</button></th>
@@ -76,6 +76,7 @@
       <p class="vk-help">Estas personas hicieron posible esta quedada.</p>
       <div class="vk-table-wrap vk-table-wrap--stack">
         <table class="vk-table vk-table--stack" id="volunteers-table">
+          <caption class="vk-sr-only">Personas voluntarias de esta quedada y su rol.</caption>
           <thead><tr>
             <th scope="col">Voluntario</th>
             <th scope="col">Rol</th>

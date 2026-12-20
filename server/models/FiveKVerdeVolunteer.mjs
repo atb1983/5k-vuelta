@@ -8,6 +8,7 @@ const schema = new mongoose.Schema({
   name: { type: String, default: '', trim: true, maxlength: 120 },
   normalizedName: { type: String, default: '', trim: true, lowercase: true },
   defaultRole: { type: String, default: 'Voluntario', trim: true, maxlength: 120 },
+  simulated: { type: Boolean, default: false },
   createdByRunnerId: { type: String, default: '', trim: true },
 }, { timestamps: true });
 

@@ -674,12 +674,12 @@ function milestoneBadge(n, opts = {}) {
   const kindCls = isVol ? 'vk-milestone--volunteer' : 'vk-milestone--run';
   const label = isVol ? `Hito de voluntariado ${num}` : `Hito ${num}`;
   const uid = `vk-ms-${++milestoneSeq}`;
-  const fontSize = num >= 100 ? 13 : 16;
+  const textCls = num >= 100 ? ' vk-milestone-text--sm' : '';
   const common = `class="vk-badge vk-badge--milestone ${isVol ? 'vk-badge--volunteer' : ''} vk-milestone--${num} ${kindCls}${cls}" data-milestone="${num}" data-milestone-type="${isVol ? 'volunteer' : 'run'}" title="${esc(label)}" aria-label="${esc(label)}"`;
   if (isVol) {
-    return `<span ${common}><svg class="vk-milestone-svg" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="22" class="vk-milestone-vol-fill"></circle><circle cx="24" cy="24" r="22" class="vk-milestone-vol-ring"></circle><circle cx="24" cy="24" r="17.5" class="vk-milestone-vol-ring vk-milestone-vol-ring--inner"></circle><text x="24" y="27" text-anchor="middle" class="vk-milestone-vol-text" style="font-size:${fontSize}px">${num}</text><defs><path id="${uid}" d="M10.5 30.5a15.5 15.5 0 0 0 27 0"></path></defs><text class="vk-milestone-vol-label"><textPath href="#${uid}" startOffset="50%" text-anchor="middle">VOLUNTARIO</textPath></text></svg></span>`;
+    return `<span ${common}><svg class="vk-milestone-svg" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="22" class="vk-milestone-vol-fill"></circle><circle cx="24" cy="24" r="22" class="vk-milestone-vol-ring"></circle><circle cx="24" cy="24" r="17.5" class="vk-milestone-vol-ring vk-milestone-vol-ring--inner"></circle><text x="24" y="27" text-anchor="middle" class="vk-milestone-vol-text${textCls}">${num}</text><defs><path id="${uid}" d="M10.5 30.5a15.5 15.5 0 0 0 27 0"></path></defs><text class="vk-milestone-vol-label"><textPath href="#${uid}" startOffset="50%" text-anchor="middle">VOLUNTARIO</textPath></text></svg></span>`;
   }
-  return `<span ${common}><svg class="vk-milestone-svg" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><rect x="4" y="4" width="40" height="40" rx="13" class="vk-milestone-fill"></rect><rect x="6.6" y="6.6" width="34.8" height="34.8" rx="10.6" class="vk-milestone-run-ring"></rect><text x="24" y="32" text-anchor="middle" class="vk-milestone-run-text" style="font-size:${fontSize}px">${num}</text></svg></span>`;
+  return `<span ${common}><svg class="vk-milestone-svg" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><rect x="4" y="4" width="40" height="40" rx="13" class="vk-milestone-fill"></rect><rect x="6.6" y="6.6" width="34.8" height="34.8" rx="10.6" class="vk-milestone-run-ring"></rect><text x="24" y="32" text-anchor="middle" class="vk-milestone-run-text${textCls}">${num}</text></svg></span>`;
 }
 function statCard(label, value, opts = {}) {
   const val = opts.html ? String(value ?? '') : esc(value);
@@ -843,7 +843,8 @@ function renderHomeUpdates(host, posts, status, slug) {
         ? (status?.message || 'La quedada está en curso con avisos activos.')
         : 'No hay avisos activos. El recorrido está en estado normal.';
   const statusUpdated = status?.updatedAt ? `Actualizado ${fmtDate(status.updatedAt)}` : '';
-  const latestPosts = posts.slice(0, 1);
+  const latestPosts = posts.slice(0, 2);
+  const newsTabCount = latestPosts.length > 1 ? ` · ${latestPosts.length}` : '';
   const postsHtml = latestPosts.length ? latestPosts.map((p) => {
     const date = p.publishedAt ? fmtDate(p.publishedAt) : '';
     const isReport = p.kind === 'report';
@@ -869,7 +870,7 @@ function renderHomeUpdates(host, posts, status, slug) {
       <div class="vk-home-updates-tools">
         <div class="vk-tabs vk-home-updates-tabs" role="tablist" aria-label="Avisos y noticias">
           <button class="vk-tab${state !== 'normal' ? ' is-active' : ''}" type="button" role="tab" id="home-updates-tab-status" aria-controls="home-updates-panel-status" aria-selected="${state !== 'normal' ? 'true' : 'false'}" tabindex="${state !== 'normal' ? '0' : '-1'}" data-home-updates-tab="status">Avisos<span class="vk-home-tab-dot${stateClass}" aria-hidden="true"></span></button>
-          <button class="vk-tab${state === 'normal' ? ' is-active' : ''}" type="button" role="tab" id="home-updates-tab-news" aria-controls="home-updates-panel-news" aria-selected="${state === 'normal' ? 'true' : 'false'}" tabindex="${state === 'normal' ? '0' : '-1'}" data-home-updates-tab="news">Noticias${posts.length ? ` · ${posts.length}` : ''}</button>
+          <button class="vk-tab${state === 'normal' ? ' is-active' : ''}" type="button" role="tab" id="home-updates-tab-news" aria-controls="home-updates-panel-news" aria-selected="${state === 'normal' ? 'true' : 'false'}" tabindex="${state === 'normal' ? '0' : '-1'}" data-home-updates-tab="news">Noticias${newsTabCount}</button>
         </div>
         <a class="vk-home-updates-all" href="${newsHref}">Ver todas →</a>
       </div>
@@ -922,6 +923,9 @@ function skeletonTableRowsHtml(cols = 6, rows = 4, widths = ['88%', '72%', '80%'
 function skeletonCardsHtml(count = 3) {
   return `<div class="vk-skeleton-cards" aria-hidden="true">${Array.from({ length: count }, () => `<div class="vk-skeleton-card"><span class="vk-skeleton vk-skeleton-block"></span><span class="vk-skeleton vk-skeleton-line" style="width:78%"></span><span class="vk-skeleton vk-skeleton-line" style="width:56%"></span></div>`).join('')}</div>`;
 }
+function skeletonTilesHtml(count = 4) {
+  return `<div class="vk-skeleton-tiles" aria-hidden="true">${Array.from({ length: count }, () => '<span class="vk-skeleton vk-skeleton-tile"></span>').join('')}</div>`;
+}
 
 async function loadHome() {
   const summaryEl = $('summary-counters');
@@ -929,6 +933,7 @@ async function loadHome() {
   const homeStatus = $('home-status');
   const updatesEl = $('home-updates');
   if (!summaryEl && !nextEl && !homeStatus && !updatesEl) return;
+  if (summaryEl && !summaryEl.childElementCount) summaryEl.innerHTML = skeletonTilesHtml(4);
   try {
     const slug = currentCourseSlug();
     const catalog = await loadCourseCatalog();
@@ -992,6 +997,7 @@ async function loadHome() {
     }
   } catch (e) {
     if (summaryEl) summaryEl.innerHTML = '<div class="vk-card">No se pudo cargar el resumen.</div>';
+    if (nextEl && nextEl.querySelector('.vk-skeleton')) nextEl.innerHTML = '<p class="vk-help">No se pudo cargar la última edición.</p>';
   }
 }
 
@@ -1010,6 +1016,7 @@ async function loadNews() {
   const host = $('news-list');
   if (!host) return;
   const statusEl = $('news-status');
+  if (!host.childElementCount) host.innerHTML = skeletonCardsHtml(2);
   try {
     const slug = currentCourseSlug();
     void setCoursePageName(slug);
@@ -1059,6 +1066,11 @@ async function loadEvents() {
   const tbody = $('events-tbody');
   if (!tbody) return;
   tbody.innerHTML = skeletonTableRowsHtml(6, 4);
+  const statsSkeletonHost = $('events-stats');
+  if (statsSkeletonHost && !statsSkeletonHost.childElementCount) {
+    statsSkeletonHost.innerHTML = skeletonCardsHtml(4);
+    statsSkeletonHost.hidden = false;
+  }
   try {
     const slug = currentCourseSlug();
     void setCoursePageName(slug);
@@ -1088,7 +1100,7 @@ async function loadEvents() {
       const url = `/events/${encodeURIComponent(ev.editionNumber)}`;
       const male = ev.maleFirstFinisher ? `${esc(ev.maleFirstFinisher.name)} ${fmtTime(ev.maleFirstFinisher.timeSeconds)}` : '—';
       const female = ev.femaleFirstFinisher ? `${esc(ev.femaleFirstFinisher.name)} ${fmtTime(ev.femaleFirstFinisher.timeSeconds)}` : '—';
-      return `<tr class="vk-row-link" data-event-url="${esc(url)}"><td><a href="${esc(url)}">${ev.editionNumber}</a></td><td>${esc(fmtDate(ev.date))}</td><td>${ev.finishersCount}</td><td>${ev.volunteersCount}</td><td>${male}</td><td>${female}</td></tr>`;
+      return `<tr class="vk-row-link" data-event-url="${esc(url)}"><td data-label="Edición"><a href="${esc(url)}">${ev.editionNumber}</a></td><td data-label="Fecha">${esc(fmtDate(ev.date))}</td><td data-label="Llegadas">${ev.finishersCount}</td><td data-label="Voluntarios">${ev.volunteersCount}</td><td data-label="Primer hombre">${male}</td><td data-label="Primera mujer">${female}</td></tr>`;
     }).join('') : '<tr><td colspan="6">No hay quedadas todavía.</td></tr>';
     tbody.querySelectorAll('tr[data-event-url]').forEach((row) => {
       row.addEventListener('click', (event) => {
@@ -1098,6 +1110,8 @@ async function loadEvents() {
     });
   } catch {
     tbody.innerHTML = '<tr><td colspan="6">No se pudo cargar el historial.</td></tr>';
+    const statsHost = $('events-stats');
+    if (statsHost) { statsHost.innerHTML = ''; statsHost.hidden = true; }
   }
 }
 
@@ -1121,9 +1135,6 @@ function resultsSortDirFor(sort, dir) {
 function syncResultsSortHeaders() {
   const { sort, dir } = readResultsSort();
   const activeDir = resultsSortDirFor(sort, dir);
-  document.querySelectorAll('#results-table thead th[data-sort], #results-table thead [data-sort]').forEach((el) => {
-    // support both th[data-sort] and button[data-sort]
-  });
   document.querySelectorAll('#results-table thead th').forEach((th) => {
     const btn = th.querySelector('[data-sort]');
     const key = btn?.getAttribute('data-sort') || th.getAttribute('data-sort');
@@ -1212,7 +1223,7 @@ function renderEventVolunteers(volunteers) {
   if (!list.length) { host.hidden = true; tbody.innerHTML = ''; return; }
   host.hidden = false;
   const help = host.querySelector('.vk-help');
-  if (help) help.textContent = `${list.length} ${list.length === 1 ? 'voluntario' : 'voluntarios'} hicieron posible esta quedada.`;
+  if (help) help.textContent = `${list.length} ${list.length === 1 ? 'voluntario hizo' : 'voluntarios hicieron'} posible esta quedada.`;
   const badge = $('volunteers-count-badge');
   if (badge) { badge.textContent = String(list.length); badge.hidden = false; }
   tbody.innerHTML = list.map((v) => {
@@ -1277,6 +1288,11 @@ async function loadEventDetail() {
   });
   applyTableDensity(readResultsDensity());
   tbody.innerHTML = skeletonTableRowsHtml(6, 5);
+  const statsSkeletonHost = $('event-stats');
+  if (statsSkeletonHost && !statsSkeletonHost.childElementCount) {
+    statsSkeletonHost.innerHTML = skeletonCardsHtml(4);
+    statsSkeletonHost.hidden = false;
+  }
   try {
     const data = await fetchJson(url);
     // Ignore a slow response from an earlier navigation or event.
@@ -1284,6 +1300,7 @@ async function loadEventDetail() {
     const ev = data.event;
     const courseLabel = ev.locationName || '5K La Vuelta Verde';
     title.textContent = `${courseLabel} · Edición #${ev.editionNumber} · ${fmtDate(ev.date)}`;
+    document.title = `Edición #${ev.editionNumber} · ${fmtDate(ev.date)} · 5K La Vuelta Verde`;
     const courseName = $('event-course-name');
     if (courseName) {
       const distance = Number(ev.distanceKm) > 0 ? ` (${Number(ev.distanceKm)} km)` : '';
@@ -1299,13 +1316,17 @@ async function loadEventDetail() {
   } catch {
     if (seq !== _eventDetailSeq || !tbody.isConnected) return;
     title.textContent = 'Quedada no encontrada';
+    document.title = 'Quedada no encontrada · 5K La Vuelta Verde';
     tbody.innerHTML = '<tr><td colspan="6">No se pudo cargar la quedada.</td></tr>';
+    const statsHost = $('event-stats');
+    if (statsHost) { statsHost.innerHTML = ''; statsHost.hidden = true; }
   }
 }
 
 async function renderEventStatusBanner(ev) {
   const host = $('event-status');
   if (!host) return;
+  const seq = _eventDetailSeq;
   const isoDate = String(ev.date || '').slice(0, 10);
   const courseSlug = ev.courseSlug || currentCourseSlug();
   let state = ev.publicStatus || 'normal';
@@ -1317,6 +1338,7 @@ async function renderEventStatusBanner(ev) {
       message = data?.status?.message || '';
     } catch { /* keep event fields */ }
   }
+  if (seq !== _eventDetailSeq || !host.isConnected) return;
   if (state === 'normal') { host.hidden = true; host.textContent = ''; return; }
   const label = state === 'cancelled' ? 'Quedada cancelada' : 'Aviso de la quedada';
   host.textContent = `${label}${message ? ': ' + message : ''}`;
@@ -1644,6 +1666,7 @@ async function loadCourse() {
   const heroPreview = $('hero-route-preview');
   const nextText = $('course-next-text');
   if (!historyBody && !safetyList && !mapEl && !heroPreview && !nextText) return;
+  if (historyBody && !historyBody.querySelector('.vk-skeleton')) historyBody.innerHTML = skeletonLinesHtml(3);
   try {
     const needResults = Boolean(historyBody || nextText);
     const slug = currentCourseSlug();
@@ -2204,18 +2227,45 @@ function applyAuthUi(authed) {
       adminLink.remove();
     }
   }
-  // Home page: logged-in users see their summary and planner first; guests see the hero first.
+  // Move Resultados and Noticias out of "Más" into the top nav for logged-in users.
+  // The same link element moves back and forth, so no hidden duplicate links remain.
+  const nav2 = document.querySelector('.vk-nav');
+  const morePanel = nav2?.querySelector('.vk-nav-more-panel');
+  const detailsEl = nav2?.querySelector('.vk-nav-more');
+  const extras = [{ key: 'results', href: '/results/', label: 'Resultados' }, { key: 'news', href: '/news', label: 'Noticias' }];
+  for (const ex of extras) {
+    const topLink = nav2?.querySelector(`a[data-nav-extra="${ex.key}"]`);
+    if (authed) {
+      let link = topLink || morePanel?.querySelector(`a[href="${ex.href}"]`);
+      if (!link) {
+        link = document.createElement('a');
+        link.href = ex.href;
+        link.textContent = ex.label;
+      }
+      link.dataset.navExtra = ex.key;
+      if (detailsEl) nav2.insertBefore(link, detailsEl);
+      else nav2.appendChild(link);
+    } else if (topLink) {
+      topLink.removeAttribute('data-nav-extra');
+      if (morePanel) {
+        const anchor = morePanel.querySelector('a[href="/volunteer"]');
+        morePanel.insertBefore(topLink, anchor || null);
+      }
+    }
+  }
+
+  // Home page: logged-in users see their summary, volunteer card and planner first; guests see the hero first.
   const hero = document.querySelector('.vk-hero');
   const personal = $('home-personal');
   const planner = $('home-planner');
-  const updates = $('home-updates');
-  if (personal && planner) {
-    if (authed) { if (personal.nextElementSibling !== planner) personal.after(planner); }
-    else if (hero && hero.nextElementSibling !== planner) hero.after(planner);
-  }
   const volunteerCard = $('home-volunteer');
-  if (volunteerCard && personal && planner && authed) {
-    if (planner.previousElementSibling !== volunteerCard) planner.before(volunteerCard);
+  const updates = $('home-updates');
+  if (authed && personal && planner) {
+    const first = volunteerCard || planner;
+    if (personal.nextElementSibling !== first) personal.after(first);
+    if (volunteerCard && volunteerCard.nextElementSibling !== planner) volunteerCard.after(planner);
+  } else if (hero && planner && hero.nextElementSibling !== planner) {
+    hero.after(planner);
   }
   if (updates) {
     if (authed && planner) { if (planner.nextElementSibling !== updates) planner.after(updates); }
@@ -2743,7 +2793,11 @@ async function seedSimulatedRunners() {
 async function loadFieldCourses() {
   if (!$('field-auth-form')) return;
   try {
-    const data = await fetchJson('/api/5k-verde/courses');
+    let data = null;
+    if (isAdminField()) {
+      try { data = await fetchJson('/api/5k-verde/admin/courses', { credentials: 'same-origin' }); } catch { data = null; }
+    }
+    if (!data) data = await fetchJson('/api/5k-verde/courses');
     fieldCourses = Array.isArray(data.courses) ? data.courses.filter((c) => c && c.id && c.name) : [];
   } catch {
     fieldCourses = [];
@@ -3197,13 +3251,15 @@ async function loadAdminCourses() {
   const sel = $('admin-course-slug');
   if (!sel || sel.tagName !== 'SELECT') return;
   try {
-    const data = await fetchJson('/api/5k-verde/courses');
+    let data;
+    try { data = await fetchJson('/api/5k-verde/admin/courses', { credentials: 'same-origin' }); }
+    catch { data = await fetchJson('/api/5k-verde/courses'); }
     const courses = Array.isArray(data.courses) ? data.courses : [];
     const current = sel.value || DEFAULT_COURSE_SLUG;
     sel.innerHTML = courses.map((c) => {
       const slug = String(c.slug || '').trim();
       const name = String(c.name || slug).trim();
-      return `<option value="${esc(slug)}">${esc(name)}</option>`;
+      return `<option value="${esc(slug)}">${esc(name)}${c.simulated ? ' (SIM)' : ''}</option>`;
     }).join('') || `<option value="${esc(DEFAULT_COURSE_SLUG)}">Ciudad Real - Playa Park</option>`;
     sel.value = courses.some((c) => c.slug === current) ? current : (sel.options[0]?.value || DEFAULT_COURSE_SLUG);
   } catch {
@@ -3628,6 +3684,10 @@ const AUDIT_ACTION_LABELS = {
   'admin.backup_export': 'Backup exportado',
   'admin.audit_pruned': 'Auditoría depurada',
   'admin.simulate_runners': 'Corredores simulados creados',
+  'volunteers.simulate': 'Voluntarios simulados creados',
+  'volunteers.delete_simulated': 'Voluntarios simulados borrados',
+  'courses.simulate': 'Recorrido simulado creado',
+  'courses.delete_simulated': 'Recorridos simulados borrados',
   'event.publish_sync': 'Quedada publicada',
   'access.volunteer_grant': 'Acceso de campo concedido',
   'access.volunteer_revoke': 'Acceso de campo retirado',
@@ -3843,6 +3903,12 @@ function updateFieldTools() {
   if (savedMode === 'admin' && !isAdmin) savedMode = isDirector ? 'director' : 'field';
   if (savedMode === 'director' && !canDirector) savedMode = isAdmin ? 'admin' : 'field';
   setFieldTab(savedMode);
+  for (const id of ['simulate-runners-btn', 'simulate-volunteers-btn', 'simulate-course-btn', 'delete-sim-volunteers-btn', 'delete-sim-courses-btn']) {
+    const el = $(id);
+    if (el) el.hidden = !isAdmin;
+  }
+  document.querySelectorAll('[data-sim-scan]').forEach((el) => { el.hidden = !isAdmin; });
+  if (isAdmin) { void loadFieldCourses(); }
   if (isAdmin || isDirector) { void loadAdminCourses(); }
   if (isAdmin) { loadAuditLogs(); void loadAdminVolunteers(); void loadAdminVolunteerRequests(); void loadAdminRoster(); void loadEventStatusHistory(); }
   if (isDirector) { void loadAdminVolunteers(); void loadAdminVolunteerRequests(); void loadAdminRoster(); void loadEventStatusHistory(); }
@@ -6783,6 +6849,36 @@ function handleArrivalScan(raw) {
     playBeep('token');
   }
 }
+
+// Admin-only QR simulator: reuse simulated accounts (SIM* runners, SIMV* volunteers)
+// and fall back to a random simulated ID when none exist.
+let simQrSeq = 0;
+function nextSimulatedQrId(kind = 'runner') {
+  const isVol = kind === 'volunteer';
+  const runners = readRunnersCache().runners || [];
+  const pool = runners
+    .filter((r) => r && r.simulated === true && (/^SIMV/i.test(String(r.runnerId || '')) === isVol))
+    .map((r) => String(r.runnerId || ''))
+    .filter(Boolean);
+  if (pool.length) return pool[(simQrSeq++) % pool.length];
+  const prefix = isVol ? 'SIMV' : 'SIMR';
+  let id = '';
+  do { id = `${prefix}${Math.floor(1000 + Math.random() * 9000)}`; } while (isKnownRunnerId(id));
+  return id;
+}
+function handleSimulatedScan(button) {
+  if (!isAdminField()) return;
+  const kind = button?.getAttribute('data-sim-scan') === 'volunteer' ? 'volunteer' : 'runner';
+  const id = nextSimulatedQrId(kind);
+  const raw = `5KVERDE:${id}`;
+  toast(`QR simulado (${kind === 'volunteer' ? 'voluntario' : 'corredor'}): ${id}`);
+  if (kind === 'volunteer') {
+    addVolunteerId(raw, { fromQr: true });
+    return;
+  }
+  handleArrivalScan(raw);
+}
+
 async function startQrScan() {
   if (qrScanStarted) return;
   const host = $('qr-reader');
@@ -7320,6 +7416,9 @@ function bindField() {
   });
 
   $('sw-scan')?.addEventListener('click', () => { $('open-scanner')?.click(); });
+  document.querySelectorAll('[data-sim-scan]').forEach((btn) => {
+    btn.addEventListener('click', () => handleSimulatedScan(btn));
+  });
   $('sw-reset')?.addEventListener('pointerdown', (e) => e.stopPropagation());
 
   $('scanner-back-arrivals')?.addEventListener('click', () => setFieldSubTab('arrivals'));
@@ -7433,11 +7532,18 @@ function bindField() {
         bodyHtml: `<p class="vk-help" style="margin-top:0;">Tu ID se añade como crédito de voluntario al enviar los resultados.</p>
           <div class="vk-dialog-field"><label>ID de voluntario</label><input type="text" data-field="runnerId" value="${esc(current)}" placeholder="Ej. V123456"></div>
           <div class="vk-dialog-field"><label>Rol</label><select data-field="role">${roles.map((r) => `<option value="${r}"${r === currentRole ? ' selected' : ''}>${r}</option>`).join('')}</select></div>
-          <div class="vk-actions"><button type="button" class="vk-btn vk-btn--sm" id="vol-dlg-scan">Escanear mi QR</button></div>
+          <div class="vk-actions"><button type="button" class="vk-btn vk-btn--sm" id="vol-dlg-scan">Escanear mi QR</button>${isAdminField() ? '<button type="button" class="vk-btn vk-btn--sm vk-sim-scan" id="vol-dlg-sim-scan">Simular QR <span class="vk-badge vk-badge--admin">ADMIN</span></button>' : ''}</div>
           <p class="vk-help" id="vol-dlg-msg" role="status"></p>`,
       });
       const dlgs = document.querySelectorAll('.vk-dialog');
       const dialogEl = dlgs[dlgs.length - 1];
+      dialogEl?.querySelector('#vol-dlg-sim-scan')?.addEventListener('click', () => {
+        const id = nextSimulatedQrId('volunteer');
+        const input = dialogEl.querySelector('[data-field="runnerId"]');
+        if (input) input.value = id;
+        const msgEl = dialogEl.querySelector('#vol-dlg-msg');
+        if (msgEl) msgEl.textContent = `ID simulado: ${id}. Pulsa Guardar.`;
+      });
       dialogEl?.querySelector('#vol-dlg-scan')?.addEventListener('click', async () => {
         const raw = await scanOneQr({ title: 'Mi QR de voluntario', hint: 'Escanea el QR de tu perfil (Mi QR).' });
         if (!raw) return;
@@ -7944,7 +8050,7 @@ function bindField() {
     wrap.className = 'vk-card vk-publish-block vk-card--inset';
     wrap.id = 'admin-published-block';
     wrap.style.marginTop = '.75rem';
-    wrap.innerHTML = `<div class="vk-actions vk-actions--between" style="align-items:center;gap:.75rem;"><div><p class="vk-kicker" style="margin:0;">Recorrido</p><h3 style="margin:.15rem 0 0;">Quedadas y envíos</h3></div></div><p class="vk-help" data-status-note="1" style="margin:.35rem 0 0;">Pendientes de aprobación y quedadas publicadas. El informe/emails marcan lo realizado desde este dispositivo.</p><div id="admin-published-list" class="vk-publish-results" style="margin-top:.75rem;"><p class="vk-help">Cargando…</p></div>`;
+    wrap.innerHTML = `<div class="vk-actions vk-actions--between" style="align-items:center;gap:.75rem;"><div><p class="vk-kicker" style="margin:0;">Recorrido</p><h3 style="margin:.15rem 0 0;">Quedadas y envíos</h3></div></div><p class="vk-help" data-status-note="1" style="margin:.35rem 0 0;">Pendientes de aprobación y quedadas publicadas. El informe/emails marcan lo realizado desde este dispositivo.</p><div id="admin-published-list" class="vk-publish-results" style="margin-top:.75rem;"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line" style="width:88%"></span><span class="vk-skeleton vk-skeleton-line" style="width:70%"></span><span class="vk-skeleton vk-skeleton-line" style="width:80%"></span></div></div>`;
     anchor.parentNode.insertBefore(wrap, anchor);
     return $('admin-published-list');
   }
@@ -8303,6 +8409,114 @@ function bindField() {
       }
     });
   }
+
+  const simRequest = async (url, method, body) => {
+    const csrf = await getCsrf();
+    const res = await fetch(url, {
+      method,
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  };
+  const simErrorText = (err) => String(err?.message || '') === 'SIM_ID_CONFLICT'
+    ? 'Los IDs simulados ya existen como cuentas reales.'
+    : 'No se pudo completar la simulación. Comprueba la conexión e inténtalo de nuevo.';
+
+  $('simulate-runners-btn')?.addEventListener('click', async () => {
+    const msg = $('simulate-msg');
+    const btn = $('simulate-runners-btn');
+    try {
+      btn.disabled = true;
+      const data = await simRequest('/api/5k-verde/admin/simulate-runners', 'POST', {});
+      if (msg) msg.textContent = `Corredores simulados listos: ${Number(data.runners) || 0}.`;
+      await refreshRunnersCache();
+    } catch (err) {
+      if (msg) msg.textContent = simErrorText(err);
+    } finally { btn.disabled = false; }
+  });
+
+  $('simulate-volunteers-btn')?.addEventListener('click', async () => {
+    const msg = $('simulate-msg');
+    const btn = $('simulate-volunteers-btn');
+    try {
+      btn.disabled = true;
+      const data = await simRequest('/api/5k-verde/admin/simulate-volunteers', 'POST', { courseSlug: adminCourseSlug() });
+      if (msg) msg.textContent = `Voluntarios simulados listos: ${Number(data.volunteers) || 0} en ${data.date || 'próxima fecha'}.`;
+      await refreshRunnersCache();
+      await loadAdminVolunteers();
+      await loadAdminRoster();
+    } catch (err) {
+      if (msg) msg.textContent = simErrorText(err);
+    } finally { btn.disabled = false; }
+  });
+
+  $('simulate-course-btn')?.addEventListener('click', async () => {
+    const msg = $('simulate-msg');
+    const btn = $('simulate-course-btn');
+    try {
+      btn.disabled = true;
+      const data = await simRequest('/api/5k-verde/admin/simulate-course', 'POST', {});
+      const course = data.course || {};
+      if (msg) msg.textContent = `Recorrido simulado creado: ${course.name || '—'} (${course.slug || '—'}).`;
+      await loadFieldCourses();
+      await loadAdminCourses();
+      const sel = $('admin-course-slug');
+      if (sel && course.slug) { sel.value = course.slug; sel.dispatchEvent(new Event('change')); }
+    } catch (err) {
+      if (msg) msg.textContent = simErrorText(err);
+    } finally { btn.disabled = false; }
+  });
+
+  $('delete-sim-volunteers-btn')?.addEventListener('click', async () => {
+    const msg = $('delete-sim-msg');
+    const btn = $('delete-sim-volunteers-btn');
+    const ok = await showDialog({
+      title: 'Eliminar voluntarios simulados',
+      message: 'Se eliminarán las cuentas y asignaciones de voluntarios marcadas como simuladas (SIMV...). Los datos reales no se borran. Esta acción no se puede deshacer.',
+      confirmText: 'Eliminar voluntarios simulados',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      btn.disabled = true;
+      const data = await simRequest('/api/5k-verde/admin/simulated-volunteers', 'DELETE');
+      const d = data.deleted || {};
+      if (msg) msg.textContent = `Voluntarios simulados eliminados: ${Number(d.users) || 0} cuentas, ${Number(d.roster) || 0} fechas.`;
+      await refreshRunnersCache();
+      await loadAdminVolunteers();
+      await loadAdminRoster();
+      await loadAuditLogs();
+    } catch {
+      if (msg) msg.textContent = 'No se pudieron eliminar los voluntarios simulados.';
+    } finally { btn.disabled = false; }
+  });
+
+  $('delete-sim-courses-btn')?.addEventListener('click', async () => {
+    const msg = $('delete-sim-msg');
+    const btn = $('delete-sim-courses-btn');
+    const ok = await showDialog({
+      title: 'Eliminar recorridos simulados',
+      message: 'Se eliminarán los recorridos marcados como simulados y sus quedadas simuladas. Los recorridos reales no se borran. Esta acción no se puede deshacer.',
+      confirmText: 'Eliminar recorridos simulados',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      btn.disabled = true;
+      const data = await simRequest('/api/5k-verde/admin/simulated-courses', 'DELETE');
+      const d = data.deleted || {};
+      if (msg) msg.textContent = `Recorridos simulados eliminados: ${Number(d.courses) || 0} (quedadas simuladas: ${Number(d.events) || 0}).`;
+      await loadFieldCourses();
+      await loadAdminCourses();
+      await loadAuditLogs();
+    } catch {
+      if (msg) msg.textContent = 'No se pudieron eliminar los recorridos simulados.';
+    } finally { btn.disabled = false; }
+  });
 
   const deleteSimEventBtn = $('delete-sim-event-btn');
   if (deleteSimEventBtn) {
@@ -8943,6 +9157,7 @@ function renderCourseCardMap(el, cfg) {
 async function loadCourses() {
   const host = $('courses-list');
   if (!host) return;
+  if (!host.childElementCount) host.innerHTML = skeletonCardsHtml(2);
   try {
     const data = await fetchJson('/api/5k-verde/courses');
     const courses = Array.isArray(data.courses) ? data.courses : [];
@@ -9154,9 +9369,9 @@ document.addEventListener('click', (e) => {
     confirmText: 'Cerrar',
     bodyHtml: `<ul style="margin:0;padding-left:1.2rem;line-height:1.6;">
       <li><strong>Age Grade:</strong> porcentaje relativo a la marca estándar de tu edad y género.</li>
-      <li><strong>New PB:</strong> marca personal mejorada respecto a ediciones anteriores.</li>
-      <li><strong>First Timer:</strong> primera participación completada en 5K La Vuelta Verde.</li>
-      <li><strong>Hitos:</strong> 10, 25, 50, 100, 250 y 500 quedadas completadas.</li>
+      <li><strong>Mejor marca:</strong> marca personal mejorada respecto a ediciones anteriores.</li>
+      <li><strong>Primera vez:</strong> primera participación completada en 5K La Vuelta Verde.</li>
+      <li><strong>Hitos:</strong> 10, 25, 50, 100 y cada 50 hasta 500 quedadas completadas.</li>
     </ul>`
   });
 });
@@ -9275,7 +9490,8 @@ async function loadAttendanceMine(courseSlug) {
 
 function initPlanner() {
   const host = $('home-planner');
-  if (!host) return;
+  if (!host) { window.__vkPlannerRefresh = null; return; }
+  const isVolunteerDate = (iso) => (window.__vkVolunteerAssignedDates || new Set()).has(iso);
   let shownCount = 5;
   const state = {
     loading: true,
@@ -9311,15 +9527,17 @@ function initPlanner() {
       const cancelled = isBlockedState(st);
       const warning = isWarningState(st);
       const flagged = st.state !== 'normal';
-      const on = plannedSet.has(iso) && !cancelled;
+      const on = plannedSet.has(iso) && !cancelled && !isVolunteerDate(iso);
       const flag = statusLabel(st);
+      const volunteer = isVolunteerDate(iso);
       const wd = d.toLocaleDateString('es-ES', { weekday: 'short' }).replace('.', '');
       const mon = d.toLocaleDateString('es-ES', { month: 'short' }).replace('.', '');
-      return `<button type="button" class="vk-planner-chip${on ? ' is-active' : ''}${cancelled ? ' is-cancelled' : ''}${warning ? ' is-warning' : ''}" data-planner-date="${iso}" aria-pressed="${on ? 'true' : 'false'}"${cancelled ? ` aria-disabled="true" title="${esc(flag || 'Cancelada')}"` : flagged ? ` title="${esc(flag)}"` : ''}>
+      return `<button type="button" class="vk-planner-chip${on ? ' is-active' : ''}${cancelled ? ' is-cancelled' : ''}${warning ? ' is-warning' : ''}${volunteer ? ' is-volunteer' : ''}" data-planner-date="${iso}" aria-pressed="${on ? 'true' : 'false'}"${cancelled ? ` aria-disabled="true" title="${esc(flag || 'Cancelada')}"` : volunteer ? ` aria-disabled="true" title="Voluntario"` : flagged ? ` title="${esc(flag)}"` : ''}>
         <span class="vk-planner-day">${esc(wd)}</span>
         <span class="vk-planner-num">${d.getDate()}</span>
         <span class="vk-planner-mon">${esc(mon)}</span>
-        ${flag ? `<span class="vk-planner-flag">${esc(flag)}</span>` : ''}
+        ${volunteer ? `<span class="vk-planner-flag">Voluntario</span>` : (flag ? `<span class="vk-planner-flag">${esc(flag)}</span>` : '')}
+        ${volunteer ? `<span class="vk-planner-chip-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg></span>` : (on ? `<span class="vk-planner-chip-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span>` : '')}
       </button>`;
     }).join('');
     const flaggedIsos = allChips.filter((iso) => effectiveStatus(iso).state !== 'normal');
@@ -9329,20 +9547,27 @@ function initPlanner() {
       const more = flaggedIsos.length > 1 ? ` <span class="vk-help">· +${flaggedIsos.length - 1} ${flaggedIsos.length === 2 ? 'fecha marcada' : 'fechas marcadas'}</span>` : '';
       return `<p class="vk-planner-alert${cancelled ? ' is-cancelled' : isWarningState(st) ? ' is-warning' : ''}"><strong>${esc(fmtChipDate(iso))}:</strong> ${esc(statusLabel(st) || 'Aviso')}${st.message ? ` — ${esc(st.message)}` : '.'}${cancelled ? ' No se puede añadir al plan ni al calendario.' : ''}${more}</p>`;
     }).join('');
-    const plannedFuture = planned.filter((iso) => iso >= todayIso).sort();
+    // Volunteer dates show in the volunteer card, so leave them out of the running plan.
+    const plannedFuture = planned.filter((iso) => iso >= todayIso && !isVolunteerDate(iso)).sort();
     const planRows = plannedFuture.map((iso) => {
       const st = effectiveStatus(iso);
       const cancelled = isBlockedState(st);
       const warning = isWarningState(st);
       const normal = st.state === 'normal';
-      return `<li class="vk-planner-plan-row${cancelled ? ' is-cancelled' : warning ? ' is-warning' : ''}">
+      const volunteer = isVolunteerDate(iso);
+      return `<li class="vk-planner-plan-row${cancelled ? ' is-cancelled' : (warning || volunteer) ? ' is-warning' : ''}">
         <div class="vk-planner-plan-info">
           <strong>${esc(fmtChipDate(iso))}</strong>
-          <span class="vk-help">9:00 · ${esc(state.course.name)}${normal ? '' : ` · ${esc(statusLabel(st) || 'Aviso')}`}</span>
+          <span class="vk-help">9:00 · ${esc(state.course.name)}${volunteer ? ' · Voluntario (no puedes correr)' : (normal ? '' : ` · ${esc(statusLabel(st) || 'Aviso')}`)}</span>
         </div>
         <div class="vk-actions vk-planner-plan-actions">
-          ${!cancelled ? `<a class="vk-btn vk-btn--sm" href="${esc(googleCalendarUrl(iso, state.course))}" target="_blank" rel="noopener noreferrer">Google Calendar</a>` : ''}
-          <button type="button" class="vk-btn vk-btn--sm" data-planner-remove="${iso}">Quitar</button>
+          <details class="vk-planner-plan-menu">
+            <summary class="vk-btn vk-btn--sm vk-planner-plan-menu-btn" aria-label="Opciones">…</summary>
+            <div class="vk-planner-plan-menu-panel">
+              ${!cancelled && !volunteer ? `<a class="vk-btn vk-btn--sm" href="${esc(googleCalendarUrl(iso, state.course))}" target="_blank" rel="noopener noreferrer">Google Calendar</a>` : ''}
+              <button type="button" class="vk-btn vk-btn--sm" data-planner-remove="${iso}">Quitar</button>
+            </div>
+          </details>
         </div>
       </li>`;
     }).join('');
@@ -9386,12 +9611,18 @@ function initPlanner() {
         <p class="vk-help">¿Es tu primera vez? Elige un sábado y te esperamos. Toca una fecha para apuntarte.</p>
       </div>`}`;
   };
+  let loadSeq = 0;
   const load = async () => {
+    const seq = ++loadSeq;
     state.courseSlug = currentCourseSlug();
+    try { await fetchCurrentUser(); } catch { /* treat as guest */ }
+    if (seq !== loadSeq) return;
+    if (!currentUser) { host.hidden = true; return; }
     state.loading = true;
     render();
     const courseSlug = state.courseSlug;
     const catalog = await loadCourseCatalog();
+    if (seq !== loadSeq) return;
     state.catalog = catalog.length ? catalog : [{ slug: courseSlug, name: state.course.name }];
     const selected = state.catalog.find((c) => c.slug === courseSlug);
     if (selected?.name) state.course.name = selected.name;
@@ -9424,8 +9655,10 @@ function initPlanner() {
         }
       }),
     ]);
+    if (seq !== loadSeq) return;
     // Sync planner with server (logged-in users) so admin can see "Apuntados".
     const mine = await loadAttendanceMine(courseSlug);
+    if (seq !== loadSeq) return;
     if (mine) {
       const local = readPlanner(courseSlug).filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso));
       const serverSet = new Set(mine);
@@ -9455,6 +9688,10 @@ function initPlanner() {
     if (chip) {
       const iso = chip.getAttribute('data-planner-date');
       const st = effectiveStatus(iso);
+      if (isVolunteerDate(iso)) {
+        toast(`${fmtChipDate(iso)}: ese día eres voluntario, no puedes apuntarte a correr.`);
+        return;
+      }
       if (isBlockedState(st)) {
         toast(`${fmtChipDate(iso)}: ${statusLabel(st) || 'Cancelada'}${st.message ? ` — ${st.message}` : '.'}`);
         return;
@@ -9482,16 +9719,17 @@ function initPlanner() {
       void load();
     }
   });
+  window.__vkPlannerRefresh = render;
   void load();
 }
 
 async function loadPersonalHome() {
   const host = $('home-personal');
   if (!host) return;
-  if (document.documentElement.dataset.auth === 'user') {
-    host.hidden = false;
-    host.innerHTML = skeletonLinesHtml(4);
-  }
+  try { await fetchCurrentUser(); } catch { /* treat as guest */ }
+  if (!currentUser) { host.hidden = true; host.innerHTML = ''; return; }
+  host.hidden = false;
+  host.innerHTML = skeletonLinesHtml(2) + skeletonTilesHtml(4);
   try {
     const data = await fetchJson('/api/5k-verde/me/stats', { credentials: 'same-origin' });
     const r = data.runner || {};
@@ -9538,37 +9776,32 @@ async function loadPersonalHome() {
       : '';
     const pbValue = r.pbSeconds != null ? fmtTime(r.pbSeconds) : '—';
     const volunteerCount = Number(r.volunteerCount) || 0;
-    const runMilestoneNum = r.nextMilestone || r.milestone || null;
-    const runMilestoneBadge = runMilestoneNum ? milestoneBadge(runMilestoneNum) : '—';
-    const runMilestoneLabel = r.nextMilestone ? 'Próximo hito' : (r.milestone ? 'Hito completado' : 'Próximo hito');
-    const volMilestoneNum = r.volunteerNextMilestone || r.volunteerMilestone || null;
-    const volMilestoneBadge = volMilestoneNum ? milestoneBadge(volMilestoneNum, { type: 'volunteer' }) : '—';
-    const volMilestoneLabel = r.volunteerNextMilestone ? 'Próximo hito voluntario' : 'Hito voluntario';
     const runnerHref = r.runnerId ? `/parkrunner/${encodeURIComponent(r.runnerId)}/` : '/me/';
+    const msLink = (num, opts, text) => `<a class="vk-home-milestone" href="/challenges">${milestoneBadge(num, opts)}<span>${esc(text)}</span></a>`;
+    const runNext = r.nextMilestone || r.milestone;
+    const volNext = r.volunteerNextMilestone || r.volunteerMilestone;
+    const milestones = [
+      runs > 0 && runNext ? msLink(runNext, {}, r.milestone && !r.nextMilestone ? 'Hito completado' : `Próximo hito: ${runNext} quedadas`) : '',
+      volunteerCount > 0 && volNext ? msLink(volNext, { type: 'volunteer' }, r.volunteerMilestone && !r.volunteerNextMilestone ? 'Hito voluntario' : `Próximo hito: ${volNext} voluntariados`) : '',
+    ].filter(Boolean).join('');
     host.hidden = false;
-    const hasActivity = runs > 0 || volunteerCount > 0;
     host.innerHTML = `
       <div class="vk-home-head">
         <div>
           <p class="vk-eyebrow">Tu resumen</p>
           <h2 class="vk-home-greeting">Hola ${esc(r.displayName || r.runnerId || '')}</h2>
         </div>
-        <div class="vk-home-quick">
-          <a class="vk-btn vk-btn--sm vk-btn-primary" href="/qr">Mi QR</a>
-          <a class="vk-btn vk-btn--sm" href="/me/#historial">Historial</a>
-        </div>
+        <a class="vk-btn vk-btn--sm vk-btn-primary vk-home-cta" href="/qr">Mi QR</a>
       </div>
       <div class="vk-home-stats">
         <a class="vk-home-stat" href="/me/#historial"><strong>${runs}</strong><span>Quedadas</span></a>
         <a class="vk-home-stat" href="/me/#historial"><strong>${locs}</strong><span>Recorridos</span></a>
         <a class="vk-home-stat" href="${runnerHref}"><strong>${pbValue}</strong><span>Mejor marca</span></a>
         <a class="vk-home-stat" href="/me/#historial"><strong>${volunteerCount}</strong><span>Voluntariado</span></a>
-        <a class="vk-home-stat" href="/challenges"><strong>${runMilestoneBadge}</strong><span>${esc(runMilestoneLabel)}</span></a>
-        <a class="vk-home-stat" href="/challenges"><strong>${volMilestoneBadge}</strong><span>${esc(volMilestoneLabel)}</span></a>
       </div>
+      ${milestones ? `<div class="vk-home-milestones">${milestones}</div>` : ''}
       ${latestHtml}
-      ${chartHtml}
-      ${hasActivity ? '' : '<p class="vk-home-empty">Apunta la fecha de tu primera quedada en tu agenda.</p>'}`;
+      ${chartHtml}`;
   } catch {
     host.hidden = true;
   }
@@ -9724,6 +9957,7 @@ async function loadChallenges() {
   const host = $('challenges-list');
   if (!host) return;
   const authBox = $('challenges-auth');
+  if (!host.childElementCount) host.innerHTML = skeletonCardsHtml(2);
   try {
     const data = await fetchJson('/api/5k-verde/me/stats', { credentials: 'same-origin' });
     if (authBox) authBox.hidden = true;
@@ -9874,9 +10108,11 @@ function volunteerContactInfo() {
 }
 
 // Shared assigned-volunteer row: date + badge (toggle) + contact + expandable instructions.
-function volunteerAssignedRowHtml({ date, role, isOpen = false, note = '', idPrefix = 'vol-detail' }) {
+function volunteerAssignedRowHtml({ date, role, isOpen = false, note = '', idPrefix = 'vol-detail', course = '' }) {
   const { contactEmail, contactHref } = volunteerContactInfo();
   const noteHtml = note ? `<span class="vk-volunteer-status-note">— ${esc(note)}</span>` : '';
+  const courseHtml = course ? `<span class="vk-volunteer-status-course">${esc(course)}</span>` : '';
+  const courseDetail = course ? `<p class="vk-help">Recorrido: ${esc(course)}</p>` : '';
   const detailId = `${idPrefix}-${String(date).replace(/[^0-9-]/g, '')}`;
   const contactLine = contactEmail
     ? `contacta con el director de carrera: <a href="${esc(contactHref)}" data-contact-mailto="1">${esc(contactEmail)}</a>`
@@ -9884,11 +10120,13 @@ function volunteerAssignedRowHtml({ date, role, isOpen = false, note = '', idPre
   return `<li class="vk-volunteer-status-row is-assigned">
     <button type="button" class="vk-volunteer-status-toggle" data-vol-toggle="${esc(date)}" aria-expanded="${isOpen ? 'true' : 'false'}" aria-controls="${esc(detailId)}">
       <span class="vk-volunteer-status-date">${esc(fmtDateWithWeekday(date))}</span>
+      ${courseHtml}
       <span class="vk-volunteer-status-badges"><span class="vk-badge">Asignado</span>${noteHtml}</span>
     </button>
-    <span class="vk-volunteer-status-actions"><a class="vk-btn vk-btn--sm" data-contact-mailto="1" href="${esc(contactHref)}">Contactar organización</a></span>
+    <span class="vk-volunteer-status-actions"><span class="vk-help">¿No puedes venir?</span> <a class="vk-btn vk-btn--sm" data-contact-mailto="1" href="${esc(contactHref)}">Contactar con la organización</a></span>
     <div class="vk-volunteer-status-detail" id="${esc(detailId)}"${isOpen ? '' : ' hidden'}>
       <p>¡Gracias por venir! Tu rol en esta quedada es <strong>${esc(role || 'Voluntario')}</strong>. Llega a la zona de salida unos 20-30 minutos antes del inicio.</p>
+      ${courseDetail}
       <p>Si necesitas algo, ${contactLine}.</p>
     </div>
   </li>`;
@@ -9903,7 +10141,7 @@ function renderHomeVolunteerCard() {
   const icon = '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>';
   if (_homeVolData.type === 'assigned') {
     const rows = _homeVolData.assigned.slice(0, 2)
-      .map((a) => volunteerAssignedRowHtml({ date: a.date, role: a.role, isOpen: _homeVolExpanded.has(a.date), idPrefix: 'home-vol-detail' }))
+      .map((a) => volunteerAssignedRowHtml({ date: a.date, role: a.role, course: _homeVolData.course || '', isOpen: _homeVolExpanded.has(a.date), idPrefix: 'home-vol-detail' }))
       .join('');
     host.innerHTML = `
       <div class="vk-home-head">
@@ -9934,12 +10172,31 @@ function renderHomeVolunteerCard() {
 async function loadHomeVolunteerCard() {
   const host = $('home-volunteer');
   if (!host) return;
-  if (!currentUser) { _homeVolData = null; host.hidden = true; host.innerHTML = ''; return; }
+  if (!currentUser) {
+    _homeVolData = null;
+    host.hidden = true;
+    host.innerHTML = '';
+    window.__vkVolunteerAssignedDates = new Set();
+    try { window.__vkPlannerRefresh?.(); } catch {}
+    return;
+  }
+  if (currentUser.isVolunteer && !host.childElementCount) {
+    host.hidden = false;
+    host.innerHTML = `
+      <div class="vk-home-head">
+        <div>
+          <p class="vk-eyebrow">Voluntariado</p>
+          <h2 class="vk-section-title">Voluntariado</h2>
+        </div>
+      </div>${skeletonLinesHtml(2)}`;
+  }
   const myId = String(currentUser?.runnerId || '').trim().toLowerCase();
   try {
     const data = await fetchJson(`/api/5k-verde/volunteer-roster?courseSlug=${encodeURIComponent(currentCourseSlug())}`);
     const today = isoDate(new Date());
     const assigned = [];
+    const catalog = await loadCourseCatalog();
+    const courseName = catalog.find((c) => c.slug === currentCourseSlug())?.name || 'Ciudad Real - Playa Park';
     for (const item of (Array.isArray(data?.dates) ? data.dates : [])) {
       const date = String(item?.date || '').slice(0, 10);
       if (!date || date < today) continue;
@@ -9949,7 +10206,7 @@ async function loadHomeVolunteerCard() {
     }
     if (assigned.length) {
       assigned.sort((a, b) => a.date.localeCompare(b.date));
-      _homeVolData = { type: 'assigned', assigned };
+      _homeVolData = { type: 'assigned', assigned, course: courseName };
     } else if (currentUser?.isVolunteer) {
       _homeVolData = { type: 'invite' };
     } else {
@@ -9969,11 +10226,16 @@ async function loadHomeVolunteerCard() {
         renderHomeVolunteerCard();
       });
     }
+    const _assignedDates = (_homeVolData?.type === 'assigned') ? _homeVolData.assigned.map((a) => a.date) : [];
+    window.__vkVolunteerAssignedDates = new Set(_assignedDates);
     renderHomeVolunteerCard();
+    try { window.__vkPlannerRefresh?.(); } catch {}
   } catch {
     _homeVolData = null;
     host.hidden = true;
     host.innerHTML = '';
+    window.__vkVolunteerAssignedDates = new Set();
+    try { window.__vkPlannerRefresh?.(); } catch {}
   }
 }
 
@@ -10038,6 +10300,9 @@ async function initVolunteerRequest() {
   if (!currentUser?.isVolunteer) { section.hidden = true; if (contactSection) contactSection.hidden = false; return; }
   section.hidden = false;
   if (contactSection) contactSection.hidden = true;
+
+  const _volCourseCatalog = await loadCourseCatalog();
+  const _volCourseName = _volCourseCatalog.find((c) => c.slug === currentCourseSlug())?.name || 'Ciudad Real - Playa Park';
 
   const dates = upcomingSaturdays(8).map(isoDate).filter((d) => d >= new Date().toISOString().slice(0, 10));
   const selected = new Set();
@@ -10130,11 +10395,11 @@ async function initVolunteerRequest() {
               const needsContact = r.mine === 'accepted' || r.assigned;
               const contactEmail = String(window.__vkContactEmail || '').trim();
               const contactHref = contactEmail ? `mailto:${encodeURIComponent(contactEmail)}` : '/contact';
-              const contact = needsContact ? `<a class="vk-btn vk-btn--sm" data-contact-mailto="1" href="${esc(contactHref)}">Contactar organización</a>` : '';
+              const contact = needsContact ? `<span class="vk-help">¿No puedes venir?</span> <a class="vk-btn vk-btn--sm" data-contact-mailto="1" href="${esc(contactHref)}">Contactar con la organización</a>` : '';
               const note = r.reviewNote ? `<span class="vk-volunteer-status-note">— ${esc(r.reviewNote)}</span>` : '';
               const rowState = r.assigned ? ' is-assigned' : (r.mine === 'accepted' ? ' is-removed' : r.mine === 'declined' ? ' is-declined' : r.mine === 'pending' ? ' is-pending' : '');
               if (r.assigned) {
-                return volunteerAssignedRowHtml({ date: r.date, role: myRoleByDate.get(r.date) || '', isOpen: expandedDates.has(r.date), note: r.reviewNote || '' });
+                return volunteerAssignedRowHtml({ date: r.date, role: myRoleByDate.get(r.date) || '', course: _volCourseName, isOpen: expandedDates.has(r.date), note: r.reviewNote || '' });
               }
               const toggleContent = `<span class="vk-volunteer-status-date">${esc(fmtDateWithWeekday(r.date))}</span>
                 <span class="vk-volunteer-status-badges"><span class="vk-badge${badgeClass}">${esc(label)}</span>${note}</span>`;
@@ -11070,6 +11335,21 @@ function _updateNavCurrent(path) {
   });
 }
 
+function setRouteProgress(active) {
+  let bar = document.getElementById('vk-route-progress');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'vk-route-progress';
+    bar.className = 'vk-route-progress';
+    bar.setAttribute('aria-hidden', 'true');
+    bar.innerHTML = '<span></span>';
+    document.body.appendChild(bar);
+  }
+  bar.classList.toggle('is-active', !!active);
+  const main = document.querySelector('main#main') || document.querySelector('main');
+  if (main) main.setAttribute('aria-busy', active ? 'true' : 'false');
+}
+
 let _navSeq = 0;
 async function navigateTo(url, push) {
   const seq = ++_navSeq;
@@ -11087,6 +11367,7 @@ async function navigateTo(url, push) {
   }
   // skip if same page
   if (u.pathname === location.pathname && u.search === location.search && !u.hash) return;
+  setRouteProgress(true);
   try {
     const res = await fetch(u.href, { credentials: 'same-origin' });
     if (seq !== _navSeq) return;
@@ -11113,10 +11394,18 @@ async function navigateTo(url, push) {
     if (push) history.pushState({ spa: true }, '', finalUrl.pathname + finalUrl.search + finalUrl.hash);
     // run init
     _runInit();
+    // gentle enter animation for the new page
+    curMain.classList.remove('vk-page-enter');
+    void curMain.offsetWidth;
+    curMain.classList.add('vk-page-enter');
+    setRouteProgress(false);
     // scroll top
     window.scrollTo(0, 0);
   } catch (e) {
-    if (seq === _navSeq) location.href = u.href;
+    if (seq === _navSeq) {
+      setRouteProgress(false);
+      location.href = u.href;
+    }
   }
 }
 
@@ -11149,3 +11438,118 @@ document.addEventListener('click', (e) => {
 window.addEventListener('popstate', () => {
   navigateTo(location.href, false);
 });
+
+// Generic, pretty error dialog (catches uncaught errors and unhandled promise rejections).
+let _errorDialogOpen = false;
+async function showErrorDialog(err) {
+  if (_errorDialogOpen) return;
+  _errorDialogOpen = true;
+  try {
+    const error = (err instanceof Error) ? err : new Error(err == null ? 'Error desconocido' : String(err));
+    if (!window.__vkContactEmail) {
+      try {
+        const data = await fetchJson('/api/5k-verde/course');
+        const contact = data?.course?.footer?.contact || {};
+        if (contact.email) window.__vkContactEmail = String(contact.email);
+      } catch {}
+    }
+    const adminEmail = String(window.__vkContactEmail || '').trim();
+    const subject = '5K La Vuelta Verde · Error en la app';
+    const bodyLines = [
+      'Se ha producido un error en la app.',
+      '',
+      `Mensaje: ${error.message}`,
+      `URL: ${location.href}`,
+      `Navegador: ${navigator.userAgent}`,
+      `Fecha: ${new Date().toISOString()}`,
+    ];
+    if (error.stack) bodyLines.push('', 'Pila:', error.stack);
+    const mailto = adminEmail
+      ? `mailto:${encodeURIComponent(adminEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyLines.join('\n'))}`
+      : '';
+    const backdrop = document.createElement('div');
+    backdrop.className = 'vk-dialog-backdrop';
+    backdrop.dataset.danger = '1';
+    backdrop.hidden = false;
+    const dialog = document.createElement('div');
+    dialog.className = 'vk-dialog vk-dialog--error';
+    dialog.setAttribute('role', 'alertdialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', 'vk-error-dialog-title');
+    dialog.tabIndex = -1;
+    dialog.innerHTML = `
+      <div class="vk-error-dialog-head">
+        <span class="vk-error-dialog-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+        </span>
+        <h2 id="vk-error-dialog-title">Algo salió mal</h2>
+      </div>
+      <p id="vk-error-dialog-message">${esc(error.message || 'Error desconocido')}</p>
+      <p class="vk-help">Puedes reportar este error al equipo para que lo revisemos.</p>
+      ${error.stack ? `<details class="vk-error-dialog-details"><summary>Detalles técnicos</summary><pre class="vk-dialog-preview">${esc(error.stack)}</pre></details>` : ''}
+      <div class="vk-actions">
+        ${mailto ? `<a class="vk-btn vk-btn-primary" href="${esc(mailto)}" data-contact-mailto="1">Reportar error</a>` : `<a class="vk-btn vk-btn-primary" href="/contact">Contactar</a>`}
+        <button type="button" class="vk-btn" data-error-close>Cerrar</button>
+      </div>`;
+    backdrop.appendChild(dialog);
+    document.body.appendChild(backdrop);
+    document.body.classList.add('vk-dialog-open');
+    const previousFocus = document.activeElement;
+    let keyHandler = null;
+    const close = () => {
+      if (keyHandler) document.removeEventListener('keydown', keyHandler);
+      backdrop.hidden = true;
+      document.body.classList.remove('vk-dialog-open');
+      try { backdrop.remove(); } catch {}
+      try { if (previousFocus && typeof previousFocus.focus === 'function') previousFocus.focus(); } catch {}
+      _errorDialogOpen = false;
+    };
+    dialog.querySelector('[data-error-close]')?.addEventListener('click', close);
+    backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+    keyHandler = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    document.addEventListener('keydown', keyHandler);
+    try { dialog.focus(); } catch {}
+  } catch (e) {
+    _errorDialogOpen = false;
+    try { console.error(e); } catch {}
+  }
+}
+window.showErrorDialog = showErrorDialog;
+window.addEventListener('error', (e) => {
+  if (!e || (!e.error && !e.message)) return;
+  const err = e.error instanceof Error ? e.error : new Error(e.message || 'Error');
+  showErrorDialog(err);
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const r = e?.reason;
+  const err = r instanceof Error ? r : new Error(r == null ? 'Error desconocido' : String(r));
+  showErrorDialog(err);
+});
+
+// Offline indicator: red dot on the brand when there is no connection.
+function updateOfflineStatus() {
+  const offline = !navigator.onLine;
+  document.querySelectorAll('.vk-brand').forEach((brand) => {
+    let dot = brand.querySelector('.vk-offline-dot');
+    if (!dot) {
+      dot = document.createElement('span');
+      dot.className = 'vk-offline-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      brand.appendChild(dot);
+    }
+    brand.classList.toggle('is-offline', offline);
+    const msg = offline ? 'Sin conexión a internet (modo sin conexión)' : '';
+    brand.title = msg;
+    dot.title = msg;
+    dot.setAttribute('aria-label', msg);
+  });
+}
+function initOfflineIndicator() {
+  updateOfflineStatus();
+  window.addEventListener('online', updateOfflineStatus);
+  window.addEventListener('offline', () => {
+    updateOfflineStatus();
+    try { toast('Sin conexión a internet. Algunas funciones pueden no estar disponibles.'); } catch {}
+  });
+}
+initOfflineIndicator();

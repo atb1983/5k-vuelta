@@ -11,7 +11,8 @@ import { eventsRepo } from '../repositories/events.repo.mjs';
 import { usersRepo } from '../repositories/users.repo.mjs';
 import { auditRepo } from '../repositories/audit.repo.mjs';
 import { logFiveKEvent } from '../services/log.service.mjs';
-import { seedSimulatedRunners } from '../services/simulate.service.mjs';
+import { seedSimulatedRunners, seedSimulatedVolunteers, deleteSimulatedVolunteers, seedSimulatedCourse, deleteSimulatedCourses, isSimulatedCourse } from '../services/simulate.service.mjs';
+import { simulatedCoursesRepo } from '../repositories/simulated-courses.repo.mjs';
 import { newsRepo } from '../repositories/news.repo.mjs';
 import { volunteerRosterRepo } from '../repositories/volunteer-roster.repo.mjs';
 import { volunteerRepo } from '../repositories/volunteer.repo.mjs';
@@ -85,12 +86,13 @@ function maskEmail(email) {
   return `${e.slice(0, 1)}***${e.slice(at - 1)}`;
 }
 
-function isValidCourseSlug(value) {
+async function isValidCourseSlug(value) {
   const slug = String(value || '').trim().toLowerCase();
   if (!slug) return false;
   const courses = loadCourses();
   if (!courses.length) return true;
-  return courses.some((c) => String(c.slug || '').toLowerCase() === slug);
+  if (courses.some((c) => String(c.slug || '').toLowerCase() === slug)) return true;
+  return isSimulatedCourse(slug);
 }
 
 export function createFieldRoutes(deps = {}) {
@@ -112,7 +114,7 @@ export function createFieldRoutes(deps = {}) {
       const users = await usersRepo.listFieldRunners();
       const runners = users.map((u) => {
         const full = [u.firstName, u.lastName].filter(Boolean).join(' ').trim();
-        return { runnerId: u.runnerId, displayName: (u.showFullName && full) ? full : `@${u.runnerId}` };
+        return { runnerId: u.runnerId, displayName: (u.showFullName && full) ? full : `@${u.runnerId}`, simulated: !!u.simulated };
       });
       res.json({ ok: true, runners });
     } catch {
@@ -150,7 +152,7 @@ export function createFieldRoutes(deps = {}) {
   router.post('/field/events/sync', requireFieldAuth, syncLimit, async (req, res) => {
     const parsed = syncEventSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY', issues: parsed.error.issues?.slice(0, 20) });
-    if (parsed.data.courseSlug && !isValidCourseSlug(parsed.data.courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (parsed.data.courseSlug && !(await isValidCourseSlug(parsed.data.courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const result = await syncEventDraft(parsed.data, req.fivekField || {});
       logFiveKEvent('field.sync_ok', {
@@ -205,13 +207,125 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  // Admin-only list of real and simulated courses (used by field/admin dropdowns).
+  router.get('/admin/courses', requireAdminFieldAuth, adminReadLimit, async (_req, res) => {
+    try {
+      const real = loadCourses().map((c) => ({ slug: c.slug, name: c.name, locationName: c.locationName, distanceKm: c.distanceKm, simulated: false }));
+      const simDocs = await simulatedCoursesRepo.list().catch(() => []);
+      const simulated = (simDocs || []).map((c) => ({ slug: c.slug, name: c.name, locationName: c.name, distanceKm: c.distanceKm || 5, simulated: true }));
+      return res.json({ ok: true, courses: [...real, ...simulated] });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'COURSES_FAILED' });
+    }
+  });
+
+  const simulateVolunteersSchema = z.object({
+    courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
+  });
+  router.post('/admin/simulate-volunteers', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = simulateVolunteersSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    const courseSlug = parsed.data.courseSlug.trim().toLowerCase();
+    if (!(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    try {
+      const result = await seedSimulatedVolunteers({ courseSlug });
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'volunteers.simulate',
+          targetType: 'volunteers',
+          targetId: courseSlug,
+          summary: `Admin created simulated volunteers for ${courseSlug}`,
+          metadata: { courseSlug, volunteers: result.volunteers, rosterDate: result.date, simulated: true },
+        });
+      } catch { /* ignore */ }
+      return res.json({ ok: true, ...result });
+    } catch (err) {
+      if (err?.code === 'SIM_ID_CONFLICT') return res.status(409).json({ ok: false, error: 'SIM_ID_CONFLICT' });
+      logFiveKEvent('admin.simulate_volunteers_failed', { code: 'SIMULATE_VOLUNTEERS_FAILED' });
+      return res.status(500).json({ ok: false, error: 'SIMULATE_VOLUNTEERS_FAILED' });
+    }
+  });
+
+  router.delete('/admin/simulated-volunteers', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const deleted = await deleteSimulatedVolunteers();
+      const stats = await recalcAllStats();
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'volunteers.delete_simulated',
+          targetType: 'volunteers',
+          targetId: 'simulated',
+          summary: `Admin deleted simulated volunteers (${deleted.volunteers ?? deleted.users} users, ${deleted.roster} roster entries)`,
+          metadata: { ...deleted, simulated: true },
+        });
+      } catch { /* ignore */ }
+      return res.json({ ok: true, deleted, recalc: stats });
+    } catch {
+      logFiveKEvent('field.admin_delete_simulated_volunteers_failed', { code: 'ADMIN_DELETE_SIMULATED_VOLUNTEERS_FAILED' });
+      return res.status(500).json({ ok: false, error: 'ADMIN_DELETE_SIMULATED_VOLUNTEERS_FAILED' });
+    }
+  });
+
+  const simulateCourseSchema = z.object({
+    name: z.string().trim().max(120).optional().default(''),
+    distanceKm: z.coerce.number().min(1).max(100).optional().default(5),
+  });
+  router.post('/admin/simulate-course', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = simulateCourseSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const course = await seedSimulatedCourse({ name: parsed.data.name, distanceKm: parsed.data.distanceKm, createdByRunnerId: req.fivekField?.runnerId || '' });
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'courses.simulate',
+          targetType: 'course',
+          targetId: course.slug,
+          summary: `Admin created simulated course ${course.name} (${course.slug})`,
+          metadata: { slug: course.slug, name: course.name, simulated: true },
+        });
+      } catch { /* ignore */ }
+      return res.status(201).json({ ok: true, course });
+    } catch {
+      logFiveKEvent('admin.simulate_course_failed', { code: 'SIMULATE_COURSE_FAILED' });
+      return res.status(500).json({ ok: false, error: 'SIMULATE_COURSE_FAILED' });
+    }
+  });
+
+  router.delete('/admin/simulated-courses', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const deleted = await deleteSimulatedCourses();
+      const stats = await recalcAllStats();
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'courses.delete_simulated',
+          targetType: 'course',
+          targetId: 'simulated',
+          summary: `Admin deleted ${deleted.courses} simulated course(s) and ${deleted.events} simulated event(s)`,
+          metadata: { ...deleted, simulated: true },
+        });
+      } catch { /* ignore */ }
+      return res.json({ ok: true, deleted, recalc: stats });
+    } catch {
+      logFiveKEvent('field.admin_delete_simulated_courses_failed', { code: 'ADMIN_DELETE_SIMULATED_COURSES_FAILED' });
+      return res.status(500).json({ ok: false, error: 'ADMIN_DELETE_SIMULATED_COURSES_FAILED' });
+    }
+  });
+
   router.put('/admin/events/:editionNumber', requireAdminFieldAuth, adminLimit, async (req, res) => {
     const editionNumber = Number(req.params.editionNumber);
     if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
     const parsed = adminEventUpdateSchema.safeParse({ ...req.body, editionNumber });
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY', issues: parsed.error.issues?.slice(0, 20) });
     const courseSlug = String(parsed.data?.courseSlug || req.query?.courseSlug || req.body?.courseSlug || '').trim().toLowerCase();
-    if (courseSlug && !isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (courseSlug && !(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const ev = await eventsRepo.findByEditionNumber(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
@@ -294,7 +408,7 @@ export function createFieldRoutes(deps = {}) {
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     try {
       const courseSlug = String(parsed.data.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
-      if (!isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      if (!(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
       const eventDate = parsed.data.eventDate;
       const nextMessage = parsed.data.state === 'normal' ? '' : (parsed.data.message || '');
       const previous = await FiveKVerdeEventStatus.findOne({ courseSlug, eventDate }).lean().catch(() => null);
@@ -368,7 +482,7 @@ export function createFieldRoutes(deps = {}) {
     const parsed = eventStatusSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     try {
-      if (parsed.data.courseSlug && !isValidCourseSlug(parsed.data.courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      if (parsed.data.courseSlug && !(await isValidCourseSlug(parsed.data.courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
       const ev = await eventsRepo.findByEditionNumber(editionNumber, parsed.data.courseSlug || '');
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
       ev.publicStatus = parsed.data.state;
@@ -395,7 +509,7 @@ export function createFieldRoutes(deps = {}) {
     const editionNumber = Number(req.params.editionNumber);
     if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
     const courseSlug = String(req.query?.courseSlug || req.body?.courseSlug || '').trim().toLowerCase();
-    if (courseSlug && !isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (courseSlug && !(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const ev = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
@@ -486,7 +600,7 @@ export function createFieldRoutes(deps = {}) {
   router.post('/admin/news', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
     const parsed = newsPostSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
-    if (!isValidCourseSlug(parsed.data.courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (!(await isValidCourseSlug(parsed.data.courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const post = await newsRepo.createPost({
         ...parsed.data,
@@ -565,7 +679,7 @@ export function createFieldRoutes(deps = {}) {
   router.put('/admin/status', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
     const parsed = newsStatusSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
-    if (!isValidCourseSlug(parsed.data.courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (!(await isValidCourseSlug(parsed.data.courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const status = await newsRepo.upsertStatus({
         state: parsed.data.state,
@@ -632,7 +746,7 @@ export function createFieldRoutes(deps = {}) {
       const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
       if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
       if (!courseSlug) return res.status(400).json({ ok: false, error: 'COURSE_REQUIRED' });
-      if (!isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      if (!(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
       const expected = `DESCARTAR #${editionNumber}`;
       const typed = String(req.body?.confirmation || '').trim().toUpperCase();
       if (typed !== expected) return res.status(400).json({ ok: false, error: 'CONFIRMATION_REQUIRED', expected });
@@ -671,7 +785,7 @@ export function createFieldRoutes(deps = {}) {
       const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
       if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
       if (!courseSlug) return res.status(400).json({ ok: false, error: 'COURSE_REQUIRED' });
-      if (!isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      if (!(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
       const ev = await eventsRepo.findByEditionNumber(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
       if (ev.status === 'published' || ev.status === 'corrected') return res.status(409).json({ ok: false, error: 'ALREADY_PUBLISHED' });
@@ -712,7 +826,7 @@ export function createFieldRoutes(deps = {}) {
       const editionNumber = Number(req.body?.editionNumber);
       let courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
       if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
-      if (courseSlug && !isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      if (courseSlug && !(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
       let ev = null;
       if (!courseSlug) {
         const matches = await eventsRepo.listPendingByEditionNumber(editionNumber);
@@ -779,7 +893,7 @@ export function createFieldRoutes(deps = {}) {
     const editionNumber = Number(req.body?.editionNumber);
     if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
     const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
-    if (courseSlug && !isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (courseSlug && !(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const ev = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
@@ -794,7 +908,7 @@ export function createFieldRoutes(deps = {}) {
     const editionNumber = Number(req.body?.editionNumber);
     if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
     const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
-    if (courseSlug && !isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (courseSlug && !(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const ev = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
@@ -876,7 +990,7 @@ export function createFieldRoutes(deps = {}) {
   router.post('/admin/news/preview-report', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
     const parsed = generateReportSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
-    if (parsed.data.courseSlug && !isValidCourseSlug(parsed.data.courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (parsed.data.courseSlug && !(await isValidCourseSlug(parsed.data.courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const ev = await eventsRepo.findByEditionNumberLean(parsed.data.editionNumber, parsed.data.courseSlug || '');
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
@@ -895,7 +1009,7 @@ export function createFieldRoutes(deps = {}) {
   router.post('/admin/news/generate-report', requireRaceDirectorFieldAuth, adminLimit, async (req, res) => {
     const parsed = generateReportSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
-    if (parsed.data.courseSlug && !isValidCourseSlug(parsed.data.courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (parsed.data.courseSlug && !(await isValidCourseSlug(parsed.data.courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
       const ev = await eventsRepo.findByEditionNumberLean(parsed.data.editionNumber, parsed.data.courseSlug || '');
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
@@ -1000,7 +1114,7 @@ export function createFieldRoutes(deps = {}) {
     try {
       const normalized = await normalizeVolunteerInput(parsed.data);
       if (normalized.error) return res.status(404).json({ ok: false, error: normalized.error });
-      if (!isValidCourseSlug(normalized.courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      if (!(await isValidCourseSlug(normalized.courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
       const duplicate = await volunteerRepo.findDuplicate(normalized);
       if (duplicate) return res.status(409).json({ ok: false, error: 'DUPLICATE_VOLUNTEER' });
       const doc = await volunteerRepo.create({ ...normalized, createdByRunnerId: req.fivekField?.runnerId || '' });
@@ -1029,7 +1143,7 @@ export function createFieldRoutes(deps = {}) {
     try {
       const normalized = await normalizeVolunteerInput(parsed.data);
       if (normalized.error) return res.status(404).json({ ok: false, error: normalized.error });
-      if (!isValidCourseSlug(normalized.courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      if (!(await isValidCourseSlug(normalized.courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
       const duplicate = await volunteerRepo.findDuplicate(normalized, parsedId.data);
       if (duplicate) return res.status(409).json({ ok: false, error: 'DUPLICATE_VOLUNTEER' });
       const doc = await volunteerRepo.updateById(parsedId.data, normalized);
@@ -1101,7 +1215,7 @@ export function createFieldRoutes(deps = {}) {
     const parsed = rosterEntrySchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     const courseSlug = parsed.data.courseSlug.trim().toLowerCase() || 'ciudad-real-playa-park';
-    if (!isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (!(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     if (parsed.data.date < new Date().toISOString().slice(0, 10)) {
       return res.status(400).json({ ok: false, error: 'PAST_DATE_NOT_ALLOWED' });
     }
@@ -1200,7 +1314,7 @@ export function createFieldRoutes(deps = {}) {
     const parsed = volunteerRequestSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     const courseSlug = parsed.data.courseSlug.trim().toLowerCase() || 'ciudad-real-playa-park';
-    if (!isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (!(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     const today = new Date().toISOString().slice(0, 10);
     if (parsed.data.date < today) return res.status(400).json({ ok: false, error: 'PAST_DATE_NOT_ALLOWED' });
     const runnerId = String(req.fivekField?.runnerId || '').trim();
@@ -1228,7 +1342,7 @@ export function createFieldRoutes(deps = {}) {
     const parsed = volunteerRequestSchema.pick({ courseSlug: true, date: true }).safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     const courseSlug = parsed.data.courseSlug.trim().toLowerCase() || 'ciudad-real-playa-park';
-    if (!isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (!(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     const runnerId = String(req.fivekField?.runnerId || '').trim();
     if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
     try {
@@ -1266,7 +1380,7 @@ export function createFieldRoutes(deps = {}) {
     const parsed = attendanceSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     const courseSlug = parsed.data.courseSlug.trim().toLowerCase() || 'ciudad-real-playa-park';
-    if (!isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (!(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     const today = new Date().toISOString().slice(0, 10);
     if (parsed.data.date < today) return res.status(400).json({ ok: false, error: 'PAST_DATE_NOT_ALLOWED' });
     const runnerId = String(req.fivekField?.runnerId || '').trim();
@@ -1292,7 +1406,7 @@ export function createFieldRoutes(deps = {}) {
     const parsed = attendanceSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     const courseSlug = parsed.data.courseSlug.trim().toLowerCase() || 'ciudad-real-playa-park';
-    if (!isValidCourseSlug(courseSlug)) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (!(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     const runnerId = String(req.fivekField?.runnerId || '').trim();
     if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
     try {

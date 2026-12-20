@@ -140,6 +140,9 @@ export function createEventsRepo(Model = FiveKVerdeEvent) {
       if (courseSlug) q.courseSlug = normCourse(courseSlug);
       return Model.findOneAndDelete(q);
     },
+    deleteSimulatedByCourse(courseSlug) {
+      return Model.deleteMany(scoped(courseSlug, { simulated: true }));
+    },
   };
 }
 
