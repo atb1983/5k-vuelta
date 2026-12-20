@@ -207,6 +207,35 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  router.get('/admin/simulated/counts', requireAdminFieldAuth, adminReadLimit, async (_req, res) => {
+    try {
+      const [users, volunteerUsers, volunteers, roster, courses] = await Promise.all([
+        usersRepo.countSimulatedUsers().catch(() => 0),
+        usersRepo.countSimulatedVolunteerUsers().catch(() => 0),
+        volunteerRepo.countSimulated().catch(() => 0),
+        volunteerRosterRepo.countSimulated().catch(() => 0),
+        simulatedCoursesRepo.list().catch(() => []),
+      ]);
+      let events = 0;
+      for (const course of courses || []) {
+        events += Number(await eventsRepo.countSimulatedByCourse(course.slug).catch(() => 0)) || 0;
+      }
+      return res.json({
+        ok: true,
+        counts: {
+          users: Number(users) || 0,
+          volunteerUsers: Number(volunteerUsers) || 0,
+          volunteers: Number(volunteers) || 0,
+          roster: Number(roster) || 0,
+          courses: Array.isArray(courses) ? courses.length : 0,
+          events,
+        },
+      });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'SIMULATED_COUNTS_FAILED' });
+    }
+  });
+
   // Admin-only list of real and simulated courses (used by field/admin dropdowns).
   router.get('/admin/courses', requireAdminFieldAuth, adminReadLimit, async (_req, res) => {
     try {
@@ -1303,8 +1332,33 @@ export function createFieldRoutes(deps = {}) {
       const runnerId = String(req.fivekField?.runnerId || '').trim();
       if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
       const today = new Date().toISOString().slice(0, 10);
-      const requests = await volunteerRequestsRepo.listMine(courseSlug, runnerId.toLowerCase(), today);
-      return res.json({ ok: true, requests: requests.map((r) => ({ id: String(r._id), date: r.date, status: r.status, note: r.note || '', reviewNote: r.reviewNote || '' })) });
+      const normalizedRunnerId = runnerId.toLowerCase();
+      const [requests, allRequests, allAttendance, allRoster] = await Promise.all([
+        volunteerRequestsRepo.listMine(courseSlug, normalizedRunnerId, today),
+        volunteerRequestsRepo.listAllMine(normalizedRunnerId, today),
+        attendanceRepo.listAllMine(normalizedRunnerId, today),
+        volunteerRosterRepo.listMineFrom(normalizedRunnerId, today),
+      ]);
+      const conflicts = {};
+      for (const row of allRoster || []) {
+        if (!row.date) continue;
+        conflicts[row.date] = { type: 'volunteer', courseSlug: row.courseSlug || '', otherCourse: row.courseSlug !== courseSlug };
+      }
+      for (const row of allAttendance || []) {
+        if (!row.date) continue;
+        conflicts[row.date] = { type: 'running', courseSlug: row.courseSlug || '', otherCourse: row.courseSlug !== courseSlug };
+      }
+      for (const row of allRequests || []) {
+        if (!row.date || !['pending', 'accepted'].includes(row.status)) continue;
+        if (row.courseSlug === courseSlug) continue;
+        if (conflicts[row.date]) continue;
+        conflicts[row.date] = { type: 'volunteer_request', courseSlug: row.courseSlug || '', otherCourse: true };
+      }
+      return res.json({
+        ok: true,
+        requests: requests.map((r) => ({ id: String(r._id), date: r.date, status: r.status, note: r.note || '', reviewNote: r.reviewNote || '' })),
+        conflicts,
+      });
     } catch {
       return res.status(500).json({ ok: false, error: 'VOLUNTEER_REQUESTS_FAILED' });
     }
@@ -1323,6 +1377,17 @@ export function createFieldRoutes(deps = {}) {
       const user = await usersRepo.findByNormalizedRunnerId(runnerId.toLowerCase(), { runnerId: 1, firstName: 1, lastName: 1, isVolunteer: 1 });
       if (!user || user.isVolunteer !== true) return res.status(403).json({ ok: false, error: 'VOLUNTEER_ONLY' });
       const displayName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || `@${user.runnerId || runnerId}`;
+      const normalizedRunnerId = String(user.runnerId || runnerId).toLowerCase();
+      const [attendanceRows, rosterHit, otherRequest] = await Promise.all([
+        attendanceRepo.listAllMine(normalizedRunnerId, parsed.data.date),
+        volunteerRosterRepo.findMineOnDate(normalizedRunnerId, parsed.data.date),
+        volunteerRequestsRepo.findActiveOtherCourse(normalizedRunnerId, parsed.data.date, courseSlug),
+      ]);
+      if ((attendanceRows || []).some((r) => r.date === parsed.data.date)) {
+        return res.status(409).json({ ok: false, error: 'ALREADY_RUNNING' });
+      }
+      if (rosterHit) return res.status(409).json({ ok: false, error: 'ALREADY_VOLUNTEER' });
+      if (otherRequest) return res.status(409).json({ ok: false, error: 'VOLUNTEER_REQUEST_OTHER_COURSE' });
       const doc = await volunteerRequestsRepo.upsertPending({
         courseSlug,
         date: parsed.data.date,
@@ -1369,8 +1434,26 @@ export function createFieldRoutes(deps = {}) {
       const runnerId = String(req.fivekField?.runnerId || '').trim();
       if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
       const today = new Date().toISOString().slice(0, 10);
-      const items = await attendanceRepo.listMine(courseSlug, runnerId.toLowerCase(), today);
-      return res.json({ ok: true, dates: items.map((r) => r.date) });
+      const normalizedRunnerId = runnerId.toLowerCase();
+      const [items, all] = await Promise.all([
+        attendanceRepo.listMine(courseSlug, normalizedRunnerId, today),
+        attendanceRepo.listAllMine(normalizedRunnerId, today),
+      ]);
+      const currentDates = new Set((items || []).map((r) => r.date));
+      const otherRows = (all || []).filter((row) => row.courseSlug && row.courseSlug !== courseSlug && row.date && !currentDates.has(row.date));
+      const otherDates = {};
+      if (otherRows.length) {
+        const nameBySlug = new Map(loadCourses().map((c) => [c.slug, c.name]));
+        const simDocs = await simulatedCoursesRepo.list().catch(() => []);
+        for (const sim of simDocs || []) if (sim?.slug) nameBySlug.set(sim.slug, sim.name || sim.slug);
+        for (const row of otherRows) {
+          otherDates[row.date] = {
+            courseSlug: row.courseSlug,
+            courseName: nameBySlug.get(row.courseSlug) || row.courseSlug,
+          };
+        }
+      }
+      return res.json({ ok: true, dates: items.map((r) => r.date), otherDates });
     } catch {
       return res.status(500).json({ ok: false, error: 'ATTENDANCE_FAILED' });
     }
@@ -1389,11 +1472,20 @@ export function createFieldRoutes(deps = {}) {
       const user = await usersRepo.findByNormalizedRunnerId(runnerId.toLowerCase(), { runnerId: 1, firstName: 1, lastName: 1 });
       if (!user) return res.status(404).json({ ok: false, error: 'USER_NOT_FOUND' });
       const displayName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || `@${user.runnerId || runnerId}`;
+      const normalizedRunnerId = String(user.runnerId || runnerId).toLowerCase();
+      const [otherCourse, rosterHit, activeVolRequest] = await Promise.all([
+        attendanceRepo.findOtherCourseByRunnerDate(normalizedRunnerId, parsed.data.date, courseSlug),
+        volunteerRosterRepo.findMineOnDate(normalizedRunnerId, parsed.data.date),
+        volunteerRequestsRepo.findActiveForDate(normalizedRunnerId, parsed.data.date),
+      ]);
+      if (otherCourse) return res.status(409).json({ ok: false, error: 'ATTENDANCE_OTHER_COURSE', courseSlug: otherCourse.courseSlug || '' });
+      if (rosterHit) return res.status(409).json({ ok: false, error: 'ATTENDANCE_VOLUNTEER_CONFLICT' });
+      if (activeVolRequest) return res.status(409).json({ ok: false, error: 'ATTENDANCE_VOLUNTEER_REQUEST_CONFLICT' });
       await attendanceRepo.upsert({
         courseSlug,
         date: parsed.data.date,
         runnerId: String(user.runnerId || runnerId),
-        normalizedRunnerId: String(user.runnerId || runnerId).toLowerCase(),
+        normalizedRunnerId,
         displayName,
       });
       return res.status(201).json({ ok: true });

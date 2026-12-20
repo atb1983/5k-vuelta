@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { recalcStatsFromEvents } from './recalc.service.mjs';
+import { milestone } from './stats.service.mjs';
 
 test('recalcStatsFromEvents recomputes PB/first-timer/positions deterministically', () => {
   const users = [
@@ -110,4 +111,34 @@ test('recalcStatsFromEvents repairs missing snapshots on frozen published events
   // user totals still recomputed
   assert.equal(users[0].totalRuns, 1);
   assert.equal(users[0].pbSeconds, 1300);
+});
+
+test('recalcStatsFromEvents combines runs from all courses toward milestones', () => {
+  const users = [
+    { _id: 'u1', runnerId: 'A1', firstName: 'Ana', lastName: 'Uno', showFullName: true, gender: 'Female', birthYear: 1990, club: '', simulatedBaseRuns: 8 },
+  ];
+  const events = [
+    {
+      editionNumber: 1,
+      date: '2026-06-13T08:00:00.000Z',
+      courseSlug: 'ciudad-real-playa-park',
+      distanceKm: 5,
+      status: 'published',
+      finishers: [{ position: 1, user: 'u1', timeSeconds: 1300 }],
+      volunteers: [{ runnerId: 'A1', role: 'Meta' }],
+    },
+    {
+      editionNumber: 1,
+      date: '2026-06-20T08:00:00.000Z',
+      courseSlug: 'sim-abc123',
+      distanceKm: 5,
+      status: 'published',
+      finishers: [{ position: 1, user: 'u1', timeSeconds: 1320 }],
+      volunteers: [{ runnerId: 'A1', role: 'Escáner' }],
+    },
+  ];
+  recalcStatsFromEvents({ events, users });
+  assert.equal(users[0].totalRuns, 10);
+  assert.equal(milestone(users[0].totalRuns), 10);
+  assert.equal(users[0].volunteerCount, 2);
 });

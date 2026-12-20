@@ -8,6 +8,15 @@ export function createVolunteerRequestsRepo(Model = FiveKVerdeVolunteerRequest) 
     listMine(courseSlug, normalizedRunnerId, fromDate) {
       return Model.find({ courseSlug, normalizedRunnerId, date: { $gte: fromDate } }).sort({ date: 1, createdAt: 1 }).lean();
     },
+    listAllMine(normalizedRunnerId, fromDate) {
+      return Model.find({ normalizedRunnerId, date: { $gte: fromDate } }).lean();
+    },
+    findActiveForDate(normalizedRunnerId, date) {
+      return Model.findOne({ normalizedRunnerId, date, status: { $in: ['pending', 'accepted'] } }).lean();
+    },
+    findActiveOtherCourse(normalizedRunnerId, date, excludeCourseSlug) {
+      return Model.findOne({ normalizedRunnerId, date, status: { $in: ['pending', 'accepted'] }, courseSlug: { $ne: excludeCourseSlug } }).lean();
+    },
     listPending(courseSlug, fromDate) {
       return Model.find({ courseSlug, status: 'pending', date: { $gte: fromDate } }).sort({ date: 1, createdAt: 1 }).lean();
     },

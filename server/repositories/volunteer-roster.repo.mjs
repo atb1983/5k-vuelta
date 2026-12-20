@@ -8,6 +8,12 @@ export function createVolunteerRosterRepo(Model = FiveKVerdeVolunteerRoster) {
         date: { $gte: fromDate },
       }).sort({ date: 1, role: 1, createdAt: 1 }).lean();
     },
+    listMineFrom(normalizedRunnerId, fromDate) {
+      return Model.find({ normalizedRunnerId, date: { $gte: fromDate } }).lean();
+    },
+    findMineOnDate(normalizedRunnerId, date) {
+      return Model.findOne({ normalizedRunnerId, date }).lean();
+    },
     findDuplicate({ courseSlug, date, role, normalizedRunnerId, name }) {
       return Model.findOne({
         courseSlug,
@@ -25,6 +31,9 @@ export function createVolunteerRosterRepo(Model = FiveKVerdeVolunteerRoster) {
     },
     deleteById(id) {
       return Model.deleteOne({ _id: id });
+    },
+    countSimulated() {
+      return Model.countDocuments({ simulated: true });
     },
     deleteSimulated() {
       return Model.deleteMany({ simulated: true });

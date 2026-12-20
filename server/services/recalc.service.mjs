@@ -131,6 +131,7 @@ export function recalcStatsFromEvents({ events, users }) {
 }
 
 export async function recalcAllStats() {
+  // No course filter: milestones and user totals combine events from every course.
   const events = await eventsRepo.findAllForRecalc();
   const users = await usersRepo.findAllForRecalc();
   recalcStatsFromEvents({ events, users });

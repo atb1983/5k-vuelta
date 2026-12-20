@@ -94,6 +94,12 @@ export function createUsersRepo(Model = FiveKVerdeUser) {
     deleteSimulatedUsers() {
       return Model.deleteMany({ simulated: true });
     },
+    countSimulatedUsers() {
+      return Model.countDocuments({ simulated: true });
+    },
+    countSimulatedVolunteerUsers() {
+      return Model.countDocuments({ simulated: true, normalizedRunnerId: /^simv/ });
+    },
     deleteSimulatedVolunteerUsers() {
       return Model.deleteMany({ simulated: true, normalizedRunnerId: /^simv/ });
     },

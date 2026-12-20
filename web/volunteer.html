@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="La Vuelta Verde">
   <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/fivek-verde.css">
-  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){}document.documentElement.dataset.auth='guest';})();</script>
+  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){}document.documentElement.dataset.auth=(function(){try{return localStorage.getItem('fkv_ui_auth')==='1'?'user':'guest';}catch(e){return 'guest';}})();})();</script>
 </head>
 <body>
   <a class="vk-skip" href="#main">Saltar al contenido</a>
@@ -41,11 +41,10 @@
       <p class="vk-eyebrow">Voluntariado</p>
       <h1>Voluntariado</h1>
       <p class="vk-hero-lead" style="max-width:48rem;">5K La Vuelta Verde sale adelante gracias a personas voluntarias. No hace falta experiencia: te explicamos todo en el momento.</p>
-      <p id="volunteer-course-name" class="vk-help" style="margin-top:.35rem;">Recorrido: Ciudad Real - Playa Park</p>
     </div>
 
     <section class="vk-card">
-      <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg></span>¿En qué puedes ayudar?</h2>
+      <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>¿En qué puedes ayudar?</h2>
       <p class="vk-help" style="margin:.15rem 0 .9rem;">No hace falta experiencia. Puedes ayudar una vez o cuando te venga bien.</p>
       <div class="vk-vol-roles" aria-label="Roles de voluntariado">
         <article class="vk-vol-role">
@@ -125,6 +124,39 @@
       </div>
     </section>
 
+    <section class="vk-card" id="volunteer-roster-section" hidden>
+      <div class="vk-actions vk-actions--between" style="align-items:flex-start; gap:.75rem; margin-bottom:.35rem;">
+        <div>
+          <h2 class="vk-section-title" style="margin:0;"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg></span>Próximo equipo voluntario</h2>
+          <p class="vk-help" id="volunteer-roster-help" style="margin:.25rem 0 0;">Equipo previsto para las próximas quedadas.</p>
+        </div>
+        <p class="vk-help vk-vol-section-course" id="volunteer-roster-course">Recorrido: Ciudad Real - Playa Park</p>
+      </div>
+      <div id="volunteer-roster"></div>
+    </section>
+
+    <section class="vk-card" id="volunteer-request-section" hidden>
+      <div class="vk-actions vk-actions--between" style="align-items:flex-start; gap:.75rem; margin-bottom:.15rem;">
+        <h2 class="vk-section-title" style="margin:0;"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Apuntarme a una quedada</h2>
+        <p class="vk-help vk-vol-section-course" id="volunteer-request-course">Recorrido: Ciudad Real - Playa Park</p>
+      </div>
+      <p class="vk-help">Selecciona una o varias quedadas en las que puedas ayudar. El equipo de organización verá tu solicitud.</p>
+      <form id="volunteer-request-form" class="vk-form" style="margin-top:.75rem;">
+        <div class="vk-field">
+          <span class="vk-help" style="font-weight:700;color:var(--ink);">Elige quedadas</span>
+          <div id="volunteer-request-dates" class="vk-planner-strip" role="group" aria-label="Próximas quedadas" style="margin-top:.5rem;"></div>
+        </div>
+        <label>Nota (opcional)
+          <input id="volunteer-request-note" name="note" maxlength="280" placeholder="Ej. puedo ayudar con cronometraje">
+        </label>
+        <div class="vk-actions">
+          <button class="vk-btn vk-btn-primary" type="submit" disabled>Enviar solicitud</button>
+        </div>
+        <p class="vk-help" id="volunteer-request-msg" role="status"></p>
+      </form>
+      <div id="volunteer-request-mine" style="margin-top:.75rem;"></div>
+    </section>
+
     <details class="vk-card vk-vol-guide" id="volunteer-guide" data-collapse-key="volunteer-guide">
       <summary class="vk-vol-guide-summary">
         <span class="vk-icon-badge vk-vol-guide-q" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5"/><path d="M12 17h.01"/></svg></span>
@@ -135,7 +167,7 @@
         <span class="vk-collapse-chevron" aria-hidden="true">▾</span>
       </summary>
       <div class="vk-vol-guide-body">
-        <p class="vk-vol-guide-lead"><svg class="vk-icon vk-vol-guide-lead-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg><span>La 5K sale adelante gracias a personas como tú. Puedes ayudar una vez, de vez en cuando o todas las semanas. No hace falta haber corrido antes ni tener experiencia: te explicamos todo en el momento.</span></p>
+        <p class="vk-vol-guide-lead"><svg class="vk-icon vk-vol-guide-lead-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span>La 5K sale adelante gracias a personas como tú. Puedes ayudar una vez, de vez en cuando o todas las semanas. No hace falta haber corrido antes ni tener experiencia: te explicamos todo en el momento.</span></p>
 
         <div class="vk-vol-guide-steps">
           <article class="vk-vol-guide-step">
@@ -190,35 +222,6 @@
       </div>
     </details>
 
-    <section class="vk-card" id="volunteer-roster-section" hidden>
-      <div class="vk-actions vk-actions--between" style="align-items:flex-start; gap:.75rem; margin-bottom:.35rem;">
-        <div>
-          <h2 class="vk-section-title" style="margin:0;"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg></span>Próximo equipo voluntario</h2>
-          <p class="vk-help" id="volunteer-roster-help" style="margin:.25rem 0 0;">Equipo previsto para las próximas quedadas.</p>
-        </div>
-      </div>
-      <div id="volunteer-roster"></div>
-    </section>
-
-    <section class="vk-card" id="volunteer-request-section" hidden>
-      <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Apuntarme a una quedada</h2>
-      <p class="vk-help">Selecciona una o varias quedadas en las que puedas ayudar. El equipo de organización verá tu solicitud.</p>
-      <form id="volunteer-request-form" class="vk-form" style="margin-top:.75rem;">
-        <div class="vk-field">
-          <span class="vk-help" style="font-weight:700;color:var(--ink);">Elige quedadas</span>
-          <div id="volunteer-request-dates" class="vk-planner-strip" role="group" aria-label="Próximas quedadas" style="margin-top:.5rem;"></div>
-        </div>
-        <label>Nota (opcional)
-          <input id="volunteer-request-note" name="note" maxlength="280" placeholder="Ej. puedo ayudar con cronometraje">
-        </label>
-        <div class="vk-actions">
-          <button class="vk-btn vk-btn-primary" type="submit" disabled>Guardar solicitud</button>
-        </div>
-        <p class="vk-help" id="volunteer-request-msg" role="status"></p>
-      </form>
-      <div id="volunteer-request-mine" style="margin-top:.75rem;"></div>
-    </section>
-
     <section class="vk-card" id="volunteer-contact-section">
       <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Quiero ayudar</h2>
       <p class="vk-help">Déjanos tu contacto y te avisamos cuando haga falta apoyo.</p>
@@ -228,7 +231,7 @@
         <label>¿Cómo te gustaría ayudar? (opcional)<textarea name="message" rows="4" placeholder="Ej. puedo ayudar con el cronómetro o escaneando QR"></textarea></label>
         <div id="turnstile-volunteer"></div>
         <div class="vk-actions">
-          <button class="vk-btn vk-btn-primary" type="submit"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>Quiero ayudar</button>
+          <button class="vk-btn vk-btn-primary" type="submit"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Quiero ayudar</button>
         </div>
         <p class="vk-help" id="volunteer-msg" role="status"></p>
       </form>

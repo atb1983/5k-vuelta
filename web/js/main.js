@@ -1,7 +1,7 @@
 import { filterAndSortFinishers } from './event-table.js';
 import { qrSvgDataUrl, qrPngDataUrl } from './qr.js';
 import { geojsonToLatLngs, parseGpxTrack, decodePolyline, cumulativeDistances, pointAtDistance, haversineMeters } from './course-track.js';
-import { buildSimulatedFinishers } from './simulate-event.js';
+import { buildSimulatedFinishers, SIMULATED_FINISHER_COUNT, SIMULATED_RUNNER_RANGE } from './simulate-event.js';
 import { parseTimeInput, arrivalSplitSeconds, linkArrivalToRunner } from './field-timing.js';
 import { VOLUNTEER_ROLES, DEFAULT_VOLUNTEER_ROLE, VOLUNTEER_ROLE_SHORT, parseVolunteerRoles, formatVolunteerRoles } from './volunteer-roles.js';
 
@@ -382,6 +382,7 @@ function initMobileBottomNav() {
           })() : ''}
         </div>
       </div>`;
+    syncCourseNavLinks();
     sheet.querySelectorAll('.vk-theme-toggle').forEach(bindThemeToggle);
     syncThemeToggles();
     const b = nav.querySelector('.vk-bottom-more-btn');
@@ -690,10 +691,37 @@ function statCard(label, value, opts = {}) {
 const DEFAULT_COURSE_SLUG = 'ciudad-real-playa-park';
 const COURSE_PREF_KEY = 'fkv_selected_course';
 let courseCatalogCache = null;
+let adminCourseCatalogCache = null;
+function invalidateCourseCatalog() { courseCatalogCache = null; adminCourseCatalogCache = null; }
 function rememberSelectedCourse(slug) {
   const clean = String(slug || '').trim().toLowerCase();
   if (!clean) return;
   try { localStorage.setItem(COURSE_PREF_KEY, clean); } catch {}
+  try { syncCourseNavLinks(); } catch {}
+}
+function hasSelectedCourse() {
+  try { return Boolean(String(localStorage.getItem(COURSE_PREF_KEY) || '').trim()); } catch { return false; }
+}
+function syncCourseNavLinks() {
+  const selected = hasSelectedCourse();
+  const label = selected ? 'Recorrido' : 'Recorridos';
+  const href = selected ? '/course/' : '/courses';
+  document.querySelectorAll('.vk-nav a, .vk-bottom-nav a, .vk-more-sheet-links a').forEach((a) => {
+    if (a.id === 'hero-route-link') return;
+    const rawHref = (a.getAttribute('href') || '').replace(/\/+$/, '');
+    const isCourseLink = rawHref === '/courses' || rawHref === '/course' || a.dataset.vkCourseNav === '1';
+    if (!isCourseLink) return;
+    a.dataset.vkCourseNav = '1';
+    a.setAttribute('href', href);
+    const bottomLabel = a.querySelector('.vk-bottom-nav-label');
+    if (bottomLabel) { bottomLabel.textContent = label; return; }
+    if (a.classList.contains('vk-more-sheet-link')) {
+      const span = [...a.querySelectorAll('span')].find((s) => !s.classList.contains('vk-more-admin-tag'));
+      if (span) span.textContent = label;
+      return;
+    }
+    if (a.closest('.vk-nav')) a.textContent = label;
+  });
 }
 function currentCourseSlug() {
   const parts = location.pathname.split('/').filter(Boolean);
@@ -715,17 +743,145 @@ function currentCourseSlug() {
   } catch {}
   return DEFAULT_COURSE_SLUG;
 }
-async function loadCourseCatalog() {
-  if (Array.isArray(courseCatalogCache)) return courseCatalogCache;
-  try {
-    const data = await fetchJson('/api/5k-verde/courses');
-    courseCatalogCache = Array.isArray(data.courses)
-      ? data.courses.filter((c) => c && (c.slug || c.id)).map((c) => ({ slug: String(c.slug || c.id), name: String(c.name || c.locationName || c.slug || c.id) }))
-      : [];
-  } catch {
-    courseCatalogCache = [];
+async function loadCourseCatalog(opts = {}) {
+  const includeAdmin = opts?.includeAdmin ?? (currentUser?.isAdmin === true);
+  const cached = includeAdmin ? adminCourseCatalogCache : courseCatalogCache;
+  if (Array.isArray(cached)) return cached;
+  const mapList = (data) => (Array.isArray(data?.courses)
+    ? data.courses.filter((c) => c && (c.slug || c.id)).map((c) => ({
+      slug: String(c.slug || c.id),
+      name: String(c.name || c.locationName || c.slug || c.id),
+      distanceKm: Number(c.distanceKm) > 0 ? Number(c.distanceKm) : 5,
+      simulated: c.simulated === true,
+    }))
+    : []);
+  let list = [];
+  if (includeAdmin) {
+    try {
+      const data = await fetchJson('/api/5k-verde/admin/courses', { credentials: 'same-origin' });
+      list = mapList(data);
+    } catch { list = []; }
   }
-  return courseCatalogCache;
+  if (!list.length) {
+    try {
+      const data = await fetchJson('/api/5k-verde/courses');
+      list = mapList(data);
+    } catch { list = []; }
+  }
+  if (includeAdmin) adminCourseCatalogCache = list; else courseCatalogCache = list;
+  return list;
+}
+let _headerCourseReqSeq = 0;
+function headerCourseFallbackName(slug) {
+  return slug === DEFAULT_COURSE_SLUG ? 'Ciudad Real - Playa Park' : (slug || 'Recorrido');
+}
+function renderHeaderCoursePicker(catalog = null, slug = currentCourseSlug()) {
+  const select = $('header-course-select');
+  if (!select) return null;
+  const list = Array.isArray(catalog) && catalog.length
+    ? catalog
+    : (Array.isArray(courseCatalogCache) && courseCatalogCache.length
+      ? courseCatalogCache
+      : [{ slug, name: headerCourseFallbackName(slug) }]);
+  const active = list.find((c) => c.slug === slug) || list[0];
+  const activeSlug = active?.slug || slug;
+  const options = list
+    .map((c) => `<option value="${esc(c.slug)}"${c.slug === activeSlug ? ' selected' : ''}>${esc(c.name)}</option>`)
+    .join('');
+  if (select.innerHTML !== options) select.innerHTML = options;
+  select.value = activeSlug;
+  return { activeSlug, name: active?.name || headerCourseFallbackName(activeSlug) };
+}
+function setHeaderCourseStatus(state, message, courseName) {
+  const host = $('header-course-picker');
+  if (!host) return;
+  const raw = ['cancelled', 'warning', 'ongoing'].includes(state) ? state : 'normal';
+  const dotClass = raw === 'cancelled' ? 'is-cancelled' : (raw === 'warning' || raw === 'ongoing') ? 'is-warning' : 'is-normal';
+  const label = raw === 'cancelled' ? 'Cancelada' : raw === 'warning' ? 'Aviso' : raw === 'ongoing' ? 'En curso' : 'Normal';
+  const detail = String(message || '').trim();
+  const tip = `${courseName || 'Recorrido'} · Estado: ${label}${raw !== 'normal' && detail ? ` — ${detail}` : ''}`;
+  host.dataset.status = raw;
+  host.title = tip;
+  const select = $('header-course-select');
+  if (select) {
+    select.title = tip;
+    select.setAttribute('aria-label', `Elegir recorrido. ${tip}`);
+  }
+  const dot = $('header-course-status-dot');
+  if (dot) {
+    dot.className = `vk-header-course-dot ${dotClass}`;
+    dot.title = tip;
+  }
+  const statusText = $('header-course-status-text');
+  if (statusText) statusText.textContent = tip;
+}
+async function refreshHeaderCourseData() {
+  const seq = ++_headerCourseReqSeq;
+  if (!currentUser) return;
+  let catalog = [];
+  try { catalog = await loadCourseCatalog(); } catch { catalog = []; }
+  if (seq !== _headerCourseReqSeq) return;
+  let slug = currentCourseSlug();
+  if (catalog.length && !catalog.some((c) => c.slug === slug)) {
+    slug = catalog[0].slug;
+    rememberSelectedCourse(slug);
+  }
+  syncCourseNavLinks();
+  const info = renderHeaderCoursePicker(catalog, slug);
+  const activeSlug = info?.activeSlug || slug;
+  const activeName = info?.name || headerCourseFallbackName(activeSlug);
+  setHeaderCourseStatus('normal', '', activeName);
+  try {
+    const news = await fetchJson(`/api/5k-verde/news?courseSlug=${encodeURIComponent(activeSlug)}`);
+    if (seq !== _headerCourseReqSeq) return;
+    setHeaderCourseStatus(news?.status?.state || 'normal', news?.status?.message || '', activeName);
+  } catch { /* keep the normal dot when status cannot be loaded */ }
+}
+function syncHeaderCoursePicker(authed) {
+  const header = document.querySelector('.vk-header');
+  if (!header) return;
+  let host = $('header-course-picker');
+  if (!authed) {
+    _headerCourseReqSeq++;
+    if (host) {
+      host.hidden = true;
+      host.title = '';
+      host.removeAttribute('data-status');
+    }
+    return;
+  }
+  if (!host) {
+    const brand = header.querySelector('.vk-brand');
+    if (!brand) return;
+    host = document.createElement('div');
+    host.id = 'header-course-picker';
+    host.className = 'vk-header-course vk-user-only';
+    host.innerHTML = '<label class="vk-header-course-label" for="header-course-select"><span class="vk-header-course-dot is-normal" id="header-course-status-dot" aria-hidden="true"></span><span class="vk-sr-only">Recorrido</span><select id="header-course-select" class="vk-header-course-select" aria-label="Elegir recorrido" aria-describedby="header-course-status-text"></select></label><span class="vk-sr-only" id="header-course-status-text" role="status"></span>';
+    brand.insertAdjacentElement('afterend', host);
+    host.addEventListener('change', (e) => {
+      if (e.target?.id !== 'header-course-select') return;
+      applyCourseSelection(e.target.value);
+    });
+  }
+  host.hidden = false;
+  const info = renderHeaderCoursePicker();
+  if (info) setHeaderCourseStatus('normal', '', info.name);
+  void refreshHeaderCourseData();
+}
+function applyCourseSelection(slug) {
+  const clean = String(slug || '').trim().toLowerCase();
+  if (!clean) return;
+  const prev = currentCourseSlug();
+  rememberSelectedCourse(clean);
+  const headerSel = $('header-course-select');
+  if (headerSel && headerSel.value !== clean) headerSel.value = clean;
+  void refreshHeaderCourseData();
+  window.dispatchEvent(new CustomEvent('fkv:course-change', { detail: { slug: clean } }));
+  if (clean === prev) return;
+  const path = location.pathname.replace(/\/+$/, '') || '/';
+  const needsReload = path === '/course' || path === '/news' || path === '/volunteer' || path === '/results'
+    || path.startsWith('/results/') || path.startsWith('/events/');
+  if (needsReload) setTimeout(() => location.reload(), 60);
 }
 function courseBase() { return '/course'; }
 function courseResultsBase() { return '/results'; }
@@ -1004,13 +1160,19 @@ async function loadHome() {
 async function setCoursePageName(slug = currentCourseSlug()) {
   const el = $('course-page-name');
   if (!el) return;
+  let name = '';
   try {
-    const data = await fetchJson('/api/5k-verde/courses');
-    const courses = Array.isArray(data?.courses) ? data.courses : [];
-    const c = courses.find((x) => (x.slug || x.id) === slug) || courses[0];
-    if (c?.name) { el.textContent = `Recorrido: ${c.name}`; return; }
-  } catch {}
-  if (slug) el.textContent = `Recorrido: ${slug}`;
+    const catalog = await loadCourseCatalog();
+    name = catalog.find((c) => c.slug === slug)?.name || '';
+  } catch { /* fall through */ }
+  if (!name && slug) {
+    try {
+      const data = await fetchJson(`/api/5k-verde/course/${encodeURIComponent(slug)}`);
+      name = data?.course?.course?.name || data?.course?.name || '';
+    } catch { /* fall through */ }
+  }
+  // Never fall back to a different course's name when the selected course is unknown.
+  el.textContent = `Recorrido: ${name || slug || DEFAULT_COURSE_SLUG}`;
 }
 async function loadNews() {
   const host = $('news-list');
@@ -1050,7 +1212,7 @@ async function loadNews() {
       const dateIso = p.publishedAt ? String(p.publishedAt).slice(0, 10) : '';
       const tag = p.kind === 'report' ? 'Informe de la quedada' : 'Aviso';
       const body = esc(p.body || '').replace(/\n/g, '<br>');
-      const editionLink = p.editionNumber ? ` · <a href="/events/${encodeURIComponent(p.editionNumber)}">Edición #${esc(p.editionNumber)}</a>` : '';
+      const editionLink = p.editionNumber ? ` · <a href="/events/${encodeURIComponent(p.editionNumber)}?courseSlug=${encodeURIComponent(slug)}">Edición #${esc(p.editionNumber)}</a>` : '';
       const dateHtml = date ? `<time datetime="${esc(dateIso)}">${esc(date)}</time>` : '';
       return `<article class="vk-card vk-news-post">
         <p class="vk-eyebrow">${esc(tag)}</p>
@@ -1099,7 +1261,7 @@ async function loadEvents() {
     }
     tbody.innerHTML = rows.length ? rows.map((ev) => {
       const date = String(ev.date).slice(0,10);
-      const url = `/events/${encodeURIComponent(ev.editionNumber)}`;
+      const url = `/events/${encodeURIComponent(ev.editionNumber)}?courseSlug=${encodeURIComponent(slug)}`;
       const male = ev.maleFirstFinisher ? `${esc(ev.maleFirstFinisher.name)} ${fmtTime(ev.maleFirstFinisher.timeSeconds)}` : '—';
       const female = ev.femaleFirstFinisher ? `${esc(ev.femaleFirstFinisher.name)} ${fmtTime(ev.femaleFirstFinisher.timeSeconds)}` : '—';
       return `<tr class="vk-row-link" data-event-url="${esc(url)}"><td data-label="Edición"><a href="${esc(url)}">${ev.editionNumber}</a></td><td data-label="Fecha">${esc(fmtDate(ev.date))}</td><td data-label="Llegadas">${ev.finishersCount}</td><td data-label="Voluntarios">${ev.volunteersCount}</td><td data-label="Primer hombre">${male}</td><td data-label="Primera mujer">${female}</td></tr>`;
@@ -1203,7 +1365,7 @@ function renderEventStats(ev, finishers) {
   const volCount = Array.isArray(ev?.volunteers) && ev.volunteers.length ? ev.volunteers.length : (Number(ev?.volunteersCount) || 0);
   const cards = [
     { label: 'Participantes', value: String(total), icon: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
-    ...(volCount > 0 ? [{ label: 'Voluntarios', value: String(volCount), icon: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/>' }] : []),
+    ...(volCount > 0 ? [{ label: 'Voluntarios', value: String(volCount), icon: '<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>' }] : []),
     { label: 'Primero/a', value: nameLink(first), raw: true, icon: '<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/>' },
     { label: 'Primer hombre', value: nameLink(firstMale), raw: true, icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2"/>' },
     { label: 'Primera mujer', value: nameLink(firstFemale), raw: true, icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2"/>' },
@@ -1892,7 +2054,8 @@ async function initGoogleAuthButtons() {
             if (!credential) { showMsg('No se pudo obtener la cuenta de Google. Inténtalo de nuevo.'); return; }
             showMsg('Conectando con Google…');
             try {
-              await postApi('/api/5k-verde/auth/google', { credential });
+              const res = await postApi('/api/5k-verde/auth/google', { credential });
+              saveUiAuthSnapshot(res?.user || null);
               const nextRaw = String(new URLSearchParams(location.search).get('next') || '');
               const nextSafe = nextRaw.startsWith('/') && !nextRaw.startsWith('//') && !nextRaw.includes('\\') ? nextRaw : '/me/';
               location.href = nextSafe;
@@ -2071,12 +2234,13 @@ function bindAuth() {
         return;
       }
       try {
-        await postApi('/api/5k-verde/auth/register', {
+        const res = await postApi('/api/5k-verde/auth/register', {
           email,
           password,
           acceptTerms,
           turnstileToken: turnstileToken('turnstile-register'),
         });
+        saveUiAuthSnapshot(res?.user || null);
         location.href = '/me/';
       } catch (err) {
         const code = err?.data?.error || '';
@@ -2103,7 +2267,8 @@ function bindAuth() {
       try {
         const email = String(fd.get('email') || '').trim();
         const password = String(fd.get('password') || $('login-password')?.value || '');
-        await postApi('/api/5k-verde/auth/login', { email, password });
+        const res = await postApi('/api/5k-verde/auth/login', { email, password });
+        saveUiAuthSnapshot(res?.user || null);
         msg.textContent = 'Sesión iniciada.';
         const nextRaw = String(new URLSearchParams(location.search).get('next') || '');
         const nextSafe = nextRaw.startsWith('/') && !nextRaw.startsWith('//') && !nextRaw.includes('\\') ? nextRaw : '/me/';
@@ -2172,6 +2337,42 @@ function bindAuth() {
 
 let mePromise = null;
 let currentUser = null;
+// Small non-secret UI snapshot so the header and home cards can render in the signed-in
+// shape on reload while /me revalidates the real session in the background.
+const UI_AUTH_KEY = 'fkv_ui_auth';
+const UI_USER_KEY = 'fkv_ui_user';
+function saveUiAuthSnapshot(user) {
+  try {
+    if (!user) {
+      localStorage.removeItem(UI_AUTH_KEY);
+      localStorage.removeItem(UI_USER_KEY);
+      return;
+    }
+    localStorage.setItem(UI_AUTH_KEY, '1');
+    localStorage.setItem(UI_USER_KEY, JSON.stringify({
+      runnerId: user.runnerId || '',
+      displayName: user.displayName || '',
+      firstName: user.firstName || '',
+      lastName: user.lastName || '',
+      gender: user.gender || '',
+      birthYear: user.birthYear ?? null,
+      showFullName: !!user.showFullName,
+      isAdmin: !!user.isAdmin,
+      isVolunteer: !!user.isVolunteer,
+      isRaceDirector: !!user.isRaceDirector,
+      totalRuns: user.totalRuns || 0,
+      pbSeconds: user.pbSeconds ?? null,
+    }));
+  } catch {}
+}
+function readUiAuthSnapshot() {
+  try {
+    if (localStorage.getItem(UI_AUTH_KEY) !== '1') return null;
+    const raw = localStorage.getItem(UI_USER_KEY);
+    const u = raw ? JSON.parse(raw) : null;
+    return u && typeof u === 'object' ? u : null;
+  } catch { return null; }
+}
 function fetchCurrentUser() {
   if (!mePromise) {
     mePromise = fetchJson('/api/5k-verde/me', { credentials: 'same-origin' }).then((data) => {
@@ -2186,6 +2387,8 @@ function fetchCurrentUser() {
 
 const AUTH_NAV_HREFS = ['/challenges', '/qr', '/barcode'];
 function applyAuthUi(authed) {
+  if (authed && currentUser) saveUiAuthSnapshot(currentUser);
+  else if (!authed) saveUiAuthSnapshot(null);
   document.documentElement.dataset.auth = authed ? 'user' : 'guest';
   document.querySelectorAll('.vk-nav a').forEach((a) => {
     const href = (a.getAttribute('href') || '').replace(/\/+$/, '');
@@ -2195,6 +2398,7 @@ function applyAuthUi(authed) {
   });
   document.querySelectorAll('.vk-guest-only').forEach((el) => { el.hidden = !!authed; });
   document.querySelectorAll('.vk-user-only').forEach((el) => { el.hidden = !authed; });
+  try { syncHeaderCoursePicker(!!authed); } catch {}
   const accountLink = document.querySelector('.vk-nav-account.vk-user-only');
   if (accountLink) {
     const label = (authed && (currentUser?.displayName || currentUser?.runnerId)) || 'Mi perfil';
@@ -2256,21 +2460,18 @@ function applyAuthUi(authed) {
     }
   }
 
-  // Home page: logged-in users see their summary, volunteer card and planner first; guests see the hero first.
+  // Home page: logged-in users see their summary and agenda (volunteer + planner) first; guests see the hero first.
   const hero = document.querySelector('.vk-hero');
   const personal = $('home-personal');
-  const planner = $('home-planner');
-  const volunteerCard = $('home-volunteer');
+  const agenda = $('home-agenda');
   const updates = $('home-updates');
-  if (authed && personal && planner) {
-    const first = volunteerCard || planner;
-    if (personal.nextElementSibling !== first) personal.after(first);
-    if (volunteerCard && volunteerCard.nextElementSibling !== planner) volunteerCard.after(planner);
-  } else if (hero && planner && hero.nextElementSibling !== planner) {
-    hero.after(planner);
+  if (authed && personal && agenda) {
+    if (personal.nextElementSibling !== agenda) personal.after(agenda);
+  } else if (hero && agenda && hero.nextElementSibling !== agenda) {
+    hero.after(agenda);
   }
   if (updates) {
-    if (authed && planner) { if (planner.nextElementSibling !== updates) planner.after(updates); }
+    if (authed && agenda) { if (agenda.nextElementSibling !== updates) agenda.after(updates); }
     else if (hero && hero.nextElementSibling !== updates) hero.after(updates);
   }
   window.__vkBottomNavSetAuth?.(!!authed);
@@ -2322,7 +2523,6 @@ function renderProfileBanner() {
 
 async function updateAccountNav() {
   const link = document.querySelector('.vk-nav-account');
-  document.documentElement.dataset.auth = 'guest';
   try {
     await fetchCurrentUser();
     if (link) {
@@ -2333,10 +2533,23 @@ async function updateAccountNav() {
     _spaAuthed = true;
     applyAuthUi(true);
     if (document.getElementById('field-auth-card')) updateFieldTools?.();
-  } catch {
-    if (link) { link.href = '/login'; link.textContent = 'Entrar'; }
-    _spaAuthed = false;
-    applyAuthUi(false);
+  } catch (err) {
+    const expired = err?.status === 401 || err?.status === 403;
+    if (expired || !currentUser) {
+      if (expired) {
+        currentUser = null;
+        mePromise = null;
+        saveUiAuthSnapshot(null);
+      }
+      if (link) { link.href = '/login'; link.textContent = 'Entrar'; }
+      _spaAuthed = false;
+      applyAuthUi(false);
+    } else {
+      // Network or server hiccup: keep the cached signed-in UI instead of flashing the guest header.
+      if (link) { link.href = '/me/'; link.textContent = currentUser.displayName || currentUser.runnerId || 'Mi perfil'; }
+      _spaAuthed = true;
+      applyAuthUi(true);
+    }
   }
 }
 
@@ -2615,6 +2828,7 @@ async function loadProfile() {
       const saved = await putApi('/api/5k-verde/me', body);
       if (saved?.user) {
         currentUser = saved.user;
+        saveUiAuthSnapshot(currentUser);
         mePromise = null;
         const navLink = document.querySelector('.vk-nav-account');
         if (navLink) navLink.textContent = currentUser.displayName || currentUser.runnerId || 'Mi perfil';
@@ -2634,7 +2848,7 @@ async function loadProfile() {
     } catch { if (msg) msg.textContent = 'No se pudo cambiar la contraseña.'; }
   });
   const logout = $('logout-btn');
-  if (logout) logout.addEventListener('click', async () => { try { await postApi('/api/5k-verde/auth/logout', {}); } catch {} location.href = '/'; });
+  if (logout) logout.addEventListener('click', async () => { try { await postApi('/api/5k-verde/auth/logout', {}); } catch {} saveUiAuthSnapshot(null); location.href = '/'; });
 }
 
 const FIELD_TOKEN_KEY = '5kverde_field_token';
@@ -2800,20 +3014,37 @@ async function loadFieldCourses() {
       try { data = await fetchJson('/api/5k-verde/admin/courses', { credentials: 'same-origin' }); } catch { data = null; }
     }
     if (!data) data = await fetchJson('/api/5k-verde/courses');
-    fieldCourses = Array.isArray(data.courses) ? data.courses.filter((c) => c && c.id && c.name) : [];
+    const rawCourses = Array.isArray(data.courses) ? data.courses : [];
+    fieldCourses = rawCourses
+      .filter((c) => c && (c.slug || c.id) && (c.name || c.locationName))
+      .map((c) => {
+        const slug = String(c.slug || c.id).trim();
+        return {
+          ...c,
+          id: String(c.id || slug),
+          slug,
+          name: String(c.name || c.locationName || slug).trim(),
+          locationName: String(c.locationName || c.name || slug).trim(),
+          distanceKm: Number(c.distanceKm) > 0 ? Number(c.distanceKm) : 5,
+          simulated: c.simulated === true,
+        };
+      });
   } catch {
     fieldCourses = [];
   }
   if (!fieldCourses.length) {
     try {
       const data = await fetchJson('/api/5k-verde/course');
-      const c = data.course?.course;
-      if (c?.name) fieldCourses = [{ id: 'default', name: c.name, locationName: c.name, distanceKm: Number(c.distanceKm) || 5 }];
+      const c = data.course?.course || data.course || {};
+      if (c?.name) {
+        const slug = String(c.slug || DEFAULT_COURSE_SLUG).trim().toLowerCase();
+        fieldCourses = [{ id: slug, slug, name: c.name, locationName: c.name, distanceKm: Number(c.distanceKm) || 5 }];
+      }
     } catch {}
   }
   const d = loadDraft();
   if (fieldCourses.length) {
-    const match = fieldCourses.find((c) => c.id === d.courseId)
+    const match = fieldCourses.find((c) => c.id === d.courseId || c.slug === d.courseSlug)
       || fieldCourses.find((c) => c.name === d.locationName || c.locationName === d.locationName);
     if (match) {
       d.courseSlug = match.slug || match.id; d.courseId = match.id;
@@ -3106,7 +3337,7 @@ function fmtDateTime(iso) {
 }
 
 function adminCourseSlug() {
-  return $('admin-course-slug')?.value || currentCourseSlug() || DEFAULT_COURSE_SLUG;
+  return currentCourseSlug() || DEFAULT_COURSE_SLUG;
 }
 
 function updateAdminNewsLink() {
@@ -3175,28 +3406,32 @@ let _publishedEventKeys = new Set();
 let postActionKey = () => '';
 let markPostAction = () => {};
 let getPostAction = () => null;
-async function loadAdminCourseSummary() {
-  const _now = Date.now();
-  if (loadAdminCourseSummary._at && _now - loadAdminCourseSummary._at < 1500) return;
-  loadAdminCourseSummary._at = _now;
+let adminSummarySeq = 0;
+async function loadAdminCourseSummary(force = false) {
   if (!(isAdminField() || isRaceDirectorField())) return;
+  const _now = Date.now();
+  if (!force && loadAdminCourseSummary._at && _now - loadAdminCourseSummary._at < 1500) return;
+  loadAdminCourseSummary._at = _now;
   const host = $('admin-course-summary');
   if (!host) return;
+  const reqId = ++adminSummarySeq;
   const course = adminCourseSlug();
   const nextDate = isoDate(upcomingSaturdays(1)[0]);
   host.innerHTML = '<p class="vk-help" style="margin:0;">Cargando resumen del recorrido…</p>';
   try {
     const [rosterData, newsData, statusData, pubData, pendingRes] = await Promise.all([
-      fetchJson(`/api/5k-verde/volunteer-roster?courseSlug=${encodeURIComponent(course)}`).catch(() => ({})),
+      fetchJson(`/api/5k-verde/admin/volunteer-roster?courseSlug=${encodeURIComponent(course)}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).catch(() => ({})),
       fetchJson(`/api/5k-verde/admin/news?courseSlug=${encodeURIComponent(course)}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).catch(() => ({})),
       fetchJson(`/api/5k-verde/event-status?date=${encodeURIComponent(nextDate)}&courseSlug=${encodeURIComponent(course)}`).catch(() => ({})),
       fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(course)}`).catch(() => ({})),
       fetchAdminPending(course).catch(() => ({ status: 0, data: {} })),
     ]);
+    if (reqId !== adminSummarySeq) return;
 
     const rosterDates = Array.isArray(rosterData?.dates) ? rosterData.dates : [];
     const rosterItem = rosterDates.find((d) => String(d?.date || '').slice(0, 10) === nextDate);
-    const volunteersAssigned = Array.isArray(rosterItem?.volunteers) ? rosterItem.volunteers.length : 0;
+    const volunteerKeys = new Set((rosterItem?.volunteers || []).map((v) => String(v?.runnerId || v?.name || v?.displayName || v?.id || '').trim().toLowerCase()).filter(Boolean));
+    const volunteersAssigned = volunteerKeys.size;
 
     const allNews = Array.isArray(newsData?.posts) ? newsData.posts : [];
     const publishedNews = allNews.length;
@@ -3234,6 +3469,7 @@ async function loadAdminCourseSummary() {
       <div class="vk-admin-course-summary-item${volClass}">
         <span class="vk-admin-course-summary-label">Voluntarios asignados</span>
         <span class="vk-admin-course-summary-value">${volunteersAssigned}<small>${volunteersAssigned === 1 ? 'voluntario' : 'voluntarios'}</small></span>
+        <span class="vk-admin-course-summary-sub">Próxima quedada</span>
       </div>
       <div class="vk-admin-course-summary-item${goingClass}">
         <span class="vk-admin-course-summary-label">Participantes apuntados</span>
@@ -3244,32 +3480,58 @@ async function loadAdminCourseSummary() {
         <span class="vk-admin-course-summary-value">${publishedNews}<small>${publishedNews === 1 ? 'noticia' : 'noticias'}</small></span>
       </div>`;
   } catch {
-    host.innerHTML = '<p class="vk-help" style="margin:0;">No se pudo cargar el resumen del recorrido.</p>';
+    if (reqId === adminSummarySeq) host.innerHTML = '<p class="vk-help" style="margin:0;">No se pudo cargar el resumen del recorrido.</p>';
   }
 }
 
 async function loadAdminCourses() {
   if (!(isAdminField() || isRaceDirectorField())) return;
-  const sel = $('admin-course-slug');
-  if (!sel || sel.tagName !== 'SELECT') return;
+  let courses = [];
   try {
     let data;
     try { data = await fetchJson('/api/5k-verde/admin/courses', { credentials: 'same-origin' }); }
     catch { data = await fetchJson('/api/5k-verde/courses'); }
-    const courses = Array.isArray(data.courses) ? data.courses : [];
-    const current = sel.value || DEFAULT_COURSE_SLUG;
-    sel.innerHTML = courses.map((c) => {
-      const slug = String(c.slug || '').trim();
-      const name = String(c.name || slug).trim();
-      return `<option value="${esc(slug)}">${esc(name)}${c.simulated ? ' (SIM)' : ''}</option>`;
-    }).join('') || `<option value="${esc(DEFAULT_COURSE_SLUG)}">Ciudad Real - Playa Park</option>`;
-    sel.value = courses.some((c) => c.slug === current) ? current : (sel.options[0]?.value || DEFAULT_COURSE_SLUG);
-  } catch {
-    if (!sel.options.length) sel.innerHTML = `<option value="${esc(DEFAULT_COURSE_SLUG)}">Ciudad Real - Playa Park</option>`;
+    courses = Array.isArray(data.courses) ? data.courses : [];
+  } catch { courses = []; }
+  const selectedSlug = currentCourseSlug();
+  const selected = courses.find((c) => c.slug === selectedSlug) || courses[0] || null;
+  const label = $('admin-course-current');
+  if (label) {
+    label.textContent = selected ? `${String(selected.name || selected.slug).trim()}${selected.simulated ? ' (SIM)' : ''}` : 'Ciudad Real - Playa Park';
+    label.title = label.textContent;
   }
+  if (selected && selected.slug && selected.slug !== selectedSlug) {
+    rememberSelectedCourse(selected.slug);
+    if (currentUser) void refreshHeaderCourseData();
+  }
+  const simCourseName = $('simulate-event-course-name');
+  if (simCourseName) {
+    simCourseName.textContent = selected ? String(selected.name || selected.slug).trim() : 'Ciudad Real - Playa Park';
+    simCourseName.title = simCourseName.textContent;
+  }
+  const simCourseSim = $('simulate-event-course-sim');
+  if (simCourseSim) simCourseSim.hidden = !selected?.simulated;
   updateAdminNewsLink();
-  sel.onchange = () => { updateAdminNewsLink(); void loadAdminNews(); void loadAdminSimEvents(); void loadPendingServerEvents(); void loadAdminVolunteers(); void loadAdminVolunteerRequests(); void loadAdminRoster(); void loadEventStatusHistory(); void loadEventStatusChoices(); void loadAdminCourseSummary(); };
-  void loadAdminCourseSummary();
+  void loadAdminCourseSummary(true);
+}
+if (!window.__vkAdminCourseChangeBound) {
+  window.__vkAdminCourseChangeBound = true;
+  window.addEventListener('fkv:course-change', (e) => {
+    const slug = String(e.detail?.slug || '').trim().toLowerCase();
+    if (!slug || !$('admin-panel')) return;
+    if (!(isAdminField() || isRaceDirectorField())) return;
+    updateAdminNewsLink();
+    void loadAdminCourses();
+    void loadAdminNews();
+    void loadAdminSimEvents();
+    void loadPendingServerEvents();
+    void loadAdminVolunteers();
+    void loadAdminVolunteerRequests();
+    void loadAdminRoster();
+    void loadEventStatusHistory();
+    void loadEventStatusChoices();
+    void loadAdminCourseSummary(true);
+  });
 }
 
 let _adminPendingFetch = { key: '', at: 0, promise: null };
@@ -3290,6 +3552,7 @@ function fetchAdminPending(courseSlug = '') {
 
 async function loadAdminSimEvents() {
   if (!isAdminField()) return;
+  void loadSimulatedCounts();
   const simSel = $('delete-sim-event-edition');
   if (!simSel || simSel.tagName !== 'SELECT') return;
   try {
@@ -3319,15 +3582,58 @@ async function loadAdminSimEvents() {
       if (current && Array.from(sel.options).some((o) => o.value === current)) sel.value = current;
     };
     fill(simSel, 'Selecciona una edición simulada…', (ev) => !!ev.simulated);
+    const simEvents = events.filter((ev) => !!ev.simulated);
+    const countEl = $('delete-sim-events-count');
+    if (countEl) {
+      const n = simEvents.length;
+      countEl.textContent = n
+        ? `${n} ${n === 1 ? 'quedada simulada' : 'quedadas simuladas'} en este recorrido. Elige una y bórrala.`
+        : 'No hay quedadas simuladas en este recorrido.';
+    }
+    const deleteBtn = $('delete-sim-event-btn');
+    const syncDeleteBtn = () => { if (deleteBtn) deleteBtn.disabled = !simSel.value; };
+    if (!simSel.dataset.deleteStateBound) {
+      simSel.dataset.deleteStateBound = '1';
+      simSel.addEventListener('change', syncDeleteBtn);
+    }
+    syncDeleteBtn();
   } catch {
     // keep existing options
   }
 }
 
+async function loadSimulatedCounts() {
+  if (!isAdminField()) return;
+  const usersEl = $('delete-sim-users-count');
+  const volEl = $('delete-sim-volunteers-count');
+  const coursesEl = $('delete-sim-courses-count');
+  if (!usersEl && !volEl && !coursesEl) return;
+  try {
+    const data = await fetchJson('/api/5k-verde/admin/simulated/counts', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    });
+    const c = data?.counts || {};
+    const users = Number(c.users) || 0;
+    const volunteers = Number(c.volunteers) || 0;
+    const roster = Number(c.roster) || 0;
+    const courses = Number(c.courses) || 0;
+    const events = Number(c.events) || 0;
+    const unit = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    if (usersEl) usersEl.textContent = unit(users, 'usuario', 'usuarios');
+    if (volEl) volEl.textContent = `${unit(volunteers, 'voluntario', 'voluntarios')} · ${unit(roster, 'fecha en roster', 'fechas en roster')}`;
+    if (coursesEl) coursesEl.textContent = `${unit(courses, 'recorrido', 'recorridos')} · ${unit(events, 'quedada', 'quedadas')}`;
+    const setDisabled = (id, count) => { const b = $(id); if (b) b.disabled = count === 0; };
+    setDisabled('delete-sim-users-btn', users);
+    setDisabled('delete-sim-volunteers-btn', volunteers + roster);
+    setDisabled('delete-sim-courses-btn', courses + events);
+  } catch {
+    [usersEl, volEl, coursesEl].forEach((el) => { if (el) el.textContent = 'Cantidad no disponible'; });
+  }
+}
+
 async function loadAdminNews() {
-  const _now = Date.now();
-  if (loadAdminNews._at && _now - loadAdminNews._at < 1500) return;
-  loadAdminNews._at = _now;
   const hosts = [$('admin-news-list'), $('admin-news-list-status')].filter(Boolean);
   if (!hosts.length) return;
   if (!(isAdminField() || isRaceDirectorField())) {
@@ -3426,9 +3732,6 @@ async function loadAdminNews() {
 
 async function loadEventStatusChoices() {
   if (!(isAdminField() || isRaceDirectorField())) return;
-  const _now = Date.now();
-  if (loadEventStatusChoices._at && _now - loadEventStatusChoices._at < 1500) return;
-  loadEventStatusChoices._at = _now;
   const sel = $('event-status-pick');
   if (!sel) return;
   const course = adminCourseSlug();
@@ -3442,7 +3745,7 @@ async function loadEventStatusChoices() {
     const [pubData, pendingRes, rosterData, attendanceData] = await Promise.all([
       fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(course)}`),
       fetchAdminPending(course),
-      fetchJson(`/api/5k-verde/volunteer-roster?courseSlug=${encodeURIComponent(course)}`).catch(() => ({})),
+      fetchJson(`/api/5k-verde/admin/volunteer-roster?courseSlug=${encodeURIComponent(course)}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).catch(() => ({})),
       fetchJson(`/api/5k-verde/admin/attendance/counts?courseSlug=${encodeURIComponent(course)}&dates=${encodeURIComponent(upcoming.join(','))}`).catch(() => ({})),
     ]);
     const events = Array.isArray(pubData.results) ? pubData.results : [];
@@ -3453,7 +3756,7 @@ async function loadEventStatusChoices() {
     for (const item of rosterDates) {
       const iso = String(item?.date || '').slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) continue;
-      const n = Array.isArray(item?.volunteers) ? item.volunteers.length : 0;
+      const n = new Set((item?.volunteers || []).map((v) => String(v?.runnerId || v?.name || v?.displayName || v?.id || '').trim().toLowerCase()).filter(Boolean)).size;
       volunteersByDate.set(iso, n);
     }
 
@@ -3740,9 +4043,6 @@ function renderAuditLogsList(logs) {
 
 async function loadAuditLogs() {
   if (!isAdminField()) return;
-  const _now = Date.now();
-  if (loadAuditLogs._at && _now - loadAuditLogs._at < 1500) return;
-  loadAuditLogs._at = _now;
   const host = $('audit-logs');
   const token = getFieldToken();
   const isAdmin = isAdminField();
@@ -3979,11 +4279,11 @@ function renderSimulatedEventSummary() {
   });
 }
 
-function applySimulatedEvent() {
+function applySimulatedEvent(selectedSlug = '') {
   const draft = loadDraft();
   const finishers = buildSimulatedFinishers();
-  const slug = adminCourseSlug();
-  const course = fieldCourses.find((c) => (c.slug || c.id) === slug) || fieldCourses.find((c) => c.id === $('draft-course')?.value);
+  const slug = String(selectedSlug || adminCourseSlug()).trim().toLowerCase();
+  const course = fieldCourses.find((c) => String(c.slug || c.id || '').trim().toLowerCase() === slug) || null;
   draft.draftId = `draft_sim_${Date.now()}`;
   draft.finishers = finishers;
   draft.volunteers = [
@@ -3995,11 +4295,18 @@ function applySimulatedEvent() {
   draft.pendingSync = false;
   delete draft.lastSyncedAt;
   draft.eventConfirmed = true;
-  if (course) {
-    draft.courseSlug = course.slug || course.id;
-    draft.courseId = course.id;
-    draft.locationName = course.locationName || course.name || draft.locationName;
-    draft.distanceKm = course.distanceKm || draft.distanceKm || 5;
+  if (slug) {
+    draft.courseSlug = course ? (course.slug || course.id) : slug;
+    if (course) {
+      draft.courseId = course.id;
+      draft.locationName = course.locationName || course.name || draft.locationName;
+      draft.distanceKm = course.distanceKm || draft.distanceKm || 5;
+    } else {
+      const headerLabel = String($('header-course-select')?.selectedOptions?.[0]?.textContent || '').trim();
+      draft.courseId = slug;
+      draft.locationName = headerLabel || draft.locationName || slug;
+      draft.distanceKm = draft.distanceKm || 5;
+    }
   }
   draft.locationName = draft.locationName || '5K La Vuelta Verde';
   if (!String(draft.notes || '').includes('Evento simulado')) {
@@ -4007,7 +4314,7 @@ function applySimulatedEvent() {
   }
   saveDraft(draft);
   renderDraft();
-  const text = `Simulación creada: ${finishers.length} corredores ficticios (SIM01–SIM08) y ${draft.volunteers.length} voluntarios simulados para ${draft.locationName || 'el recorrido seleccionado'}. Revisa edición/fecha y pulsa Subir / Volcar resultados.`;
+  const text = `Simulación creada: ${finishers.length} corredores ficticios (${SIMULATED_RUNNER_RANGE}) y ${draft.volunteers.length} voluntarios simulados para ${draft.locationName || 'el recorrido seleccionado'}. Incluye casos límite de nombres y datos incompletos. Revisa edición/fecha y pulsa Subir / Volcar resultados.`;
   const msg = $('simulate-msg');
   if (msg) msg.textContent = text;
   setFieldTab('field');
@@ -4072,12 +4379,59 @@ async function refreshRunnersCache() {
   updateRunnersCacheStatus();
 }
 
+function headerCourseOptions() {
+  const sel = $('header-course-select');
+  return Array.from(sel?.options || [])
+    .filter((o) => o && o.value)
+    .map((o) => {
+      const value = String(o.value).trim();
+      const name = String(o.textContent || value).trim();
+      return { id: value, slug: value, name, locationName: name, distanceKm: 5, simulated: /^sim-/i.test(value) };
+    });
+}
+function availableFieldCourses() {
+  const list = [...fieldCourses];
+  for (const hc of headerCourseOptions()) {
+    const id = hc.id.toLowerCase();
+    if (!list.some((c) => String(c.id || '').toLowerCase() === id || String(c.slug || '').toLowerCase() === id)) list.push(hc);
+  }
+  return list;
+}
+function fieldCourseBySlug(slug) {
+  const clean = String(slug || '').trim().toLowerCase();
+  if (!clean) return null;
+  return availableFieldCourses().find((c) => String(c.id || '').toLowerCase() === clean || String(c.slug || '').toLowerCase() === clean) || null;
+}
 function selectedCourseFor(d) {
-  const match = fieldCourses.find((c) => c.id === d.courseId || c.slug === d.courseSlug)
-    || fieldCourses.find((c) => c.name === d.locationName || c.locationName === d.locationName);
+  const courses = availableFieldCourses();
+  const match = courses.find((c) => c.id === d.courseId || c.slug === d.courseSlug)
+    || courses.find((c) => c.name === d.locationName || c.locationName === d.locationName);
   if (match) return match;
-  if (!d.courseId && !d.courseSlug && fieldCourses.length) return fieldCourses[0];
+  if (!d.courseId && !d.courseSlug && courses.length) return courses[0];
   return null;
+}
+function draftCanFollowHeaderCourse(d) {
+  if (d?.publishedAt || isDraftSubmitted(d)) return false;
+  if (d?.eventConfirmed && Array.isArray(d.finishers) && d.finishers.length > 0 && !d.simulated) return false;
+  return true;
+}
+if (!window.__vkDraftCourseChangeBound) {
+  window.__vkDraftCourseChangeBound = true;
+  window.addEventListener('fkv:course-change', (e) => {
+    if (!$('event-setup-fields')) return;
+    const slug = String(e.detail?.slug || '').trim().toLowerCase();
+    if (!slug) return;
+    const draft = loadDraft();
+    if (!draftCanFollowHeaderCourse(draft)) return;
+    const course = fieldCourseBySlug(slug);
+    const headerLabel = String($('header-course-select')?.selectedOptions?.[0]?.textContent || '').trim();
+    draft.courseSlug = String(course?.slug || course?.id || slug).trim().toLowerCase();
+    draft.courseId = course?.id || slug;
+    draft.locationName = course?.locationName || course?.name || headerLabel || draft.locationName || slug;
+    draft.distanceKm = Number(course?.distanceKm) || draft.distanceKm || 5;
+    saveDraft(draft);
+    renderDraft();
+  });
 }
 
 const FIELD_SUBTAB_KEY = 'fkv_field_subtab';
@@ -4369,9 +4723,22 @@ async function renderDraftDatePicker() {
 function renderEventSetup(d) {
   const host = $('event-setup-fields');
   if (!host) return;
-  const selectedCourse = selectedCourseFor(d);
-  const courseOptions = fieldCourses.length
-    ? `${selectedCourse ? '' : '<option value="">Selecciona recorrido</option>'}${fieldCourses.map((c) => `<option value="${esc(c.id)}"${c.id === selectedCourse?.id ? ' selected' : ''}>${esc(c.name)} · ${esc(c.distanceKm)} km</option>`).join('')}`
+  const headerSlug = String($('header-course-select')?.value || currentCourseSlug() || '').trim().toLowerCase();
+  const canFollowHeader = draftCanFollowHeaderCourse(d);
+  const courses = availableFieldCourses();
+  let selectedCourse = (canFollowHeader && headerSlug ? fieldCourseBySlug(headerSlug) : null) || selectedCourseFor(d) || fieldCourseBySlug(headerSlug) || courses[0] || null;
+  if (selectedCourse && canFollowHeader) {
+    const nextSlug = String(selectedCourse.slug || selectedCourse.id || '').trim().toLowerCase();
+    if (nextSlug && String(d.courseSlug || '').trim().toLowerCase() !== nextSlug) {
+      d.courseSlug = nextSlug;
+      d.courseId = selectedCourse.id || nextSlug;
+      d.locationName = selectedCourse.locationName || selectedCourse.name || d.locationName;
+      d.distanceKm = Number(selectedCourse.distanceKm) || d.distanceKm || 5;
+      saveDraft(d);
+    }
+  }
+  const courseOptions = courses.length
+    ? `${selectedCourse ? '' : '<option value="">Selecciona recorrido</option>'}${courses.map((c) => `<option value="${esc(c.id)}"${c.id === selectedCourse?.id ? ' selected' : ''}>${esc(c.name)} · ${esc(c.distanceKm)} km</option>`).join('')}`
     : `<option value="">${esc(d.locationName || 'Recorrido actual')}</option>`;
   host.innerHTML = `
     <div class="vk-form vk-draft-form">
@@ -4464,7 +4831,7 @@ function renderEventSetup(d) {
   };
   const syncEventFields = ({ autoFixEdition = false } = {}) => {
     const nd = loadDraft();
-    const course = fieldCourses.find((c) => c.id === $('draft-course')?.value);
+    const course = fieldCourseBySlug($('draft-course')?.value);
     if (course) {
       nd.courseSlug = course.slug || course.id;
       nd.courseId = course.id;
@@ -4494,7 +4861,7 @@ function renderEventSetup(d) {
 
 async function acceptEventSetup() {
   const nd = loadDraft();
-  const course = fieldCourses.find((c) => c.id === $('draft-course')?.value);
+  const course = fieldCourseBySlug($('draft-course')?.value);
   if (course) {
     nd.courseSlug = course.slug || course.id;
     nd.courseId = course.id;
@@ -7250,6 +7617,17 @@ async function syncDraft({ silent = false, _retried = false } = {}) {
         saveDraft(d);
         return await syncDraft({ silent, _retried: true });
       }
+      if (data.error === 'INVALID_COURSE') {
+        await loadFieldCourses().catch(() => {});
+        const friendly = 'El recorrido de este borrador ya no existe. Elige otro recorrido en Datos y vuelve a enviar.';
+        const fresh = loadDraft();
+        fresh.pendingSync = false;
+        saveDraft(fresh);
+        renderDraft();
+        if (msg) msg.textContent = friendly;
+        if (!silent) void showDialog({ title: 'Recorrido no válido', message: friendly, confirmText: 'Aceptar', showCancel: false });
+        return { ok: false, reason: 'invalid_course', message: friendly };
+      }
       if (res.status === 401 || data.error === 'UNAUTHORIZED') {
         setFieldToken('');
         return { ok: false, reason: 'auth', message: sessionAuthed
@@ -8390,9 +8768,11 @@ function bindField() {
   const simulateBtn = $('simulate-event');
   if (simulateBtn) {
     simulateBtn.addEventListener('click', async () => {
+      const selectedSlug = String(adminCourseSlug() || '').trim();
+      const selectedName = String($('simulate-event-course-name')?.textContent || selectedSlug).replace(/\s*\(SIM\)$/, '').trim() || selectedSlug;
       const ok = await showDialog({
         title: 'Simular quedada completada',
-        message: 'Se reemplazará el borrador actual por 8 participantes ficticios (SIM01–SIM08) y 2 voluntarios simulados con perfiles de prueba: género, edad, categoría, club, marcas e hitos. Después podrás revisar edición, fecha y recorrido antes de subir la quedada.',
+        message: `Se reemplazará el borrador actual por ${SIMULATED_FINISHER_COUNT} participantes ficticios (${SIMULATED_RUNNER_RANGE}) y 2 voluntarios simulados con perfiles de prueba para ${selectedName}. Incluye casos límite: nombres duplicados, nombres largos o con símbolos, perfiles sin nombre, sin género o sin edad, y un nombre oculto. Después podrás revisar edición, fecha y recorrido antes de subir la quedada.`,
         confirmText: 'Simular quedada',
         danger: true,
       });
@@ -8400,10 +8780,11 @@ function bindField() {
       try {
         simulateBtn.disabled = true;
         await seedSimulatedRunners();
-        applySimulatedEvent();
+        await loadFieldCourses();
+        applySimulatedEvent(selectedSlug);
       } catch (err) {
         const text = String(err?.message || '') === 'SIM_ID_CONFLICT'
-          ? 'Los IDs SIM01–SIM08 ya existen como cuentas reales. Cambia esos IDs antes de simular.'
+          ? `Los IDs ${SIMULATED_RUNNER_RANGE} ya existen como cuentas reales. Cambia esos IDs antes de simular.`
           : 'No se pudieron preparar los corredores simulados. Comprueba la conexión e inténtalo de nuevo.';
         void showDialog({ title: 'No se pudo simular', message: text, confirmText: 'Aceptar', showCancel: false });
       } finally {
@@ -8436,6 +8817,7 @@ function bindField() {
       const data = await simRequest('/api/5k-verde/admin/simulate-runners', 'POST', {});
       if (msg) msg.textContent = `Corredores simulados listos: ${Number(data.runners) || 0}.`;
       await refreshRunnersCache();
+      void loadSimulatedCounts();
     } catch (err) {
       if (msg) msg.textContent = simErrorText(err);
     } finally { btn.disabled = false; }
@@ -8451,6 +8833,8 @@ function bindField() {
       await refreshRunnersCache();
       await loadAdminVolunteers();
       await loadAdminRoster();
+      void loadAdminCourseSummary(true);
+      void loadAdminSimEvents();
     } catch (err) {
       if (msg) msg.textContent = simErrorText(err);
     } finally { btn.disabled = false; }
@@ -8464,10 +8848,11 @@ function bindField() {
       const data = await simRequest('/api/5k-verde/admin/simulate-course', 'POST', {});
       const course = data.course || {};
       if (msg) msg.textContent = `Recorrido simulado creado: ${course.name || '—'} (${course.slug || '—'}).`;
+      invalidateCourseCatalog();
       await loadFieldCourses();
       await loadAdminCourses();
-      const sel = $('admin-course-slug');
-      if (sel && course.slug) { sel.value = course.slug; sel.dispatchEvent(new Event('change')); }
+      if (course.slug) applyCourseSelection(course.slug);
+      if (currentUser) void refreshHeaderCourseData();
     } catch (err) {
       if (msg) msg.textContent = simErrorText(err);
     } finally { btn.disabled = false; }
@@ -8492,6 +8877,8 @@ function bindField() {
       await loadAdminVolunteers();
       await loadAdminRoster();
       await loadAuditLogs();
+      void loadAdminCourseSummary(true);
+      void loadSimulatedCounts();
     } catch {
       if (msg) msg.textContent = 'No se pudieron eliminar los voluntarios simulados.';
     } finally { btn.disabled = false; }
@@ -8512,9 +8899,22 @@ function bindField() {
       const data = await simRequest('/api/5k-verde/admin/simulated-courses', 'DELETE');
       const d = data.deleted || {};
       if (msg) msg.textContent = `Recorridos simulados eliminados: ${Number(d.courses) || 0} (quedadas simuladas: ${Number(d.events) || 0}).`;
+      invalidateCourseCatalog();
       await loadFieldCourses();
       await loadAdminCourses();
+      if (currentUser) void refreshHeaderCourseData();
       await loadAuditLogs();
+      await Promise.all([
+        loadAdminNews(),
+        loadAdminSimEvents(),
+        loadPendingServerEvents(),
+        loadAdminVolunteers(),
+        loadAdminVolunteerRequests(),
+        loadEventStatusHistory(),
+        loadEventStatusChoices(),
+      ]);
+      void loadAdminCourseSummary(true);
+      void loadSimulatedCounts();
     } catch {
       if (msg) msg.textContent = 'No se pudieron eliminar los recorridos simulados.';
     } finally { btn.disabled = false; }
@@ -8560,7 +8960,7 @@ function bindField() {
       } catch {
         if (msg) msg.textContent = 'No se pudo eliminar la quedada. Comprueba la conexión.';
       } finally {
-        deleteSimEventBtn.disabled = false;
+        deleteSimEventBtn.disabled = !$('delete-sim-event-edition')?.value;
       }
     });
   }
@@ -8571,7 +8971,7 @@ function bindField() {
       const msg = $('delete-sim-msg');
       const ok = await showDialog({
         title: 'Eliminar usuarios simulados',
-        message: 'Se eliminarán todos los usuarios marcados como simulados (SIM01–SIM08, etc.). Los usuarios reales no se borran. Esta acción no se puede deshacer.',
+        message: `Se eliminarán todos los usuarios marcados como simulados (${SIMULATED_RUNNER_RANGE}, etc.). Los usuarios reales no se borran. Esta acción no se puede deshacer.`,
         confirmText: 'Eliminar usuarios simulados',
         danger: true,
       });
@@ -8591,6 +8991,7 @@ function bindField() {
         }
         if (msg) msg.textContent = `Usuarios simulados eliminados: ${Number(data.deleted) || 0}.`;
         await loadAuditLogs();
+        void loadSimulatedCounts();
       } catch {
         if (msg) msg.textContent = 'No se pudieron eliminar los usuarios simulados. Comprueba la conexión.';
       } finally {
@@ -8655,6 +9056,10 @@ function bindField() {
         const editBtn = $('course-status-edit');
         if (editor) editor.hidden = true;
         if (editBtn) editBtn.textContent = 'Editar estado';
+        void loadAdminNews();
+        void loadEventStatusHistory();
+        void loadAdminCourseSummary(true);
+        void loadAuditLogs();
       } catch {
         if (msg) msg.textContent = 'No se pudo guardar el estado.';
       } finally {
@@ -8706,6 +9111,8 @@ function bindField() {
         await loadAdminSimEvents();
         await loadEventStatusHistory();
         await loadAdminNews();
+        void loadEventStatusChoices();
+        void loadAdminCourseSummary(true);
         void loadAuditLogs();
       } catch {
         if (msg) msg.textContent = 'No se pudo guardar el estado de la quedada.';
@@ -8861,6 +9268,7 @@ function bindField() {
         await loadAdminRoster();
         window.scrollTo({ top: scrollY, left: 0, behavior: 'instant' });
         void loadAuditLogs();
+        void loadAdminCourseSummary(true);
       } catch {
         if (msg) msg.textContent = 'No se pudo actualizar las fechas.';
       } finally {
@@ -9156,28 +9564,92 @@ function renderCourseCardMap(el, cfg) {
   setTimeout(() => map.invalidateSize(), 60);
 }
 
+function courseStartCoords(cfg) {
+  const osm = cfg?.map?.osm || {};
+  const pick = (p) => {
+    if (!p) return null;
+    const lat = Number(p.lat);
+    const lng = Number(p.lng);
+    return Number.isFinite(lat) && Number.isFinite(lng) ? [lat, lng] : null;
+  };
+  return pick(osm.start) || pick(osm.center) || null;
+}
+
+function formatCourseDistance(km) {
+  if (!Number.isFinite(km) || km < 0) return '';
+  if (km < 1) return `${Math.max(10, Math.round((km * 1000) / 10) * 10)} m`;
+  return `${km.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
+}
+
+function requestGeoPosition(timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('NO_GEOLOCATION'));
+    navigator.geolocation.getCurrentPosition((pos) => resolve(pos.coords), (err) => reject(err), {
+      enableHighAccuracy: false,
+      timeout: timeoutMs,
+      maximumAge: 300000,
+    });
+  });
+}
+
 async function loadCourses() {
   const host = $('courses-list');
   if (!host) return;
-  if (!host.childElementCount) host.innerHTML = skeletonCardsHtml(2);
+  const note = $('courses-order-note');
+  const nearBtn = $('courses-near-btn');
+  host.innerHTML = skeletonCardsHtml(2);
   try {
-    const data = await fetchJson('/api/5k-verde/courses');
-    const courses = Array.isArray(data.courses) ? data.courses : [];
-    if (!courses.length) { host.innerHTML = '<div class="vk-card"><p class="vk-help">No hay recorridos todavía.</p></div>'; return; }
-    if (courses.length === 1) {
-      const onlySlug = String(courses[0].slug || courses[0].id || '').trim();
+    let catalog = [];
+    try { catalog = await loadCourseCatalog(); } catch { catalog = []; }
+    if (!catalog.length) {
+      const data = await fetchJson('/api/5k-verde/courses').catch(() => null);
+      catalog = Array.isArray(data?.courses)
+        ? data.courses.filter((c) => c && (c.slug || c.id)).map((c) => ({ slug: String(c.slug || c.id), name: String(c.name || c.locationName || 'Recorrido'), distanceKm: Number(c.distanceKm) || 5, simulated: c.simulated === true }))
+        : [];
+    }
+    if (!catalog.length) { host.innerHTML = '<div class="vk-card"><p class="vk-help">No hay recorridos todavía.</p></div>'; return; }
+    if (catalog.length === 1) {
+      const onlySlug = String(catalog[0].slug || '').trim();
       if (onlySlug) { rememberSelectedCourse(onlySlug); location.replace('/course/'); return; }
     }
+
+    const courses = await Promise.all(catalog.map(async (c) => {
+      let cfg = {};
+      try {
+        const detail = await fetchJson(`/api/5k-verde/course/${encodeURIComponent(c.slug)}`);
+        cfg = detail?.course || {};
+      } catch { /* keep catalog data */ }
+      const schedule = cfg.course?.schedule || {};
+      const meta = [
+        cfg.course?.terrain || cfg.course?.surface || '',
+        schedule.day || schedule.time ? `${schedule.day || 'Sábados'}${schedule.time ? ` ${schedule.time}` : ''}` : '',
+      ].filter(Boolean).join(' · ');
+      return {
+        slug: String(c.slug || '').trim(),
+        name: String(cfg.course?.name || c.name || 'Recorrido').trim(),
+        distanceKm: Number(cfg.course?.distanceKm) > 0 ? Number(cfg.course.distanceKm) : (Number(c.distanceKm) || 5),
+        simulated: c.simulated === true || cfg.simulated === true,
+        meta,
+        cfg,
+        coords: courseStartCoords(cfg),
+        distance: null,
+      };
+    }));
+
     host.innerHTML = courses.map((c) => {
-      const slug = esc(c.slug || c.id || '');
-      const name = esc(c.name || c.locationName || 'Recorrido');
-      const km = c.distanceKm ? `${esc(c.distanceKm)} km` : '5 km';
-      return `<article class="vk-card vk-course-card">
+      const slug = esc(c.slug);
+      const name = esc(c.name);
+      const km = `${esc(c.distanceKm)} km`;
+      return `<article class="vk-card vk-course-card" data-course-card="${slug}">
         <div class="vk-course-card-map" id="course-map-${slug}" aria-label="Mapa de ${name}" role="img"></div>
         <div class="vk-course-card-body">
-          <p class="vk-eyebrow">Recorrido</p>
-          <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15"/><path d="M15 6v15"/></svg></span>${name}</h2>
-          <p class="vk-help">${km} · Caminos de tierra</p>
+          <p class="vk-eyebrow">${c.simulated ? 'Recorrido · Simulado' : 'Recorrido'}</p>
+          <div class="vk-course-card-head">
+            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15"/><path d="M15 6v15"/></svg></span>${name}</h2>
+            <span class="vk-badge vk-course-distance" data-distance-for="${slug}" hidden></span>
+          </div>
+          <p class="vk-course-card-meta"><span class="vk-badge">${km}</span>${c.meta ? `<span class="vk-help">${esc(c.meta)}</span>` : ''}</p>
+          <p class="vk-course-card-nearest" data-nearest-for="${slug}" hidden>Tu recorrido más cercano</p>
           <div class="vk-actions"><a class="vk-btn vk-btn-primary" data-course-slug="${slug}" href="/course/"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>Ver recorrido</a><a class="vk-btn" data-course-slug="${slug}" href="/results/"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg>Resultados</a></div>
         </div>
       </article>`;
@@ -9192,18 +9664,67 @@ async function loadCourses() {
       });
     }
 
-    await Promise.all(courses.map(async (c) => {
-      const slug = String(c.slug || c.id || '').trim();
-      const el = document.getElementById(`course-map-${slug}`);
-      if (!el) return;
+    for (const c of courses) {
+      const el = document.getElementById(`course-map-${c.slug}`);
+      if (!el) continue;
       try {
-        const detail = await fetchJson(`/api/5k-verde/course?courseSlug=${encodeURIComponent(slug)}`);
-        if (!el.isConnected) return;
-        renderCourseCardMap(el, detail.course || {});
+        renderCourseCardMap(el, c.cfg || {});
       } catch {
-        if (el.isConnected) el.classList.add('is-empty');
+        el.classList.add('is-empty');
       }
-    }));
+    }
+
+    const cardsBySlug = new Map([...host.querySelectorAll('[data-course-card]')].map((el) => [el.getAttribute('data-course-card'), el]));
+    const applyLocation = async (userInitiated = false) => {
+      if (!navigator.geolocation) {
+        if (note) { note.hidden = false; note.textContent = 'Tu navegador no permite usar la ubicación.'; }
+        if (nearBtn) nearBtn.hidden = true;
+        return;
+      }
+      if (nearBtn) { nearBtn.disabled = true; nearBtn.textContent = 'Buscando…'; }
+      if (note) { note.hidden = false; note.textContent = 'Buscando tu ubicación para ordenar por cercanía…'; }
+      try {
+        const coords = await requestGeoPosition();
+        const userPos = [Number(coords.latitude), Number(coords.longitude)];
+        if (!Number.isFinite(userPos[0]) || !Number.isFinite(userPos[1])) throw new Error('BAD_POSITION');
+        for (const c of courses) {
+          c.distance = c.coords ? haversineMeters(userPos, c.coords) / 1000 : null;
+        }
+        const sorted = [...courses].sort((a, b) => {
+          if (a.distance == null && b.distance == null) return 0;
+          if (a.distance == null) return 1;
+          if (b.distance == null) return -1;
+          return a.distance - b.distance;
+        });
+        sorted.forEach((c, index) => {
+          const card = cardsBySlug.get(c.slug);
+          if (!card) return;
+          host.appendChild(card);
+          const near = index === 0 && c.distance != null;
+          card.classList.toggle('is-nearest', near);
+          const distEl = card.querySelector(`[data-distance-for="${c.slug}"]`);
+          if (distEl) {
+            distEl.hidden = c.distance == null;
+            distEl.textContent = c.distance == null ? '' : `A ${formatCourseDistance(c.distance)}`;
+          }
+          const nearEl = card.querySelector(`[data-nearest-for="${c.slug}"]`);
+          if (nearEl) nearEl.hidden = !near;
+        });
+        if (note) { note.hidden = false; note.textContent = sorted.some((c) => c.distance != null) ? 'Recorridos ordenados por cercanía a tu ubicación.' : 'No hay coordenadas de recorrido para calcular la distancia.'; }
+        if (nearBtn) { nearBtn.disabled = false; nearBtn.textContent = 'Actualizar ubicación'; }
+      } catch {
+        if (note) { note.hidden = false; note.textContent = userInitiated ? 'No se pudo obtener tu ubicación. Revisa el permiso del navegador.' : 'Activa la ubicación para ordenar los recorridos por cercanía.'; }
+        if (nearBtn) { nearBtn.hidden = false; nearBtn.disabled = false; nearBtn.textContent = 'Ordenar por cercanía'; }
+      }
+    };
+    if (nearBtn) {
+      nearBtn.hidden = !navigator.geolocation;
+      if (!nearBtn.dataset.vkBound) {
+        nearBtn.dataset.vkBound = '1';
+        nearBtn.addEventListener('click', () => { void applyLocation(true); });
+      }
+    }
+    if (navigator.geolocation) void applyLocation(false);
   } catch {
     host.innerHTML = '<div class="vk-card"><p class="vk-help">No se pudieron cargar los recorridos.</p></div>';
   }
@@ -9480,31 +10001,49 @@ function googleCalendarUrl(iso, course) {
 
 async function syncAttendanceIntent(courseSlug, date, method) {
   const runnerId = String(currentUser?.runnerId || '').trim();
-  if (!runnerId) return;
+  if (!runnerId) return false;
   try {
     const csrf = await getCsrf().catch(() => '');
-    await fetch('/api/5k-verde/attendance' + (method === 'DELETE' ? '/mine' : ''), {
+    const res = await fetch('/api/5k-verde/attendance' + (method === 'DELETE' ? '/mine' : ''), {
       method,
       credentials: 'same-origin',
       headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
       body: JSON.stringify({ courseSlug, date }),
     }).catch(() => null);
-  } catch { /* best-effort */ }
+    return Boolean(res && res.ok);
+  } catch { return false; }
 }
 async function loadAttendanceMine(courseSlug) {
   const runnerId = String(currentUser?.runnerId || '').trim();
   if (!runnerId) return null;
   try {
     const data = await fetchJson(`/api/5k-verde/attendance/mine?courseSlug=${encodeURIComponent(courseSlug)}`);
-    return Array.isArray(data?.dates) ? data.dates : [];
+    return {
+      dates: Array.isArray(data?.dates) ? data.dates : [],
+      otherDates: data?.otherDates && typeof data.otherDates === 'object' ? data.otherDates : {},
+    };
   } catch { return null; }
+}
+
+function renderAgendaCourseControl({ courseSlug = currentCourseSlug() } = {}) {
+  const slot = $('home-agenda-course');
+  if (!slot) return;
+  slot.hidden = false;
+  slot.innerHTML = `<a class="vk-help vk-agenda-course-link" href="${courseBase(courseSlug)}/">Ver recorrido</a>`;
 }
 
 function initPlanner() {
   const host = $('home-planner');
-  if (!host) { window.__vkPlannerRefresh = null; return; }
-  const isVolunteerDate = (iso) => (window.__vkVolunteerAssignedDates || new Set()).has(iso);
-  let shownCount = 5;
+  if (!host) { window.__vkPlannerRefresh = null; window.__vkOnCourseChange = null; return; }
+  const isVolunteerAssignedDate = (iso) => (window.__vkVolunteerAssignedDates || new Set()).has(iso);
+  const pendingVolunteerInfo = (iso) => {
+    const pending = window.__vkVolunteerPendingDates;
+    if (!pending || typeof pending.get !== 'function') return null;
+    return pending.get(iso) || null;
+  };
+  const isVolunteerDate = (iso) => isVolunteerAssignedDate(iso) || Boolean(pendingVolunteerInfo(iso));
+  const shownCount = 8;
+  let selectedIso = '';
   const state = {
     loading: true,
     courseSlug: currentCourseSlug(),
@@ -9513,6 +10052,20 @@ function initPlanner() {
     course: { name: 'Ciudad Real - Playa Park', location: 'Playa Park, Ciudad Real' },
     courseState: { state: 'normal', message: '' },
     statuses: {},
+    otherCourseDates: {},
+  };
+  const otherCourseInfo = (iso) => {
+    const raw = state.otherCourseDates?.[iso];
+    if (!raw) return null;
+    if (typeof raw === 'string') {
+      return { courseSlug: raw, courseName: state.catalog.find((c) => c.slug === raw)?.name || raw };
+    }
+    const courseSlug = String(raw.courseSlug || raw.slug || '').trim();
+    if (!courseSlug) return null;
+    return {
+      courseSlug,
+      courseName: String(raw.courseName || raw.name || state.catalog.find((c) => c.slug === courseSlug)?.name || courseSlug),
+    };
   };
   const effectiveStatus = (iso) => {
     const ds = state.statuses[iso];
@@ -9527,117 +10080,159 @@ function initPlanner() {
     return d.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
   };
   const render = () => {
+    host.hidden = false;
     const planned = readPlanner().filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso));
     const plannedSet = new Set(planned);
     const todayIso = isoDate(new Date());
     const dates = upcomingSaturdays(shownCount).map(isoDate);
-    const extraPlanned = planned.filter((iso) => !dates.includes(iso) && iso >= todayIso);
+    const otherPlannedKeys = Object.keys(state.otherCourseDates || {}).filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso) && iso >= todayIso);
+    const volunteerPendingKeys = [...((window.__vkVolunteerPendingDates && typeof window.__vkVolunteerPendingDates.keys === 'function') ? window.__vkVolunteerPendingDates.keys() : [])]
+      .filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso) && iso >= todayIso);
+    const extraPlanned = [...new Set([...planned, ...otherPlannedKeys, ...volunteerPendingKeys])].filter((iso) => !dates.includes(iso) && iso >= todayIso);
     const allChips = [...new Set([...dates, ...extraPlanned])].sort();
+    const nextIso = dates[0] || allChips[0] || '';
+    const viewIso = (selectedIso && allChips.includes(selectedIso)) ? selectedIso : nextIso;
     const chips = allChips.map((iso) => {
       const d = new Date(`${iso}T12:00:00`);
       const st = effectiveStatus(iso);
-      const cancelled = isBlockedState(st);
-      const warning = isWarningState(st);
-      const flagged = st.state !== 'normal';
-      const on = plannedSet.has(iso) && !cancelled && !isVolunteerDate(iso);
-      const flag = statusLabel(st);
-      const volunteer = isVolunteerDate(iso);
+      const otherInfo = plannedSet.has(iso) ? null : otherCourseInfo(iso);
+      const cancelled = isBlockedState(st) && !otherInfo;
+      const warning = isWarningState(st) && !otherInfo;
+      const flagged = st.state !== 'normal' && !otherInfo;
+      const pendingVol = pendingVolunteerInfo(iso);
+      const volunteerAssigned = isVolunteerAssignedDate(iso);
+      const on = (plannedSet.has(iso) || !!otherInfo) && !cancelled && !isVolunteerDate(iso);
+      const flag = otherInfo ? '' : statusLabel(st);
+      const volunteer = volunteerAssigned || !!pendingVol;
+      const selected = iso === viewIso;
       const wd = d.toLocaleDateString('es-ES', { weekday: 'short' }).replace('.', '');
       const mon = d.toLocaleDateString('es-ES', { month: 'short' }).replace('.', '');
-      return `<button type="button" class="vk-planner-chip${on ? ' is-active' : ''}${cancelled ? ' is-cancelled' : ''}${warning ? ' is-warning' : ''}${volunteer ? ' is-volunteer' : ''}" data-planner-date="${iso}" aria-pressed="${on ? 'true' : 'false'}"${cancelled ? ` aria-disabled="true" title="${esc(flag || 'Cancelada')}"` : volunteer ? ` aria-disabled="true" title="Voluntario"` : flagged ? ` title="${esc(flag)}"` : ''}>
+      const chipTitle = cancelled ? (flag || 'Cancelada') : pendingVol ? 'Voluntariado · Pendiente' : volunteer ? 'Voluntario' : otherInfo ? `En tu plan · ${otherInfo.courseName}` : (on ? (flag ? `${flag} · En tu plan` : 'En tu plan') : flagged ? flag : '');
+      return `<button type="button" class="vk-planner-chip${on ? ' is-active' : ''}${selected ? ' is-selected' : ''}${cancelled ? ' is-cancelled' : ''}${warning ? ' is-warning' : ''}${volunteer ? ' is-volunteer' : ''}${pendingVol ? ' is-volunteer-pending' : ''}" data-planner-date="${iso}" aria-pressed="${selected ? 'true' : 'false'}"${selected ? ' aria-current="date"' : ''}${chipTitle ? ` title="${esc(chipTitle)}"` : ''}>
         <span class="vk-planner-day">${esc(wd)}</span>
         <span class="vk-planner-num">${d.getDate()}</span>
         <span class="vk-planner-mon">${esc(mon)}</span>
-        ${volunteer ? `<span class="vk-planner-flag">Voluntario</span>` : (flag ? `<span class="vk-planner-flag">${esc(flag)}</span>` : '')}
-        ${volunteer ? `<span class="vk-planner-chip-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg></span>` : (on ? `<span class="vk-planner-chip-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span>` : '')}
+        ${pendingVol ? `<span class="vk-planner-flag">Pendiente</span>` : volunteer ? `<span class="vk-planner-flag">Voluntario</span>` : (flag ? `<span class="vk-planner-flag">${esc(flag)}</span>` : '')}
+        ${volunteer ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--volunteer" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>` : (on ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--run" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg></span>` : '')}
       </button>`;
     }).join('');
-    const flaggedIsos = allChips.filter((iso) => effectiveStatus(iso).state !== 'normal');
-    const alerts = flaggedIsos.slice(0, 1).map((iso) => {
-      const st = effectiveStatus(iso);
-      const cancelled = isBlockedState(st);
-      const more = flaggedIsos.length > 1 ? ` <span class="vk-help">· +${flaggedIsos.length - 1} ${flaggedIsos.length === 2 ? 'fecha marcada' : 'fechas marcadas'}</span>` : '';
-      return `<p class="vk-planner-alert${cancelled ? ' is-cancelled' : isWarningState(st) ? ' is-warning' : ''}"><strong>${esc(fmtChipDate(iso))}:</strong> ${esc(statusLabel(st) || 'Aviso')}${st.message ? ` — ${esc(st.message)}` : '.'}${cancelled ? ' No se puede añadir al plan ni al calendario.' : ''}${more}</p>`;
-    }).join('');
     // Volunteer dates show in the volunteer card, so leave them out of the running plan.
-    const plannedFuture = planned.filter((iso) => iso >= todayIso && !isVolunteerDate(iso)).sort();
-    const planRows = plannedFuture.map((iso) => {
-      const st = effectiveStatus(iso);
-      const cancelled = isBlockedState(st);
-      const warning = isWarningState(st);
-      const normal = st.state === 'normal';
-      const volunteer = isVolunteerDate(iso);
-      return `<li class="vk-planner-plan-row${cancelled ? ' is-cancelled' : (warning || volunteer) ? ' is-warning' : ''}">
-        <div class="vk-planner-plan-info">
-          <strong>${esc(fmtChipDate(iso))}</strong>
-          <span class="vk-help">9:00 · ${esc(state.course.name)}${volunteer ? ' · Voluntario (no puedes correr)' : (normal ? '' : ` · ${esc(statusLabel(st) || 'Aviso')}`)}</span>
-        </div>
-        <div class="vk-actions vk-planner-plan-actions">
-          <details class="vk-planner-plan-menu">
-            <summary class="vk-btn vk-btn--sm vk-planner-plan-menu-btn" aria-label="Opciones">…</summary>
-            <div class="vk-planner-plan-menu-panel">
-              ${!cancelled && !volunteer ? `<a class="vk-btn vk-btn--sm" href="${esc(googleCalendarUrl(iso, state.course))}" target="_blank" rel="noopener noreferrer">Google Calendar</a>` : ''}
-              <button type="button" class="vk-btn vk-btn--sm" data-planner-remove="${iso}">Quitar</button>
-            </div>
-          </details>
-        </div>
-      </li>`;
-    }).join('');
-    const courseCatalog = state.catalog.length ? state.catalog : [{ slug: state.courseSlug, name: state.course.name }];
-    const singleCourse = courseCatalog.length <= 1;
-    const courseOptions = courseCatalog      .map((c) => `<option value="${esc(c.slug)}"${c.slug === state.courseSlug ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+    const plannedFuture = [...new Set([...planned, ...otherPlannedKeys])].filter((iso) => iso >= todayIso && !isVolunteerDate(iso)).sort();
+    const courseSlot = $('home-agenda-course');
+    if (courseSlot && (state.catalog.length || !state.loading)) {
+      renderAgendaCourseControl({ catalog: state.catalog, courseSlug: state.courseSlug, courseName: state.course.name });
+    } else if (courseSlot) {
+      courseSlot.hidden = true;
+      courseSlot.innerHTML = '';
+    }
     const planCount = plannedFuture.length;
-    const nextIso = dates[0];
-    const nextSt = nextIso ? effectiveStatus(nextIso) : { state: 'normal', message: '' };
-    const nextNews = state.newsPosts[0];
-    const nextNewsIsListedStatus = nextNews && nextNews.eventDate && allChips.includes(nextNews.eventDate) && effectiveStatus(nextNews.eventDate).state !== 'normal';
-    const plannerNewsHref = `/news/`;
-    const nextAlertHtml = '';
+    const st = viewIso ? effectiveStatus(viewIso) : { state: 'normal', message: '' };
+    const pendingVol = viewIso ? pendingVolunteerInfo(viewIso) : null;
+    const volunteerAssigned = viewIso ? isVolunteerAssignedDate(viewIso) : false;
+    const volunteer = volunteerAssigned || !!pendingVol;
+    const otherInfo = viewIso && !volunteer && !plannedSet.has(viewIso) ? otherCourseInfo(viewIso) : null;
+    const otherCourse = !!otherInfo;
+    const otherCourseSlug = otherInfo?.courseSlug || '';
+    const otherCourseName = otherInfo?.courseName || '';
+    const cancelled = isBlockedState(st) && !otherCourse;
+    const warning = isWarningState(st) && !otherCourse;
+    const flag = otherCourse ? '' : statusLabel(st);
+    const volRole = volunteerAssigned ? (String(window.__vkVolunteerAssignedRoles?.get(viewIso) || '').trim() || 'Voluntario') : '';
+    const volContact = volunteer ? volunteerContactInfo() : { contactEmail: '', contactHref: '' };
+    const volContactLine = volContact.contactEmail
+      ? `contacta con el director de carrera: <a href="${esc(volContact.contactHref)}" data-contact-mailto="1">${esc(volContact.contactEmail)}</a>`
+      : 'contacta con la organización desde <a href="/contact">la página de contacto</a>';
+    const on = viewIso ? ((plannedSet.has(viewIso) || otherCourse) && !cancelled && !volunteer) : false;
+    const stateText = cancelled
+      ? `${flag || 'Cancelada'}${st.message ? ` — ${st.message}` : '.'} No se puede añadir al plan ni al calendario.`
+      : warning
+        ? `${flag || 'Aviso'}${st.message ? ` — ${st.message}` : '.'}`
+        : '';
+    const actionItems = [];
+    if (viewIso && !cancelled && !volunteer) {
+      const calendarCourse = otherCourse ? { name: otherCourseName, location: otherCourseName } : state.course;
+      actionItems.push(`<a class="vk-btn vk-btn--sm" href="${esc(googleCalendarUrl(viewIso, calendarCourse))}" target="_blank" rel="noopener noreferrer">Google Calendar</a>`);
+    }
+    const actionsMenuHtml = actionItems.length
+      ? `<details class="vk-planner-plan-menu"><summary class="vk-btn vk-btn--sm vk-planner-plan-menu-btn" aria-label="Opciones">…</summary><div class="vk-planner-plan-menu-panel">${actionItems.join('')}</div></details>`
+      : '';
+    const attendHtml = viewIso && !cancelled && !volunteer
+      ? `<button type="button" class="vk-planner-attend${on ? ' is-checked' : ''}" role="checkbox" aria-checked="${on ? 'true' : 'false'}" data-planner-toggle="${viewIso}"${otherCourse ? ` title="Quitar de tu plan en ${esc(otherCourseName)}"` : ''}><span class="vk-planner-attend-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span><span>Me apunto a correr</span></button>`
+      : '';
+    const volunteerLinkHtml = viewIso && !cancelled && !volunteer && !on && !otherCourse
+      ? `<a class="vk-btn vk-btn--sm vk-planner-volunteer-link" href="/volunteer?date=${encodeURIComponent(viewIso)}#volunteer-request-section">Quiero ir como voluntario</a>`
+      : '';
+    const volunteerAssignedActionsHtml = volunteerAssigned
+      ? `<span class="vk-help">¿No puedes venir?</span><a class="vk-btn vk-btn--sm" data-contact-mailto="1" href="${esc(volContact.contactHref)}">Contactar con la organización</a>`
+      : '';
+    const detailHtml = viewIso ? `
+      <div class="vk-planner-plan vk-planner-detail${cancelled ? ' is-cancelled' : warning ? ' is-warning' : ''}${pendingVol ? ' vk-planner-detail--pending' : ''}" aria-live="polite">
+        <div class="vk-planner-detail-head">
+          <div class="vk-planner-plan-info">
+            <span class="vk-eyebrow">${volunteer ? 'Voluntariado' : viewIso === nextIso ? 'Próxima quedada' : 'Día seleccionado'}</span>
+            <h3 class="vk-planner-plan-title">${esc(fmtChipDate(viewIso))}</h3>
+            <span class="vk-help">9:00 · ${esc(pendingVol?.courseName || (otherCourse ? otherCourseName : state.course.name))}${volunteer ? '' : (flag ? ` · ${esc(flag)}` : '')}</span>
+          </div>
+          <div class="vk-planner-detail-tools">
+            ${pendingVol ? '<span class="vk-badge vk-badge--pending">Pendiente</span>' : volunteerAssigned ? '<span class="vk-badge">Asignado</span>' : (on ? `<span class="vk-badge vk-planner-count">En tu plan</span>` : '')}
+            ${actionsMenuHtml}
+          </div>
+        </div>
+        ${volunteerAssigned ? `<div class="vk-planner-volunteer-detail">
+          <p class="vk-planner-vol-role"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span><span>Tu rol: <strong>${esc(volRole)}</strong></span></p>
+          <p>Llega a la zona de salida unos 20-30 minutos antes del inicio. ¡Gracias por ayudar!</p>
+          <p class="vk-help">Si necesitas algo, ${volContactLine}.</p>
+        </div>` : pendingVol ? `<div class="vk-planner-volunteer-detail vk-planner-volunteer-detail--pending">
+          <div class="vk-planner-pending-main">
+            <span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>
+            <div class="vk-planner-pending-copy">
+              <p class="vk-planner-vol-role"><strong>Tu solicitud está pendiente de aprobación.</strong></p>
+              <p class="vk-help">El equipo de organización la revisará y te avisará cuando esté confirmada.</p>
+            </div>
+          </div>
+          <div class="vk-planner-pending-actions">
+            <button type="button" class="vk-btn vk-btn--sm" data-planner-vol-cancel="${esc(viewIso)}">Cancelar solicitud</button>
+            <p class="vk-help">Si necesitas algo, ${volContactLine}.</p>
+          </div>
+        </div>` : ''}
+        ${otherCourse ? `<p class="vk-planner-alert">En tu plan: <strong>${esc(otherCourseName)}</strong> este día. Solo puedes apuntarte a una quedada por día.</p>` : ''}
+        ${stateText ? `<p class="vk-planner-alert${cancelled ? ' is-cancelled' : ' is-warning'}">${esc(stateText)}</p>` : ''}
+        ${attendHtml || volunteerLinkHtml || volunteerAssignedActionsHtml ? `<div class="vk-planner-detail-actions${volunteer ? ' is-volunteer' : ''}">${attendHtml}${volunteerLinkHtml}${volunteerAssignedActionsHtml}</div>` : ''}
+      </div>` : '';
     host.innerHTML = `
       <div class="vk-planner-head">
         <div class="vk-planner-heading">
           <p class="vk-eyebrow">¿Te animas?</p>
-          <h2 id="planner-title" class="vk-section-title">¿Te vienes a la próxima?</h2>
+          <h3 id="planner-title" class="vk-section-title">¿Te vienes a la próxima?</h3>
         </div>
-        <div class="vk-planner-head-actions">
-          ${planCount ? `<span class="vk-badge vk-planner-count">${planCount} en tu plan</span>` : ''}
-          <button type="button" class="vk-btn vk-btn--sm vk-btn--subtle" data-planner-add ${shownCount >= 8 ? 'disabled' : ''}>${shownCount >= 8 ? 'Máximo 8 fechas' : 'Ver más fechas'}</button>
-        </div>
+        ${planCount ? `<div class="vk-planner-head-actions"><span class="vk-badge vk-planner-count">${planCount} en tu plan</span></div>` : ''}
       </div>
-      <div class="vk-planner-course-row">
-        ${singleCourse ? `<div class="vk-planner-course-single"><span class="vk-help">Recorrido</span><strong>${esc(state.course.name)}</strong></div>` : `<label class="vk-planner-course-label" for="planner-course">
-          <span class="vk-help">Recorrido</span>
-          <select id="planner-course" aria-label="Elegir recorrido">${courseOptions}</select>
-        </label>`}
-        <a class="vk-help vk-planner-course-link" href="${courseBase(state.courseSlug)}/">Ver recorrido</a>
-      </div>
-      <p class="vk-help vk-planner-hint">Toca un sábado para apuntarte. Si cambias de idea, vuelve a tocarlo.</p>
-      ${nextAlertHtml}
+      <p class="vk-help vk-planner-hint">Toca un sábado para ver los detalles. Desde ahí puedes apuntarte o quitar la fecha de tu plan.</p>
       <div class="vk-planner-strip" role="group" aria-label="Próximos sábados">${chips}</div>
-      ${alerts ? `<div class="vk-planner-alerts">${alerts}</div>` : ''}
-      ${planRows ? `<div class="vk-planner-plan">
-        <h3 class="vk-planner-plan-title">Tu plan</h3>
-        <ul class="vk-planner-plan-list">${planRows}</ul>
-      </div>` : `<div class="vk-planner-plan vk-planner-plan--empty">
-        <h3 class="vk-planner-plan-title">Tu plan</h3>
-        <p class="vk-help">¿Es tu primera vez? Elige un sábado y te esperamos. Toca una fecha para apuntarte.</p>
-      </div>`}`;
+      ${detailHtml}`;
   };
   let loadSeq = 0;
   const load = async () => {
     const seq = ++loadSeq;
     state.courseSlug = currentCourseSlug();
-    try { await fetchCurrentUser(); } catch { /* treat as guest */ }
+    if (!currentUser) {
+      try { await fetchCurrentUser(); } catch { /* treat as guest */ }
+    }
     if (seq !== loadSeq) return;
     if (!currentUser) { host.hidden = true; return; }
     state.loading = true;
     render();
-    const courseSlug = state.courseSlug;
     const catalog = await loadCourseCatalog();
     if (seq !== loadSeq) return;
-    state.catalog = catalog.length ? catalog : [{ slug: courseSlug, name: state.course.name }];
+    state.catalog = catalog.length ? catalog : [{ slug: state.courseSlug, name: state.course.name }];
+    if (!state.catalog.some((c) => c.slug === state.courseSlug)) {
+      state.courseSlug = state.catalog[0].slug;
+      rememberSelectedCourse(state.courseSlug);
+    }
+    const courseSlug = state.courseSlug;
     const selected = state.catalog.find((c) => c.slug === courseSlug);
     if (selected?.name) state.course.name = selected.name;
+    renderAgendaCourseControl({ catalog: state.catalog, courseSlug, courseName: state.course.name });
     const chipIsos = upcomingSaturdays(shownCount).map(isoDate);
     const plannedIsos = readPlanner().filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso));
     const need = [...new Set([...chipIsos, ...plannedIsos])].filter((iso) => !state.statuses[iso]);
@@ -9669,52 +10264,102 @@ function initPlanner() {
     ]);
     if (seq !== loadSeq) return;
     // Sync planner with server (logged-in users) so admin can see "Apuntados".
-    const mine = await loadAttendanceMine(courseSlug);
+    const attendance = await loadAttendanceMine(courseSlug);
     if (seq !== loadSeq) return;
-    if (mine) {
+    const mine = Array.isArray(attendance) ? attendance : (attendance?.dates || []);
+    state.otherCourseDates = attendance?.otherDates || {};
+    if (attendance) {
       const local = readPlanner(courseSlug).filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso));
       const serverSet = new Set(mine);
       const todayIso = isoDate(new Date());
       for (const iso of local) {
-        if (!serverSet.has(iso) && iso >= todayIso) void syncAttendanceIntent(courseSlug, iso, 'POST');
+        if (!serverSet.has(iso) && iso >= todayIso && !state.otherCourseDates[iso]) void syncAttendanceIntent(courseSlug, iso, 'POST');
       }
-      const merged = [...new Set([...mine, ...local.filter((iso) => iso >= todayIso)])].sort();
+      const merged = [...new Set([...mine, ...local.filter((iso) => iso >= todayIso && !state.otherCourseDates[iso])])].sort();
       writePlanner(merged, courseSlug);
     }
     state.loading = false;
     render();
   };
-  host.addEventListener('change', (e) => {
-    if (e.target?.id !== 'planner-course') return;
-    const slug = e.target.value;
-    rememberSelectedCourse(slug);
+  window.__vkOnCourseChange = (slug) => {
+    if (!slug || slug === state.courseSlug) return;
     state.courseSlug = slug;
     state.course = { name: state.catalog.find((c) => c.slug === slug)?.name || 'Recorrido', location: '' };
     state.courseState = { state: 'normal', message: '' };
     state.statuses = {};
+    state.newsPosts = [];
+    state.otherCourseDates = {};
+    renderAgendaCourseControl({ catalog: state.catalog, courseSlug: slug, courseName: state.course.name });
     void load();
+    void loadHomeVolunteerCard();
     void loadHome();
-  });
-  host.addEventListener('click', (e) => {
+  };
+  if (!window.__vkCourseChangeBound) {
+    window.__vkCourseChangeBound = true;
+    window.addEventListener('fkv:course-change', (e) => {
+      if (!$('home-agenda')) return;
+      try { window.__vkOnCourseChange?.(String(e.detail?.slug || '').trim().toLowerCase()); } catch {}
+    });
+  }
+  host.addEventListener('click', async (e) => {
     const chip = e.target.closest('[data-planner-date]');
     if (chip) {
-      const iso = chip.getAttribute('data-planner-date');
+      selectedIso = chip.getAttribute('data-planner-date') || '';
+      render();
+      host.querySelector(`[data-planner-date="${selectedIso}"]`)?.focus({ preventScroll: true });
+      return;
+    }
+    const volCancelBtn = e.target.closest('[data-planner-vol-cancel]');
+    if (volCancelBtn) {
+      const date = volCancelBtn.getAttribute('data-planner-vol-cancel');
+      const info = date ? pendingVolunteerInfo(date) : null;
+      if (!date || !info) return;
+      volCancelBtn.disabled = true;
+      try {
+        const csrf = await getCsrf().catch(() => '');
+        const res = await fetch('/api/5k-verde/volunteer-requests/mine', {
+          method: 'DELETE',
+          credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+          body: JSON.stringify({ courseSlug: info.courseSlug || state.courseSlug, date }),
+        });
+        if (!res.ok) throw new Error('cancel failed');
+        toast(`${fmtChipDate(date)}: solicitud de voluntariado cancelada.`);
+        await loadHomeVolunteerCard();
+        await load();
+      } catch {
+        toast('No se pudo cancelar la solicitud.');
+        render();
+      }
+      return;
+    }
+    const toggleBtn = e.target.closest('[data-planner-toggle]');
+    if (toggleBtn) {
+      const iso = toggleBtn.getAttribute('data-planner-toggle');
       const st = effectiveStatus(iso);
-      if (isVolunteerDate(iso)) {
-        toast(`${fmtChipDate(iso)}: ese día eres voluntario, no puedes apuntarte a correr.`);
+      const otherInfo = iso && !readPlanner().includes(iso) ? otherCourseInfo(iso) : null;
+      if (!iso || isBlockedState(st) || isVolunteerDate(iso)) return;
+      if (otherInfo) {
+        toggleBtn.disabled = true;
+        const ok = await syncAttendanceIntent(otherInfo.courseSlug, iso, 'DELETE');
+        if (ok) {
+          toast(`${fmtChipDate(iso)}: quitado de tu plan en ${otherInfo.courseName}.`);
+          selectedIso = iso;
+          await load();
+        } else {
+          toast('No se pudo quitar la fecha del plan.');
+          render();
+        }
         return;
       }
-      if (isBlockedState(st)) {
-        toast(`${fmtChipDate(iso)}: ${statusLabel(st) || 'Cancelada'}${st.message ? ` — ${st.message}` : '.'}`);
-        return;
-      }
-      if (isWarningState(st)) toast(`${fmtChipDate(iso)}: ${statusLabel(st)}${st.message ? ` — ${st.message}` : '.'}`);
+      selectedIso = iso;
       const list = readPlanner();
       const i = list.indexOf(iso);
       if (i >= 0) list.splice(i, 1); else list.push(iso);
       writePlanner(list);
       void syncAttendanceIntent(state.courseSlug, iso, i >= 0 ? 'DELETE' : 'POST');
       render();
+      host.querySelector(`[data-planner-toggle="${iso}"]`)?.focus({ preventScroll: true });
       return;
     }
     const removeBtn = e.target.closest('[data-planner-remove]');
@@ -9725,11 +10370,6 @@ function initPlanner() {
       render();
       return;
     }
-    if (e.target.closest('[data-planner-add]')) {
-      if (shownCount >= 8) return;
-      shownCount = Math.min(8, shownCount + 1);
-      void load();
-    }
   });
   window.__vkPlannerRefresh = render;
   void load();
@@ -9738,7 +10378,9 @@ function initPlanner() {
 async function loadPersonalHome() {
   const host = $('home-personal');
   if (!host) return;
-  try { await fetchCurrentUser(); } catch { /* treat as guest */ }
+  if (!currentUser) {
+    try { await fetchCurrentUser(); } catch { /* treat as guest */ }
+  }
   if (!currentUser) { host.hidden = true; host.innerHTML = ''; return; }
   host.hidden = false;
   host.innerHTML = skeletonLinesHtml(2) + skeletonTilesHtml(4);
@@ -9793,8 +10435,8 @@ async function loadPersonalHome() {
     const runNext = r.nextMilestone || r.milestone;
     const volNext = r.volunteerNextMilestone || r.volunteerMilestone;
     const milestones = [
-      runs > 0 && runNext ? msLink(runNext, {}, r.milestone && !r.nextMilestone ? 'Hito completado' : `Próximo hito: ${runNext} quedadas`) : '',
-      volunteerCount > 0 && volNext ? msLink(volNext, { type: 'volunteer' }, r.volunteerMilestone && !r.volunteerNextMilestone ? 'Hito voluntario' : `Próximo hito: ${volNext} voluntariados`) : '',
+      runNext ? msLink(runNext, {}, r.milestone && !r.nextMilestone ? 'Hito completado' : `Próximo hito: ${runNext} quedadas`) : '',
+      volNext ? msLink(volNext, { type: 'volunteer' }, r.volunteerMilestone && !r.volunteerNextMilestone ? 'Hito voluntario' : `Próximo hito: ${volNext} voluntariados`) : '',
     ].filter(Boolean).join('');
     host.hidden = false;
     host.innerHTML = `
@@ -9907,9 +10549,11 @@ async function renderUpcomingActivities() {
   const planned = new Set(readPlanner().filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= today));
   try {
     const att = await loadAttendanceMine(slug);
-    for (const d of (Array.isArray(att) ? att : [])) {
+    const attDates = Array.isArray(att) ? att : (att?.dates || []);
+    const otherDates = att?.otherDates || {};
+    for (const d of attDates) {
       const key = String(d || '').slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(key) && key >= today) planned.add(key);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(key) && key >= today && !otherDates[key]) planned.add(key);
     }
   } catch {}
   const runDates = [...planned].sort();
@@ -9965,6 +10609,27 @@ function renderMilestoneCatalog() {
   volHost.innerHTML = milestones.map((n) => milestoneBadge(n, { className: 'vk-milestone--lg', type: 'volunteer' })).join('');
 }
 
+const CHALLENGE_ICON_PATHS = {
+  tourist: '<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15"/><path d="M15 6v15"/>',
+  'tourist-streak': '<path d="M4 19c2-6 6-3 8-7s3-7 8-8"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="4" r="1.5"/>',
+  regular: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="M9 16l2 2 4-4"/>',
+  constant: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+  'pr-hunter': '<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',
+  'easy-pace': '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/>',
+  'sub-30': '<path d="M12 14l4-4"/><path d="M3.34 17a10 10 0 1 1 17.32 0"/>',
+  halloween: '<path d="M12 7c-4-2-8 1-8 5s3 8 8 8 8-4 8-8-4-7-8-5z"/><path d="M12 7V4"/><path d="M9 12h.01"/><path d="M15 12h.01"/><path d="M9 16c1.5 1 4.5 1 6 0"/>',
+  christmas: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8"/><path d="M12 8v13"/><path d="M12 8c-1.5-3-5-3-5-1s2 1 5 1zm0 0c1.5-3 5-3 5-1s-2 1-5 1z"/>',
+  summer: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
+  'volunteer-25': '<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>',
+  'volunteer-roles': '<path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="M2 12l10 5 10-5"/><path d="M2 17l10 5 10-5"/>',
+  'volunteer-ratio': '<path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
+  'volunteer-tourist': '<path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+};
+function challengeIcon(id) {
+  const paths = CHALLENGE_ICON_PATHS[id] || '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>';
+  return `<span class="vk-challenge-icon" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24">${paths}</svg></span>`;
+}
+
 async function loadChallenges() {
   const host = $('challenges-list');
   if (!host) return;
@@ -9977,7 +10642,7 @@ async function loadChallenges() {
     host.innerHTML = list.length ? list.map((c) => {
       const valueText = c.unit === '%' ? `${c.value}%` : `${c.value} / ${c.target}`;
       return `<article class="vk-challenge-card${c.done ? ' is-done' : ''}">
-        <div class="vk-challenge-head"><h2>${esc(c.title)}</h2><span class="vk-challenge-pct">${c.percent}%</span></div>
+        <div class="vk-challenge-head"><div class="vk-challenge-title">${challengeIcon(c.id)}<h2>${esc(c.title)}</h2></div><span class="vk-challenge-pct">${c.percent}%</span></div>
         <p class="vk-help">${esc(c.description)}</p>
         <div class="vk-progress-bar" role="progressbar" aria-label="${esc(c.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${c.percent}"><span style="width:${c.percent}%"></span></div>
         <p class="vk-help vk-challenge-meta">${esc(valueText)}${c.done ? ' · Completado' : ''}</p>
@@ -10149,66 +10814,53 @@ let _homeVolData = null;
 let _homeVolBound = false;
 function renderHomeVolunteerCard() {
   const host = $('home-volunteer');
-  if (!host || !_homeVolData) return;
-  const icon = '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>';
-  if (_homeVolData.type === 'assigned') {
-    const rows = _homeVolData.assigned.slice(0, 2)
-      .map((a) => volunteerAssignedRowHtml({ date: a.date, role: a.role, course: _homeVolData.course || '', isOpen: _homeVolExpanded.has(a.date), idPrefix: 'home-vol-detail' }))
-      .join('');
-    host.innerHTML = `
-      <div class="vk-home-head">
-        <div>
-          <p class="vk-eyebrow">Voluntariado</p>
-          <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true">${icon}</span>Tu próxima quedada como voluntario</h2>
-        </div>
-        <div class="vk-home-quick">
-          <a class="vk-btn vk-btn--sm" href="/volunteer">Ver todas mis quedadas</a>
-        </div>
-      </div>
-      <ul class="vk-volunteer-status-list">${rows}</ul>`;
-  } else {
-    host.innerHTML = `
-      <div class="vk-home-head">
-        <div>
-          <p class="vk-eyebrow">Voluntariado</p>
-          <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true">${icon}</span>Echa una mano</h2>
-        </div>
-        <div class="vk-home-quick">
-          <a class="vk-btn vk-btn--sm vk-btn-primary" href="/volunteer">Apuntarme a una quedada</a>
-        </div>
-      </div>
-      <p class="vk-help">Todavía no tienes ninguna quedada asignada como voluntario. Elige una fecha en Voluntariado.</p>`;
+  if (!host || !_homeVolData || _homeVolData.type !== 'assigned') {
+    if (host) { host.hidden = true; host.innerHTML = ''; }
+    return;
   }
+  const icon = '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
+  const rows = _homeVolData.assigned.slice(0, 2)
+    .map((a) => volunteerAssignedRowHtml({ date: a.date, role: a.role, course: _homeVolData.course || '', isOpen: _homeVolExpanded.has(a.date), idPrefix: 'home-vol-detail' }))
+    .join('');
+  host.innerHTML = `
+    <div class="vk-home-head">
+      <div>
+        <p class="vk-eyebrow">Voluntariado</p>
+        <h3 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true">${icon}</span>Tu próxima quedada como voluntario</h3>
+      </div>
+      <div class="vk-home-quick">
+        <a class="vk-btn vk-btn--sm" href="/volunteer">Ver todas mis quedadas</a>
+      </div>
+    </div>
+    <ul class="vk-volunteer-status-list">${rows}</ul>`;
   host.hidden = false;
 }
 async function loadHomeVolunteerCard() {
   const host = $('home-volunteer');
-  if (!host) return;
+  const resetVolunteerGlobals = () => {
+    window.__vkVolunteerAssignedDates = new Set();
+    window.__vkVolunteerAssignedRoles = new Map();
+    window.__vkVolunteerPendingDates = new Map();
+  };
   if (!currentUser) {
     _homeVolData = null;
-    host.hidden = true;
-    host.innerHTML = '';
-    window.__vkVolunteerAssignedDates = new Set();
+    if (host) { host.hidden = true; host.innerHTML = ''; }
+    resetVolunteerGlobals();
     try { window.__vkPlannerRefresh?.(); } catch {}
     return;
   }
-  if (currentUser.isVolunteer && !host.childElementCount) {
-    host.hidden = false;
-    host.innerHTML = `
-      <div class="vk-home-head">
-        <div>
-          <p class="vk-eyebrow">Voluntariado</p>
-          <h2 class="vk-section-title">Voluntariado</h2>
-        </div>
-      </div>${skeletonLinesHtml(2)}`;
-  }
   const myId = String(currentUser?.runnerId || '').trim().toLowerCase();
+  const slug = currentCourseSlug();
   try {
-    const data = await fetchJson(`/api/5k-verde/volunteer-roster?courseSlug=${encodeURIComponent(currentCourseSlug())}`);
+    clearFetchJsonCache('/api/5k-verde/volunteer-requests/mine');
+    const [data, reqData, catalog] = await Promise.all([
+      fetchJson(`/api/5k-verde/volunteer-roster?courseSlug=${encodeURIComponent(slug)}`).catch(() => null),
+      fetchJson(`/api/5k-verde/volunteer-requests/mine?courseSlug=${encodeURIComponent(slug)}`, { credentials: 'same-origin' }).catch(() => null),
+      loadCourseCatalog().catch(() => []),
+    ]);
     const today = isoDate(new Date());
     const assigned = [];
-    const catalog = await loadCourseCatalog();
-    const courseName = catalog.find((c) => c.slug === currentCourseSlug())?.name || 'Ciudad Real - Playa Park';
+    const courseName = catalog.find((c) => c.slug === slug)?.name || 'Ciudad Real - Playa Park';
     for (const item of (Array.isArray(data?.dates) ? data.dates : [])) {
       const date = String(item?.date || '').slice(0, 10);
       if (!date || date < today) continue;
@@ -10216,18 +10868,37 @@ async function loadHomeVolunteerCard() {
       const mine = myId ? vols.find((v) => String(v?.runnerId || '').trim().toLowerCase() === myId) : null;
       if (mine) assigned.push({ date, role: String(mine.role || '').trim() });
     }
-    if (assigned.length) {
-      assigned.sort((a, b) => a.date.localeCompare(b.date));
-      _homeVolData = { type: 'assigned', assigned, course: courseName };
-    } else if (currentUser?.isVolunteer) {
-      _homeVolData = { type: 'invite' };
-    } else {
-      _homeVolData = null;
-      host.hidden = true;
-      host.innerHTML = '';
-      return;
+    const pending = new Map();
+    for (const r of (Array.isArray(reqData?.requests) ? reqData.requests : [])) {
+      const date = String(r?.date || '').slice(0, 10);
+      if (!date || date < today || r?.status !== 'pending') continue;
+      pending.set(date, {
+        status: 'pending',
+        courseSlug: slug,
+        courseName,
+        note: String(r?.note || '').trim(),
+        reviewNote: String(r?.reviewNote || '').trim(),
+      });
     }
-    if (!_homeVolBound) {
+    const assignedDates = new Set(assigned.map((a) => a.date));
+    for (const [key, conflict] of Object.entries(reqData?.conflicts || {})) {
+      const date = String(key || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < today) continue;
+      if (!conflict || conflict.type !== 'volunteer_request') continue;
+      if (pending.has(date) || assignedDates.has(date)) continue;
+      const otherSlug = String(conflict.courseSlug || '').trim();
+      pending.set(date, {
+        status: 'pending',
+        courseSlug: otherSlug || slug,
+        courseName: catalog.find((c) => c.slug === otherSlug)?.name || otherSlug || courseName,
+      });
+    }
+    assigned.sort((a, b) => a.date.localeCompare(b.date));
+    _homeVolData = assigned.length ? { type: 'assigned', assigned, course: courseName } : null;
+    window.__vkVolunteerAssignedDates = new Set(assignedDates);
+    window.__vkVolunteerAssignedRoles = new Map(assigned.map((a) => [a.date, String(a.role || '').trim()]));
+    window.__vkVolunteerPendingDates = pending;
+    if (host && !_homeVolBound) {
       _homeVolBound = true;
       host.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-vol-toggle]');
@@ -10238,26 +10909,46 @@ async function loadHomeVolunteerCard() {
         renderHomeVolunteerCard();
       });
     }
-    const _assignedDates = (_homeVolData?.type === 'assigned') ? _homeVolData.assigned.map((a) => a.date) : [];
-    window.__vkVolunteerAssignedDates = new Set(_assignedDates);
-    renderHomeVolunteerCard();
+    if (host) {
+      if (_homeVolData) {
+        host.hidden = false;
+        renderHomeVolunteerCard();
+      } else {
+        host.hidden = true;
+        host.innerHTML = '';
+      }
+    }
     try { window.__vkPlannerRefresh?.(); } catch {}
   } catch {
     _homeVolData = null;
-    host.hidden = true;
-    host.innerHTML = '';
-    window.__vkVolunteerAssignedDates = new Set();
+    if (host) { host.hidden = true; host.innerHTML = ''; }
+    resetVolunteerGlobals();
     try { window.__vkPlannerRefresh?.(); } catch {}
   }
 }
 
+async function updateVolunteerCourseLabels() {
+  const ids = ['volunteer-roster-course', 'volunteer-request-course'];
+  if (!ids.some((id) => $(id))) return;
+  const slug = currentCourseSlug();
+  let catalog = [];
+  try { catalog = await loadCourseCatalog(); } catch { catalog = []; }
+  const name = catalog.find((c) => c.slug === slug)?.name || 'Ciudad Real - Playa Park';
+  for (const id of ids) {
+    const el = $(id);
+    if (el) el.textContent = `Recorrido: ${name}`;
+  }
+}
 async function loadVolunteerRoster() {
+  void updateVolunteerCourseLabels();
   const host = $('volunteer-roster');
   const section = $('volunteer-roster-section');
   if (!host || !section) return;
   if (!host.innerHTML.trim()) { host.innerHTML = skeletonCardsHtml(3); section.hidden = false; }
   try {
-    const data = await fetchJson('/api/5k-verde/volunteer-roster');
+    const slug = currentCourseSlug();
+    clearFetchJsonCache(`/api/5k-verde/volunteer-roster?courseSlug=${encodeURIComponent(slug)}`);
+    const data = await fetchJson(`/api/5k-verde/volunteer-roster?courseSlug=${encodeURIComponent(slug)}`);
     const dates = Array.isArray(data.dates) ? data.dates : [];
     if (!dates.length) { section.hidden = true; return; }
     const datesWithPeople = dates.filter((d) => Array.isArray(d.volunteers) && d.volunteers.length);
@@ -10301,6 +10992,55 @@ async function loadVolunteerRoster() {
   }
 }
 
+function initVolunteerRolePrefill() {
+  const cards = document.querySelectorAll('.vk-vol-role');
+  if (!cards.length) return;
+  const notesByRole = {
+    'Cronometrador': 'Puedo ayudar con cronometraje',
+    'Escáner': 'Puedo ayudar con el escáner',
+    'Meta': 'Puedo ayudar en meta',
+    'Revisión del recorrido': 'Puedo ayudar con la revisión del recorrido',
+    'Logística': 'Puedo ayudar con logística',
+    'Pacer': 'Puedo ayudar como pacer',
+  };
+  const applyRole = (card) => {
+    const note = $('volunteer-request-note');
+    if (!note) return;
+    const role = String(card.querySelector('h3')?.textContent || '').trim();
+    const phrase = notesByRole[role] || (role ? `Puedo ayudar como ${role.toLowerCase()}` : '');
+    if (!phrase) return;
+    const auto = String(note.dataset.autoNote || '');
+    const current = String(note.value || '').trim();
+    let next = phrase;
+    if (current && current !== auto) {
+      next = current.toLowerCase().includes(phrase.toLowerCase()) ? current : `${current} · ${phrase}`;
+    }
+    note.value = next.slice(0, 280);
+    note.dataset.autoNote = phrase;
+    cards.forEach((c) => c.classList.toggle('is-selected', c === card));
+    const section = $('volunteer-request-section');
+    if (section && !section.hidden) {
+      note.focus({ preventScroll: true });
+      note.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
+  cards.forEach((card) => {
+    if (!card.hasAttribute('role')) card.setAttribute('role', 'button');
+    if (!card.hasAttribute('tabindex')) card.setAttribute('tabindex', '0');
+    const role = String(card.querySelector('h3')?.textContent || '').trim();
+    if (role) card.setAttribute('aria-label', `Añadir a la nota: ${notesByRole[role] || role}`);
+    if (card.dataset.vkVolRoleBound === '1') return;
+    card.dataset.vkVolRoleBound = '1';
+    card.addEventListener('click', () => applyRole(card));
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        applyRole(card);
+      }
+    });
+  });
+}
+
 async function initVolunteerRequest() {
   const section = $('volunteer-request-section');
   const form = $('volunteer-request-form');
@@ -10318,6 +11058,8 @@ async function initVolunteerRequest() {
 
   const dates = upcomingSaturdays(8).map(isoDate).filter((d) => d >= new Date().toISOString().slice(0, 10));
   const selected = new Set();
+  const requestedDate = String(new URLSearchParams(location.search).get('date') || '').slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(requestedDate) && dates.includes(requestedDate)) selected.add(requestedDate);
   const expandedDates = new Set();
   let countsByDate = new Map();
   let assignedDates = new Set();
@@ -10325,6 +11067,7 @@ async function initVolunteerRequest() {
   let mineByDate = new Map();
   let mineNoteByDate = new Map();
   let statusByDate = new Map();
+  let conflictsByDate = new Map();
   const myId = String(currentUser?.runnerId || '').trim().toLowerCase();
 
   async function loadData() {
@@ -10334,6 +11077,7 @@ async function initVolunteerRequest() {
     mineByDate = new Map();
     mineNoteByDate = new Map();
     statusByDate = new Map();
+    conflictsByDate = new Map();
     clearFetchJsonCache('/api/5k-verde/volunteer-requests/mine');
     clearFetchJsonCache('/api/5k-verde/volunteer-roster');
     try {
@@ -10359,6 +11103,10 @@ async function initVolunteerRequest() {
         mineByDate.set(key, String(r?.status || 'pending'));
         if (r?.reviewNote) mineNoteByDate.set(key, String(r.reviewNote));
       }
+      for (const [key, conflict] of Object.entries(mine?.conflicts || {})) {
+        const date = String(key || '').slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(date) && conflict) conflictsByDate.set(date, conflict);
+      }
     } catch {}
     try {
       const st = await fetchJson(`/api/5k-verde/news?courseSlug=${encodeURIComponent(currentCourseSlug())}`);
@@ -10375,17 +11123,32 @@ async function initVolunteerRequest() {
       const count = countsByDate.get(d) || 0;
       const mine = mineByDate.get(d) || '';
       const assigned = assignedDates.has(d);
-      const isSelected = selected.has(d);
+      const conflict = conflictsByDate.get(d);
+      const conflictType = typeof conflict === 'string' ? conflict : (conflict?.type || '');
+      const running = conflictType === 'running';
+      const conflictVolunteer = conflictType === 'volunteer';
+      const conflictVolunteerRequest = conflictType === 'volunteer_request';
+      const blocked = Boolean(conflictType);
+      const isSelected = selected.has(d) && !blocked;
       const flags = [];
-      if (assigned) flags.push('Asignado');
+      if (running) flags.push('Corriendo');
+      else if (assigned) flags.push('Asignado');
+      else if (conflictVolunteer) flags.push('Voluntario');
       else if (mine === 'accepted') flags.push('Retirada');
-      else if (mine === 'pending') flags.push('Pendiente');
+      else if (mine === 'pending' || conflictVolunteerRequest) flags.push('Pendiente');
       else if (mine === 'declined') flags.push('Rechazada');
       flags.push(`${count} vol.`);
-      const removed = !assigned && mine === 'accepted';
-      const isPending = !assigned && mine === 'pending';
-      const isDeclined = !assigned && mine === 'declined';
-      return `<button type="button" class="vk-planner-chip${isSelected ? ' is-active' : ''}${assigned ? ' is-confirmed' : ''}${removed ? ' is-warning' : ''}${isPending ? ' is-pending' : ''}${isDeclined ? ' is-warning' : ''}" data-vol-request-date="${esc(d)}" aria-pressed="${isSelected ? 'true' : 'false'}">
+      const removed = !assigned && mine === 'accepted' && !blocked;
+      const isPending = !assigned && mine === 'pending' && !blocked;
+      const isDeclined = !assigned && mine === 'declined' && !blocked;
+      const conflictTitle = running
+        ? 'Ese día ya vas a correr. No puedes apuntarte como voluntario.'
+        : conflictVolunteer
+          ? 'Ese día ya eres voluntario. No puedes apuntarte a otra quedada.'
+          : conflictVolunteerRequest
+            ? 'Ese día ya tienes una solicitud de voluntariado en otro recorrido.'
+            : '';
+      return `<button type="button" class="vk-planner-chip${isSelected ? ' is-active' : ''}${assigned ? ' is-confirmed' : ''}${removed ? ' is-warning' : ''}${isPending ? ' is-pending' : ''}${isDeclined ? ' is-warning' : ''}${blocked ? ' is-blocked' : ''}" data-vol-request-date="${esc(d)}" aria-pressed="${isSelected ? 'true' : 'false'}"${blocked ? ` disabled aria-disabled="true" title="${esc(conflictTitle)}"` : ''}>
         <span class="vk-planner-day">${esc(wd)}</span>
         <span class="vk-planner-num">${dt.getDate()}</span>
         <span class="vk-planner-mon">${esc(mon)}</span>
@@ -10428,6 +11191,7 @@ async function initVolunteerRequest() {
   }
 
   await loadData();
+  for (const d of [...selected]) if (conflictsByDate.has(d)) selected.delete(d);
   render();
 
   datesHost.addEventListener('click', (e) => {
@@ -10435,6 +11199,7 @@ async function initVolunteerRequest() {
     if (!btn) return;
     const d = String(btn.getAttribute('data-vol-request-date') || '');
     if (!d) return;
+    if (conflictsByDate.has(d)) return;
     // allow toggling selection; assigned/pending are still selectable to re-request/change? keep simple: toggle
     if (selected.has(d)) selected.delete(d); else selected.add(d);
     render();
@@ -10498,7 +11263,13 @@ async function initVolunteerRequest() {
       await loadData();
       render();
     } catch (err) {
-      if (msg) msg.textContent = err?.message === 'VOLUNTEER_ONLY' ? 'Solo los voluntarios pueden solicitar quedadas.' : 'No se pudo enviar la solicitud.';
+      const submitErrors = {
+        VOLUNTEER_ONLY: 'Solo los voluntarios pueden solicitar quedadas.',
+        ALREADY_RUNNING: 'Ese día ya vas a correr. No puedes apuntarte como voluntario.',
+        ALREADY_VOLUNTEER: 'Ese día ya eres voluntario. No puedes apuntarte a otra quedada.',
+        VOLUNTEER_REQUEST_OTHER_COURSE: 'Ese día ya tienes una solicitud de voluntariado en otro recorrido.',
+      };
+      if (msg) msg.textContent = submitErrors[err?.message] || 'No se pudo enviar la solicitud.';
       const submitBtn = form.querySelector('button[type="submit"]');
       if (submitBtn) submitBtn.disabled = selected.size === 0;
     }
@@ -10716,7 +11487,7 @@ async function loadAdminVolunteerRequests() {
           }
 
           await loadAdminVolunteerRequests();
-          if (status === 'accepted') { void loadAdminRoster(); void loadAdminVolunteers(); }
+          if (status === 'accepted') { void loadAdminRoster(); void loadAdminVolunteers(); void loadAdminCourseSummary(true); }
           toast(status === 'accepted' ? 'Solicitud aceptada. Voluntario añadido al equipo/roster.' : 'Solicitud rechazada.');
         } catch {
           btn.disabled = false;
@@ -11218,6 +11989,7 @@ async function loadAdminRoster() {
         await loadAdminRoster();
         window.scrollTo({ top: scrollY, left: 0, behavior: 'instant' });
         void loadAuditLogs();
+        void loadAdminCourseSummary(true);
       } catch { toast('No se pudo quitar del roster.'); }
     }));
   } catch {
@@ -11259,7 +12031,15 @@ document.querySelectorAll('[data-admin-tab]').forEach((btn) => {
   });
 });
 try { const savedAdminTab = localStorage.getItem('fkv_admin_tab'); if (savedAdminTab) activateAdminTab(savedAdminTab, false, false); } catch {}
+// Use the cached UI snapshot before the session check finishes, so returning users do not
+// see the guest header and guest sections flash on every reload.
+const _uiAuthSnap = readUiAuthSnapshot();
+if (_uiAuthSnap) {
+  currentUser = _uiAuthSnap;
+  applyAuthUi(true);
+}
 populateStaticVolunteerRolePickers();
+initVolunteerRolePrefill();
 bindAuth();
 bindField();
 loadHome();
@@ -11274,12 +12054,17 @@ loadEventDetail();
 loadRunner();
 loadCourse();
 loadCourses();
+syncCourseNavLinks();
 initCollapsibleSections();
 loadNews();
 updateAccountNav().then(() => { try { initVolunteerRequest(); } catch {} });
 loadProfile();
 loadFooter();
 loadVolunteerRoster();
+window.addEventListener('focus', () => {
+  const host = $('header-course-picker');
+  if (currentUser && host && !host.hidden) void refreshHeaderCourseData();
+});
 
 // Collapsible sections persistence
 function initCollapsibleSections() {
@@ -11312,6 +12097,7 @@ function initCollapsibleSections() {
 // ---- SPA navigation: swap only <main> content to avoid header flash ----
 function _runInit() {
   try { bindAuth(); } catch (e) {}
+  try { initVolunteerRolePrefill(); } catch (e) {}
   try { loadHome(); } catch (e) {}
   try { loadPersonalHome(); } catch (e) {}
   try { initPlanner(); } catch (e) {}

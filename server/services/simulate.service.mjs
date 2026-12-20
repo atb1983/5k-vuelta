@@ -7,6 +7,7 @@ import { simulatedCoursesRepo } from '../repositories/simulated-courses.repo.mjs
 import { eventsRepo } from '../repositories/events.repo.mjs';
 
 export const SIMULATED_RUNNERS = [
+  // Standard demo profiles with complete data and milestone base runs.
   { runnerId: 'SIM01', firstName: 'Ana', lastName: 'Simulada', club: 'Cirineos', gender: 'Female', birthYear: 1990, baseRuns: 9, basePbSeconds: 1050 },
   { runnerId: 'SIM02', firstName: 'Ben', lastName: 'Simulado', club: 'Ciudad Real Running', gender: 'Male', birthYear: 1985, baseRuns: 24, basePbSeconds: 1250 },
   { runnerId: 'SIM03', firstName: 'Carla', lastName: 'Simulada', club: 'Cirineos', gender: 'Female', birthYear: 1978, baseRuns: 49, basePbSeconds: 1290 },
@@ -15,6 +16,16 @@ export const SIMULATED_RUNNERS = [
   { runnerId: 'SIM06', firstName: 'Fran', lastName: 'Simulado', club: '', gender: 'Male', birthYear: 2008, baseRuns: 249, basePbSeconds: 1550 },
   { runnerId: 'SIM07', firstName: 'Gloria', lastName: 'Simulada', club: 'Cirineos', gender: 'Female', birthYear: 1965, baseRuns: 499, basePbSeconds: 1700 },
   { runnerId: 'SIM08', firstName: 'Hugo', lastName: 'Simulado', club: 'Ciudad Real Running', gender: 'Male', birthYear: 2000, baseRuns: 0, basePbSeconds: null },
+  // Edge cases: duplicate name, long/accented name, symbols and emoji, missing
+  // name/gender/age, hidden name and a young runner.
+  { runnerId: 'SIM09', firstName: 'Ana', lastName: 'Simulada', club: 'Cirineos', gender: 'Female', birthYear: 1990, baseRuns: 3, basePbSeconds: 1080 },
+  { runnerId: 'SIM10', firstName: "María-José de la O'Connor", lastName: 'Fernández-Ñúñez Villanueva del Prado y Sierra', club: 'Club Ñandú', gender: 'Female', birthYear: 1982, baseRuns: 12, basePbSeconds: 1320 },
+  { runnerId: 'SIM11', firstName: 'Runner 🌱 <Test>', lastName: 'A&B "Quotes" O\'Neil', club: '', gender: 'Other', birthYear: 1992, baseRuns: 1, basePbSeconds: null },
+  { runnerId: 'SIM12', firstName: '', lastName: '', club: '', gender: '', birthYear: null, baseRuns: 0, basePbSeconds: null },
+  { runnerId: 'SIM13', firstName: 'SoloNombre', lastName: '', club: '', gender: '', birthYear: null, baseRuns: 0, basePbSeconds: null },
+  { runnerId: 'SIM14', firstName: '', lastName: 'SoloApellido', club: '', gender: 'Female', birthYear: null, baseRuns: 2, basePbSeconds: null },
+  { runnerId: 'SIM15', firstName: 'Privado', lastName: 'Simulado', showFullName: false, club: 'Cirineos', gender: 'Male', birthYear: 1988, baseRuns: 5, basePbSeconds: 1200 },
+  { runnerId: 'SIM16', firstName: 'Peque', lastName: 'Simulado', club: '', gender: 'Male', birthYear: 2018, baseRuns: 0, basePbSeconds: null },
 ];
 
 // Volunteer simulation IDs use the SIMV prefix so the admin QR simulator can
@@ -50,7 +61,7 @@ export async function seedSimulatedRunners() {
       passwordHash,
       firstName: profile.firstName,
       lastName: profile.lastName,
-      showFullName: true,
+      showFullName: profile.showFullName !== false,
       club: profile.club,
       gender: profile.gender,
       birthYear: profile.birthYear,

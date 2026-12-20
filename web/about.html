@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="La Vuelta Verde">
 <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/css/fivek-verde.css">
-  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){}document.documentElement.dataset.auth='guest';})();</script>
+  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){}document.documentElement.dataset.auth=(function(){try{return localStorage.getItem('fkv_ui_auth')==='1'?'user':'guest';}catch(e){return 'guest';}})();})();</script>
 </head><body>
 <a class="vk-skip" href="#main">Saltar al contenido</a>
 <header class="vk-header">
@@ -219,14 +219,14 @@
       <li>Menores de 11 años deben ir acompañados por un adulto responsable.</li>
       <li>Respeta el entorno, a otras personas usuarias del camino y a los vecinos.</li>
     </ul>
-    <div class="vk-actions"><a class="vk-btn" href="/safeguarding"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>Protección y salvaguarda</a><a class="vk-btn" href="/volunteer"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>Quiero ser voluntario</a></div>
+    <div class="vk-actions"><a class="vk-btn" href="/safeguarding"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>Protección y salvaguarda</a><a class="vk-btn" href="/volunteer"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Quiero ser voluntario</a></div>
   </section>
 
   <section class="vk-card vk-cta-card">
     <p class="vk-eyebrow">¿Te vienes?</p>
     <h2>Nos vemos el sábado</h2>
     <p class="vk-help">Ven el sábado a las 9:00. Si quieres guardar tu historial, regístrate y lleva tu QR; si no, también puedes compartir tu tiempo después.</p>
-    <div class="vk-actions"><a class="vk-btn vk-btn-primary" href="/register"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>Crear cuenta</a><a class="vk-btn" href="/courses"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15"/><path d="M15 6v15"/></svg>Ver recorridos</a></div>
+    <div class="vk-actions"><a class="vk-btn vk-btn-primary vk-guest-only" href="/register"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>Crear cuenta</a><a class="vk-btn vk-btn-primary vk-user-only" href="/#home-agenda" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg>Apúntame para correr</a><a class="vk-btn vk-user-only" href="/volunteer#volunteer-request-section" hidden>Apúntame como voluntario</a><a class="vk-btn" href="/courses"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15"/><path d="M15 6v15"/></svg>Ver recorridos</a></div>
   </section>
 </main>
 

@@ -76,7 +76,8 @@ export function buildRunnerStats({ user, events = [], volunteerEvents = [], cour
   }
   volunteerHistory.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-  const totalRuns = Number(user.totalRuns || history.length || 0);
+  // Milestones count every course: stored aggregate and public history are combined.
+  const totalRuns = Math.max(Number(user.totalRuns || 0), history.length);
   const nextRun = nextMilestone(totalRuns);
   const volunteerCount = Math.max(Number(user.volunteerCount || 0), volunteerHistory.length);
   const volunteerRoles = Array.isArray(user.volunteerRoles) && user.volunteerRoles.length

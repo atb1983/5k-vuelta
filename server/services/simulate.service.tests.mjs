@@ -17,13 +17,38 @@ import { simulatedCoursesRepo } from '../repositories/simulated-courses.repo.mjs
 import { eventsRepo } from '../repositories/events.repo.mjs';
 
 test('simulated runners include gender, age, club and milestone base runs', () => {
-  assert.equal(SIMULATED_RUNNERS.length, 8);
+  assert.equal(SIMULATED_RUNNERS.length, 16);
   assert.ok(SIMULATED_RUNNERS.some((r) => r.gender === 'Female'));
   assert.ok(SIMULATED_RUNNERS.some((r) => r.gender === 'Male'));
-  assert.ok(SIMULATED_RUNNERS.every((r) => Number.isInteger(r.birthYear) && r.birthYear >= 1900));
   const totals = SIMULATED_RUNNERS.map((r) => r.baseRuns + 1);
   for (const milestone of [10, 25, 50, 100, 250, 500]) assert.ok(totals.includes(milestone));
   assert.ok(totals.includes(1));
+});
+
+test('simulated runners cover edge cases and stay within profile limits', () => {
+  const ids = SIMULATED_RUNNERS.map((r) => r.runnerId);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(ids.every((id) => /^SIM\d{2}$/.test(id)));
+  // Allowed model values for optional profile fields.
+  assert.ok(SIMULATED_RUNNERS.every((r) => ['Male', 'Female', 'Other', ''].includes(r.gender)));
+  assert.ok(SIMULATED_RUNNERS.every((r) => r.birthYear === null || (Number.isInteger(r.birthYear) && r.birthYear >= 1900 && r.birthYear <= 2100)));
+  assert.ok(SIMULATED_RUNNERS.every((r) => String(r.firstName || '').length <= 60 && String(r.lastName || '').length <= 60));
+  // Duplicate full name with another runner.
+  const names = SIMULATED_RUNNERS.map((r) => `${r.firstName} ${r.lastName}`.trim());
+  assert.ok(names.some((name, index) => name && names.indexOf(name) !== index));
+  // Weird names: accents, long text, symbols and emoji.
+  assert.ok(SIMULATED_RUNNERS.some((r) => /[ñÑáéíóúü'-]/.test(`${r.firstName}${r.lastName}`)));
+  assert.ok(SIMULATED_RUNNERS.some((r) => /[<>&"🌱]/.test(`${r.firstName}${r.lastName}`)));
+  assert.ok(SIMULATED_RUNNERS.some((r) => `${r.firstName}${r.lastName}`.length > 20));
+  // Missing profile data.
+  assert.ok(SIMULATED_RUNNERS.some((r) => !r.firstName && !r.lastName && !r.gender && r.birthYear === null));
+  assert.ok(SIMULATED_RUNNERS.some((r) => !!r.firstName && !r.lastName && !r.gender && r.birthYear === null));
+  assert.ok(SIMULATED_RUNNERS.some((r) => !r.firstName && !!r.lastName && r.birthYear === null));
+  assert.ok(SIMULATED_RUNNERS.some((r) => r.gender === 'Other'));
+  assert.ok(SIMULATED_RUNNERS.some((r) => r.gender === 'Female' && r.birthYear === null));
+  // Hidden full name and young runner.
+  assert.ok(SIMULATED_RUNNERS.some((r) => r.showFullName === false));
+  assert.ok(SIMULATED_RUNNERS.some((r) => r.birthYear >= 2010));
 });
 
 test('seedSimulatedRunners upserts demo profiles and refuses real SIM accounts', async () => {
@@ -34,11 +59,14 @@ test('seedSimulatedRunners upserts demo profiles and refuses real SIM accounts',
     usersRepo.findByNormalizedRunnerId = async () => null;
     usersRepo.upsertSimulatedRunner = async (profile) => { saved.push(profile); return profile; };
     const result = await seedSimulatedRunners();
-    assert.equal(result.runners, 8);
-    assert.equal(saved.length, 8);
+    assert.equal(result.runners, SIMULATED_RUNNERS.length);
+    assert.equal(saved.length, SIMULATED_RUNNERS.length);
     assert.ok(saved.every((p) => p.simulated === true && p.normalizedRunnerId === p.runnerId.toLowerCase()));
     assert.ok(saved.every((p) => typeof p.passwordHash === 'string' && p.passwordHash.length > 20));
-    assert.ok(saved.every((p) => p.gender === 'Male' || p.gender === 'Female'));
+    assert.ok(saved.every((p) => ['Male', 'Female', 'Other', ''].includes(p.gender)));
+    assert.ok(saved.every((p) => typeof p.showFullName === 'boolean'));
+    assert.ok(saved.some((p) => p.showFullName === false));
+    assert.ok(saved.some((p) => p.firstName === '' && p.lastName === '' && p.gender === '' && p.birthYear === null));
 
     usersRepo.findByNormalizedRunnerId = async () => ({ runnerId: 'SIM01', simulated: false });
     await assert.rejects(() => seedSimulatedRunners(), (err) => err.code === 'SIM_ID_CONFLICT');

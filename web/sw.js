@@ -1,4 +1,4 @@
-const CACHE = '5k-verde-shell-v367';
+const CACHE = '5k-verde-shell-v433';
 const SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -80,15 +80,23 @@ self.addEventListener('fetch', (event) => {
   }
   const isStaticAsset = /\.(?:css|js|mjs|png|jpe?g|webp|gif|svg|ico|woff2?|webmanifest)$/i.test(url.pathname);
   if (url.pathname.startsWith('/') && isStaticAsset) {
-    // Cache-first for shell assets (CSS/JS/images) with a background refresh.
-    // Keeps the page styled when the network is slow or offline.
+    const isCodeAsset = /\.(?:css|js|mjs)$/i.test(url.pathname);
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const cached = await cache.match(req);
-      const refresh = fetch(req).then((res) => {
+      const refresh = fetch(req, { cache: 'no-cache' }).then((res) => {
         if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
         return res;
       });
+      if (isCodeAsset) {
+        // Network-first for CSS/JS so code updates load on the next refresh; fall back to cache offline.
+        try {
+          return await refresh;
+        } catch {
+          return cached || Response.error();
+        }
+      }
+      // Cache-first for images and other shell assets.
       if (cached) {
         refresh.catch(() => {});
         return cached;

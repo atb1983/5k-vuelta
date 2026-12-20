@@ -32,3 +32,21 @@ test('buildRunnerStats collects volunteer history', () => {
   assert.equal(out.volunteerHistory[0].role, 'Escáner');
   assert.equal(out.runner.volunteerCount, 1);
 });
+
+test('buildRunnerStats counts runs and volunteer events from every course toward milestones', () => {
+  const user = { _id: 'u1', runnerId: 'R1', showFullName: false, totalRuns: 1, volunteerCount: 1 };
+  const events = [
+    { editionNumber: 1, date: '2026-01-03T09:00:00Z', courseSlug: 'cr', distanceKm: 5, finishers: [{ user: 'u1', position: 1, timeSeconds: 1300 }] },
+    { editionNumber: 1, date: '2026-01-10T09:00:00Z', courseSlug: 'sim-abc', distanceKm: 5, finishers: [{ user: 'u1', position: 2, timeSeconds: 1400 }] },
+  ];
+  const volunteerEvents = [
+    { editionNumber: 1, date: '2026-01-03T09:00:00Z', courseSlug: 'cr', volunteers: [{ runnerId: 'R1', role: 'Meta' }] },
+    { editionNumber: 1, date: '2026-01-10T09:00:00Z', courseSlug: 'sim-abc', volunteers: [{ runnerId: 'R1', role: 'Escáner' }] },
+  ];
+  const out = buildRunnerStats({ user, events, volunteerEvents });
+  assert.equal(out.runner.totalRuns, 2);
+  assert.equal(out.runner.totalLocations, 2);
+  assert.equal(out.runner.nextMilestone, 10);
+  assert.equal(out.runner.volunteerCount, 2);
+  assert.equal(out.runner.volunteerNextMilestone, 10);
+});

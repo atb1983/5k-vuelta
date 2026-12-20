@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="La Vuelta Verde">
 <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/css/fivek-verde.css">
-  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){}document.documentElement.dataset.auth='guest';})();</script>
+  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){}document.documentElement.dataset.auth=(function(){try{return localStorage.getItem('fkv_ui_auth')==='1'?'user':'guest';}catch(e){return 'guest';}})();})();</script>
 </head><body>
 <a class="vk-skip" href="#main">Saltar al contenido</a>
 <header class="vk-header">
@@ -47,7 +47,7 @@
       <div><h3>¿Cómo empiezo?</h3><p class="vk-help"><a href="/register">Regístrate</a>, elige un <a href="/courses">recorrido</a> y ven el sábado a las 9:00. Trae tu QR y camina a tu ritmo.</p></div>
     </div>
   </section>
-  <div class="vk-actions"><a class="vk-btn vk-btn-primary" href="/register"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>Registrarme</a><a class="vk-btn" href="/courses"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15"/><path d="M15 6v15"/></svg>Ver recorridos</a></div>
+  <div class="vk-actions"><a class="vk-btn vk-btn-primary vk-guest-only" href="/register"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>Registrarme</a><a class="vk-btn vk-btn-primary vk-user-only" href="/#home-agenda" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg>Apúntame para correr</a><a class="vk-btn" href="/courses"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15"/><path d="M15 6v15"/></svg>Ver recorridos</a></div>
 </main>
 <footer class="vk-footer">
   <section class="vk-footer-block" aria-label="Patrocinadores"><p class="vk-footer-title">Colaboran</p><div class="vk-sponsors" id="vk-sponsors"><a href="https://trip-dialed-app.onrender.com/" target="_blank" rel="noopener noreferrer"><img decoding="async" loading="lazy" src="/assets/trip-dialer-logo.svg" alt="Trip Dialer"></a></div></section>
