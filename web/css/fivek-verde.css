@@ -1081,7 +1081,33 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 .vk-btn--sm { min-height: 34px; padding: .3rem .65rem; font-size: .82rem; border-radius: 8px; }
 .vk-arrivals-table td, .vk-arrivals-table th { vertical-align: middle; }
 .vk-course-card { padding: 0; overflow: hidden; }
-.vk-course-card-map { height: 180px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.vk-course-card-map { position: relative; height: 180px; background: var(--surface-2); border-bottom: 1px solid var(--line); overflow: hidden; }
+.vk-course-card-map:empty::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 55%, transparent), transparent);
+  animation: vk-skeleton-shimmer 1.3s ease-in-out infinite;
+}
+.vk-course-card-map::after {
+  content: '© OpenStreetMap';
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  z-index: 400;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: var(--muted);
+  font-size: .62rem;
+  pointer-events: none;
+}
+.vk-course-card-map:empty::after,
+.vk-course-card-map.is-empty::after { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .vk-course-card-map:empty::before { animation: none; }
+}
 .vk-course-card-map.is-empty { display: none; }
 .vk-course-card-body { padding: 1rem 1.1rem 1.1rem; }
 .vk-course-card-body .vk-section-title { margin-bottom: .25rem; }

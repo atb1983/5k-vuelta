@@ -9166,7 +9166,7 @@ async function loadCourses() {
     if (!courses.length) { host.innerHTML = '<div class="vk-card"><p class="vk-help">No hay recorridos todavía.</p></div>'; return; }
     if (courses.length === 1) {
       const onlySlug = String(courses[0].slug || courses[0].id || '').trim();
-      if (onlySlug) { location.replace('/course/'); return; }
+      if (onlySlug) { rememberSelectedCourse(onlySlug); location.replace('/course/'); return; }
     }
     host.innerHTML = courses.map((c) => {
       const slug = esc(c.slug || c.id || '');
@@ -9178,22 +9178,32 @@ async function loadCourses() {
           <p class="vk-eyebrow">Recorrido</p>
           <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15"/><path d="M15 6v15"/></svg></span>${name}</h2>
           <p class="vk-help">${km} · Caminos de tierra</p>
-          <div class="vk-actions"><a class="vk-btn vk-btn-primary" href="/course/"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>Ver recorrido</a><a class="vk-btn" href="/results/"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg>Resultados</a></div>
+          <div class="vk-actions"><a class="vk-btn vk-btn-primary" data-course-slug="${slug}" href="/course/"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>Ver recorrido</a><a class="vk-btn" data-course-slug="${slug}" href="/results/"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg>Resultados</a></div>
         </div>
       </article>`;
     }).join('');
 
-    for (const c of courses) {
+    if (!host.dataset.vkCourseCardsBound) {
+      host.dataset.vkCourseCardsBound = '1';
+      host.addEventListener('click', (event) => {
+        const link = event.target.closest('[data-course-slug]');
+        if (!link) return;
+        rememberSelectedCourse(link.getAttribute('data-course-slug'));
+      });
+    }
+
+    await Promise.all(courses.map(async (c) => {
       const slug = String(c.slug || c.id || '').trim();
       const el = document.getElementById(`course-map-${slug}`);
-      if (!el) continue;
+      if (!el) return;
       try {
         const detail = await fetchJson(`/api/5k-verde/course?courseSlug=${encodeURIComponent(slug)}`);
+        if (!el.isConnected) return;
         renderCourseCardMap(el, detail.course || {});
       } catch {
-        el.classList.add('is-empty');
+        if (el.isConnected) el.classList.add('is-empty');
       }
-    }
+    }));
   } catch {
     host.innerHTML = '<div class="vk-card"><p class="vk-help">No se pudieron cargar los recorridos.</p></div>';
   }
