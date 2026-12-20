@@ -14,6 +14,14 @@ export function createVolunteerRosterRepo(Model = FiveKVerdeVolunteerRoster) {
     findMineOnDate(normalizedRunnerId, date) {
       return Model.findOne({ normalizedRunnerId, date }).lean();
     },
+    findOnDateOtherCourse(normalizedRunnerId, date, excludeCourseSlug) {
+      return Model.findOne({ normalizedRunnerId, date, courseSlug: { $ne: excludeCourseSlug } }).lean();
+    },
+    findOnDateOtherCourseByName(name, date, excludeCourseSlug) {
+      const safe = String(name || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (!safe) return Promise.resolve(null);
+      return Model.findOne({ name: new RegExp(`^${safe}$`, 'i'), date, courseSlug: { $ne: excludeCourseSlug } }).lean();
+    },
     findDuplicate({ courseSlug, date, role, normalizedRunnerId, name }) {
       return Model.findOne({
         courseSlug,

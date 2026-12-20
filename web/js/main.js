@@ -3400,6 +3400,8 @@ $('admin-published-filter')?.addEventListener('change', applyAdminPublishedFilte
 
 let loadPendingServerEvents = async () => {};
 let renderAdminPublishedList = async () => {};
+let _adminPublishedListSeq = 0;
+let _adminPendingLoadSeq = 0;
 let _adminPendingEventsCache = [];
 let _adminDiscardedEventsCache = [];
 let _publishedEventKeys = new Set();
@@ -3535,12 +3537,16 @@ if (!window.__vkAdminCourseChangeBound) {
 }
 
 let _adminPendingFetch = { key: '', at: 0, promise: null };
-function fetchAdminPending(courseSlug = '') {
+function invalidateAdminPendingFetch() {
+  _adminPendingFetch = { key: '', at: 0, promise: null };
+}
+function fetchAdminPending(courseSlug = '', force = false) {
   const key = String(courseSlug || '');
   const now = Date.now();
-  if (_adminPendingFetch.promise && _adminPendingFetch.key === key && now - _adminPendingFetch.at < 1200) {
+  if (!force && _adminPendingFetch.promise && _adminPendingFetch.key === key && now - _adminPendingFetch.at < 1200) {
     return _adminPendingFetch.promise;
   }
+  if (force) invalidateAdminPendingFetch();
   const promise = fetch(`/api/5k-verde/admin/events/pending?courseSlug=${encodeURIComponent(key)}`, {
     credentials: 'same-origin',
     headers: { 'Accept': 'application/json' },
@@ -5886,7 +5892,8 @@ async function discardSubmittedDraft() {
     if (back && !back.hidden) back.click();
   }
   toast(`Quedada #${editionNumber} descartada. Puedes revisarla de nuevo en la lista.`);
-  void loadPendingServerEvents();
+  invalidateAdminPendingFetch();
+  void loadPendingServerEvents(true);
   return true;
 }
 
@@ -5935,7 +5942,8 @@ async function reviewDiscardedEvent(editionNumber, courseSlug) {
   const row = document.querySelector(`#admin-published-list tr[data-review-pending="${ed}"]`);
   if (row) row.click();
   else { setFieldSubTab('publish'); }
-  void loadPendingServerEvents();
+  invalidateAdminPendingFetch();
+  void loadPendingServerEvents(true);
   toast(`Quedada #${ed} restaurada para revisar. No se ha publicado.`);
   return true;
 }
@@ -6802,9 +6810,11 @@ function updateFieldStepper(draft) {
   const pending = Array.isArray(d.finishers) ? d.finishers.filter((f) => !String(f.runnerId || '').trim() && !f.noQr).length : 0;
   const submitted = isDraftSubmitted(d);
   const lockedForUser = isDraftLockedForVolunteer(d);
+  const moreTools = $('field-step-tools');
+  if (moreTools) moreTools.hidden = !(submitted && !d.publishedAt);
   const arrivalsDone = !!d.arrivalsCompleted || submitted;
   const activeSub = !confirmed ? 1 : (!hasFinishers ? 3 : ((pending > 0 && !arrivalsDone) ? 4 : 5));
-  const stepHints = { 1: 'Recorrido y edición', 2: 'Créditos con QR o ID', 3: 'Marca llegadas', 4: 'QR o ID', 5: 'Revisar y subir' };
+  const stepHints = { 1: 'Recorrido y edición', 2: 'Créditos con QR o ID', 3: 'Marca llegadas', 4: 'QR o ID', 5: 'Enviar a aprobación' };
   document.querySelectorAll('[data-step]').forEach((el) => {
     const n = Number(el.dataset.step);
     const locked = (n > 1 && !confirmed) || ((n === 4 || n === 5) && !hasFinishers) || (lockedForUser && (n === 3 || n === 4)) || submitted;
@@ -7693,6 +7703,7 @@ async function syncDraft({ silent = false, _retried = false } = {}) {
         : data.pendingReview
           ? 'Enviado para revisión.'
           : 'Resultados publicados correctamente.';
+    invalidateAdminPendingFetch();
     if (getFieldScope() === 'admin') loadAuditLogs();
     return { ok: true, pendingReview: !!data.pendingReview, data };
   } catch (err) {
@@ -8040,6 +8051,14 @@ function bindField() {
     e.target.closest('details')?.removeAttribute('open');
     exportDraftPdf();
   });
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-field-more-action]');
+    if (!btn) return;
+    const action = String(btn.getAttribute('data-field-more-action') || '');
+    btn.closest('details')?.removeAttribute('open');
+    if (action === 'export-json') { void exportResultsShare(); return; }
+    if (action === 'export-pdf') { exportDraftPdf(); return; }
+  });
   $('publish-add-volunteer-qr')?.addEventListener('click', () => { void addVolunteerByQr(); });
   $('volunteer-add-toggle')?.addEventListener('click', () => {
     const form = $('volunteer-add-form');
@@ -8297,8 +8316,8 @@ function bindField() {
         nd.pendingSync = false;
         saveDraft(nd);
         renderDraft();
-        void loadPendingServerEvents();
-        void renderAdminPublishedList();
+        invalidateAdminPendingFetch();
+        void loadPendingServerEvents(true);
         if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-ok'; msg.innerHTML = `<span class="vk-recap-pill is-ok">${svgIcon('checkCircle')} Aprobado y publicado</span> Los resultados ya están en la web.`; }
         toast('Quedada aprobada y publicada.');
         playBeep('done');
@@ -8365,8 +8384,8 @@ function bindField() {
     clearFetchJsonCache('/summary');
     renderPublishSummary();
     renderDraft();
-    void loadPendingServerEvents();
-    void renderAdminPublishedList();
+    invalidateAdminPendingFetch();
+    void loadPendingServerEvents(true);
     if (result?.ok) {
       if (publishedNow) {
         if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-ok'; msg.innerHTML = `<span class="vk-recap-pill is-ok">${svgIcon('checkCircle')} Publicado</span> Los resultados ya están en la web.`; }
@@ -8438,13 +8457,34 @@ function bindField() {
   renderAdminPublishedList = async (pendingOverride, discardedOverride) => {
     const host = ensureAdminPublishedList();
     if (!host) return;
+    const seq = ++_adminPublishedListSeq;
     host.innerHTML = '<p class="vk-help">Cargando…</p>';
     try {
       const course = adminCourseSlug() || '';
       const pubData = await fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(course)}`);
-      const pendingEvents = Array.isArray(pendingOverride) ? pendingOverride : (Array.isArray(_adminPendingEventsCache) ? _adminPendingEventsCache : []);
+      if (seq !== _adminPublishedListSeq) return;
+      let pendingEvents = Array.isArray(pendingOverride) ? pendingOverride : (Array.isArray(_adminPendingEventsCache) ? _adminPendingEventsCache : []);
       const discardedEvents = Array.isArray(discardedOverride) ? discardedOverride : (Array.isArray(_adminDiscardedEventsCache) ? _adminDiscardedEventsCache : []);
       const events = Array.isArray(pubData.results) ? pubData.results : [];
+      // Keep a submitted local draft visible for review even if the server pending list is empty.
+      const localDraft = loadDraft();
+      if (isDraftSubmitted(localDraft) && !localDraft.publishedAt) {
+        const localCourse = String(localDraft.courseSlug || localDraft.courseId || '').trim().toLowerCase();
+        const localEd = Number(localDraft.editionNumber) || 0;
+        if (localEd && (!localCourse || localCourse === String(course || '').trim().toLowerCase())
+          && !pendingEvents.some((ev) => Number(ev.editionNumber) === localEd)) {
+          pendingEvents = [...pendingEvents, {
+            editionNumber: localEd,
+            courseSlug: localCourse || course,
+            date: localDraft.date,
+            locationName: localDraft.locationName || '',
+            status: 'pending_review',
+            simulated: !!localDraft.simulated,
+            localOnly: true,
+            updatedAt: localDraft.lastSyncedAt || localDraft.submittedForReviewAt || null,
+          }];
+        }
+      }
       _publishedEventKeys = new Set(events.map((ev) => `${String(ev.courseSlug || course || '').toLowerCase()}:${Number(ev.editionNumber) || 0}`));
       // Keep post-publish edition selector in sync with server-published events.
       const sel = $('admin-publish-edition');
@@ -8595,16 +8635,21 @@ function bindField() {
       }));
 
       refreshPostActionState();
-    } catch { host.innerHTML = adminRetryHtml('No se pudieron cargar las quedadas.', 'published'); }
+    } catch {
+      if (seq !== _adminPublishedListSeq) return;
+      host.innerHTML = adminRetryHtml('No se pudieron cargar las quedadas.', 'published');
+    }
   }
 
-  loadPendingServerEvents = async () => {
+  loadPendingServerEvents = async (force = false) => {
     if (!(isAdminField() || isRaceDirectorField())) return;
     const host = $('admin-pending-list');
     const msg = $('admin-pending-msg');
     const inline = $('admin-pending-inline');
+    const seq = ++_adminPendingLoadSeq;
     try {
-      const pendingRes = await fetchAdminPending(adminCourseSlug() || '');
+      const pendingRes = await fetchAdminPending(adminCourseSlug() || '', force);
+      if (seq !== _adminPendingLoadSeq) return;
       const res = { status: pendingRes.status, ok: pendingRes.status >= 200 && pendingRes.status < 300 };
       const data = pendingRes.data || {};
       if (res.status === 401 || data.error === 'UNAUTHORIZED') {
@@ -8642,6 +8687,7 @@ function bindField() {
       if (host) host.innerHTML = '';
       void renderAdminPublishedList(events, discardedEvents);
     } catch (err) {
+      if (seq !== _adminPendingLoadSeq) return;
       _adminPendingEventsCache = _adminPendingEventsCache || [];
       if (msg) msg.textContent = `No se pudieron cargar pendientes: ${err?.message || 'error'}`;
       if (host) host.innerHTML = '<p class="vk-help">No se pudieron cargar pendientes.</p>';
@@ -8670,14 +8716,24 @@ function bindField() {
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-open-pending-review]');
     if (!btn) return;
+    const draft = loadDraft();
+    const draftCourse = String(draft.courseSlug || draft.courseId || '').trim().toLowerCase();
+    if (draftCourse && draftCourse !== adminCourseSlug()) applyCourseSelection(draftCourse);
     document.querySelector('[data-admin-tab="publish"]')?.click();
     const back = $('admin-publish-back');
     if (back && !back.hidden) back.click();
     setTimeout(() => {
+      if (isDraftSubmitted(draft) && !draft.publishedAt) {
+        setAdminPublishReviewMode(true);
+        $('admin-publish-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
       const inline = $('admin-pending-inline');
-      const target = (inline && !inline.hidden) ? inline : $('publish-pending-server');
+      const server = $('publish-pending-server');
+      const visible = (el) => el && !el.hidden && !el.closest('[hidden]');
+      const target = visible(inline) ? inline : (visible(server) ? server : ($('admin-published-block') || $('admin-publish-detail')));
       if (target?.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
+    }, 80);
   });
 
   $('publish-validate')?.addEventListener('click', () => {
@@ -8742,6 +8798,12 @@ function bindField() {
     }
     if (!result?.ok && result?.reason === 'auth') {
       toast(result.message || 'Vuelve a iniciar sesión.');
+    }
+    if (result?.ok) {
+      clearFetchJsonCache('/results');
+      clearFetchJsonCache('/summary');
+      invalidateAdminPendingFetch();
+      void loadPendingServerEvents(true);
     }
     if (btn) btn.disabled = false;
   });
@@ -8896,18 +8958,22 @@ function bindField() {
     if (!ok) return;
     try {
       btn.disabled = true;
+      const previousSlug = adminCourseSlug();
       const data = await simRequest('/api/5k-verde/admin/simulated-courses', 'DELETE');
       const d = data.deleted || {};
       if (msg) msg.textContent = `Recorridos simulados eliminados: ${Number(d.courses) || 0} (quedadas simuladas: ${Number(d.events) || 0}).`;
       invalidateCourseCatalog();
       await loadFieldCourses();
       await loadAdminCourses();
-      if (currentUser) void refreshHeaderCourseData();
+      const nextSlug = adminCourseSlug();
+      if (nextSlug && nextSlug !== previousSlug) applyCourseSelection(nextSlug);
+      else if (currentUser) void refreshHeaderCourseData();
       await loadAuditLogs();
+      invalidateAdminPendingFetch();
       await Promise.all([
         loadAdminNews(),
         loadAdminSimEvents(),
-        loadPendingServerEvents(),
+        loadPendingServerEvents(true),
         loadAdminVolunteers(),
         loadAdminVolunteerRequests(),
         loadEventStatusHistory(),
@@ -9255,6 +9321,11 @@ function bindField() {
           const data = await res.json().catch(() => ({}));
           if (res.ok) addCount += 1;
           else if (data.error === 'DUPLICATE_ROSTER_ENTRY') { /* already assigned, ignore */ }
+          else if (data.error === 'VOLUNTEER_OTHER_COURSE') {
+            const where = data.courseSlug ? ` en ${data.courseSlug}` : ' en otro recorrido';
+            lastError = `${fmtDateWithWeekday(date)}: ya tiene una asignación${where}.`;
+          }
+          else if (data.error === 'VOLUNTEER_IS_RUNNER') lastError = `${fmtDateWithWeekday(date)}: esa persona ya participa como corredor.`;
           else if (data.error === 'PAST_DATE_NOT_ALLOWED') lastError = 'La fecha debe ser hoy o una fecha futura.';
           else if (data.error === 'UNAUTHORIZED') { lastError = 'Sesión caducada. Vuelve a iniciar sesión.'; break; }
           else lastError = 'No se pudo asignar una fecha.';
@@ -11489,9 +11560,12 @@ async function loadAdminVolunteerRequests() {
           await loadAdminVolunteerRequests();
           if (status === 'accepted') { void loadAdminRoster(); void loadAdminVolunteers(); void loadAdminCourseSummary(true); }
           toast(status === 'accepted' ? 'Solicitud aceptada. Voluntario añadido al equipo/roster.' : 'Solicitud rechazada.');
-        } catch {
+        } catch (err) {
           btn.disabled = false;
-          alert('No se pudo actualizar la solicitud.');
+          const code = String(err?.message || '');
+          if (code === 'VOLUNTEER_OTHER_COURSE') alert('No se puede aceptar: esa persona ya tiene una asignación en otro recorrido ese día.');
+          else if (code === 'VOLUNTEER_IS_RUNNER') alert('No se puede aceptar: esa persona ya participa como corredor ese día.');
+          else alert('No se pudo actualizar la solicitud.');
         }
       });
     });

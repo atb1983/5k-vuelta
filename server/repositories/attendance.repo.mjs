@@ -12,6 +12,9 @@ export function createAttendanceRepo(Model = FiveKVerdeAttendanceIntent) {
     findOtherCourseByRunnerDate(normalizedRunnerId, date, excludeCourseSlug) {
       return Model.findOne({ normalizedRunnerId, date, courseSlug: { $ne: excludeCourseSlug } }).lean();
     },
+    findMineOnDate(normalizedRunnerId, date) {
+      return Model.findOne({ normalizedRunnerId, date }).lean();
+    },
     upsert({ courseSlug, date, runnerId, normalizedRunnerId, displayName }) {
       return Model.findOneAndUpdate(
         { courseSlug, date, normalizedRunnerId },

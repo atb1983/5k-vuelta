@@ -62,8 +62,8 @@ app.use('/api/5k-verde', createFiveKVerdeApiRouter({
 app.use('/api', (_req, res) => res.status(404).json({ ok: false, error: 'NOT_FOUND' }));
 
 // All 5K assets (including Leaflet) live in the 5K web folder.
-// Cache policy: sw.js must always revalidate; static assets get a short HTTP cache
-// (the service worker handles offline/precaching); HTML is served with no-cache.
+// Cache policy: sw.js, JS/CSS and HTML always revalidate so code updates load
+// on the next refresh; images/fonts get a short HTTP cache.
 // Legacy /5k-verde/... URLs redirect to the root app so old links still work.
 app.get(['/5k-verde', '/5k-verde/*'], (req, res) => {
   const original = req.originalUrl || '/';
@@ -80,9 +80,9 @@ app.use('/', express.static(path.resolve(__dirname, '../web'), {
   dotfiles: 'ignore',
   setHeaders(res, filePath) {
     const base = path.basename(String(filePath || ''));
-    if (base === 'sw.js') {
+    if (base === 'sw.js' || /\.(?:css|js|mjs)$/i.test(base)) {
       res.setHeader('Cache-Control', 'no-cache');
-    } else if (/\.(?:css|js|png|jpe?g|webp|gif|svg|ico|woff2?)$/i.test(base)) {
+    } else if (/\.(?:png|jpe?g|webp|gif|svg|ico|woff2?)$/i.test(base)) {
       res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     } else {
       res.setHeader('Cache-Control', 'no-cache');

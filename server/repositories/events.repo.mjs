@@ -118,6 +118,22 @@ export function createEventsRepo(Model = FiveKVerdeEvent) {
         { editionNumber: 1, date: 1, courseSlug: 1, locationName: 1, distanceKm: 1, finishers: 1 }
       ).sort({ date: -1 }).lean();
     },
+    findRunnerOnDate({ normalizedRunnerId = '', userId = null, date = '' } = {}) {
+      const d = new Date(String(date || '') + 'T00:00:00Z');
+      if (Number.isNaN(d.getTime())) return Promise.resolve(null);
+      const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0));
+      const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 59, 59, 999));
+      const safe = String(normalizedRunnerId || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const or = [];
+      if (safe) or.push({ 'finishers.runnerIdSnapshot': new RegExp(`^${safe}$`, 'i') });
+      if (userId) or.push({ 'finishers.user': userId });
+      if (!or.length) return Promise.resolve(null);
+      return Model.findOne({
+        date: { $gte: start, $lte: end },
+        status: { $in: ['pending_review', 'published', 'corrected'] },
+        $or: or,
+      }).lean();
+    },
     findByVolunteerRunnerId(runnerId) {
       const safe = String(runnerId || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       if (!safe) return Promise.resolve([]);

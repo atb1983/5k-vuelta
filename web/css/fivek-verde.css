@@ -1581,6 +1581,8 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 }
 
 .vk-actions-menu { position: relative; display: inline-block; }
+.vk-field-step-tools { display: flex; justify-content: flex-end; margin: -.35rem 0 .55rem; }
+.vk-field-step-tools[hidden] { display: none; }
 .vk-actions-menu-btn { list-style: none; min-width: 2rem; padding-left: .55rem; padding-right: .55rem; font-weight: 700; cursor: pointer; }
 .vk-actions-menu-btn::-webkit-details-marker { display: none; }
 .vk-actions-menu-pop { position: absolute; right: 0; top: calc(100% + .3rem); z-index: 1000; display: flex; flex-direction: column; gap: .2rem; min-width: 180px; padding: .35rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface, #fff); box-shadow: 0 8px 24px rgba(0,0,0,.12); }

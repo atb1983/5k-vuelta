@@ -79,6 +79,25 @@ const volunteerEntrySchema = z.object({
   defaultRole: z.string().trim().min(1).max(120).optional().default(DEFAULT_VOLUNTEER_ROLE).transform((v) => formatVolunteerRoles(v)),
 }).refine((v) => !!(v.runnerId || v.name), { message: 'runnerId or name required' });
 
+async function findVolunteerDateConflict({ date, courseSlug, normalizedRunnerId = '', name = '', userId = null }) {
+  const cleanId = String(normalizedRunnerId || '').trim().toLowerCase();
+  const cleanName = String(name || '').trim();
+  const [rosterOther, attendanceHit, eventHit] = await Promise.all([
+    cleanId
+      ? volunteerRosterRepo.findOnDateOtherCourse(cleanId, date, courseSlug).catch(() => null)
+      : (cleanName ? volunteerRosterRepo.findOnDateOtherCourseByName(cleanName, date, courseSlug).catch(() => null) : Promise.resolve(null)),
+    cleanId ? attendanceRepo.findMineOnDate(cleanId, date).catch(() => null) : Promise.resolve(null),
+    (cleanId || userId) ? eventsRepo.findRunnerOnDate({ normalizedRunnerId: cleanId, userId, date }).catch(() => null) : Promise.resolve(null),
+  ]);
+  if (rosterOther) {
+    return { error: 'VOLUNTEER_OTHER_COURSE', date, courseSlug: rosterOther.courseSlug || '' };
+  }
+  if (attendanceHit || eventHit) {
+    return { error: 'VOLUNTEER_IS_RUNNER', date, courseSlug: attendanceHit?.courseSlug || eventHit?.courseSlug || '' };
+  }
+  return null;
+}
+
 function maskEmail(email) {
   const e = String(email || '').trim();
   const at = e.indexOf('@');
@@ -1252,16 +1271,20 @@ export function createFieldRoutes(deps = {}) {
       let runnerId = String(parsed.data.runnerId || '').trim();
       let name = String(parsed.data.name || '').trim();
       let normalizedRunnerId = '';
+      let userId = null;
       if (runnerId) {
         normalizedRunnerId = runnerId.toLowerCase();
         const user = await usersRepo.findByNormalizedRunnerId(normalizedRunnerId, { runnerId: 1 });
         if (!user) return res.status(404).json({ ok: false, error: 'RUNNER_NOT_FOUND' });
         runnerId = String(user.runnerId || runnerId);
         normalizedRunnerId = runnerId.toLowerCase();
+        userId = user._id || null;
         name = '';
       }
       const duplicate = await volunteerRosterRepo.findDuplicate({ courseSlug, date: parsed.data.date, role: parsed.data.role, normalizedRunnerId, name });
       if (duplicate) return res.status(409).json({ ok: false, error: 'DUPLICATE_ROSTER_ENTRY' });
+      const conflict = await findVolunteerDateConflict({ date: parsed.data.date, courseSlug, normalizedRunnerId, name, userId });
+      if (conflict) return res.status(409).json({ ok: false, ...conflict });
       const doc = await volunteerRosterRepo.create({
         courseSlug,
         date: parsed.data.date,
@@ -1555,6 +1578,22 @@ export function createFieldRoutes(deps = {}) {
     const parsed = volunteerRequestStatusSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     try {
+      const request = await volunteerRequestsRepo.findById(parsedId.data);
+      if (!request) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      if (parsed.data.status === 'accepted') {
+        const normalizedId = String(request.normalizedRunnerId || request.runnerId || '').trim().toLowerCase();
+        const user = normalizedId
+          ? await usersRepo.findByNormalizedRunnerId(normalizedId, { _id: 1 }).catch(() => null)
+          : null;
+        const conflict = await findVolunteerDateConflict({
+          date: String(request.date || ''),
+          courseSlug: String(request.courseSlug || '').trim().toLowerCase(),
+          normalizedRunnerId: normalizedId,
+          name: request.displayName || '',
+          userId: user?._id || null,
+        });
+        if (conflict) return res.status(409).json({ ok: false, ...conflict });
+      }
       const updated = await volunteerRequestsRepo.setStatus(parsedId.data, parsed.data.status, req.fivekField?.runnerId || '', parsed.data.reviewNote || '');
       if (!updated) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
       // When accepted, add to roster and ensure volunteer exists in team.
