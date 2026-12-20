@@ -33,3 +33,7 @@ services:
         sync: false
       - key: TURNSTILE_SECRET_KEY
         sync: false
+      - key: FIVEK_VERDE_GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_AUTH_CLIENT_ID
+        sync: false
