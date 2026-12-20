@@ -2,12 +2,12 @@
 
 5K Verde is served directly by `server/standalone.mjs` (Node 22.12.0):
 
-- Pages: `/5k-verde`
+- Pages: `/`
 - API: `/api/5k-verde`
 - Database: `5k-verde` in production, `5k-verde-dev` in local/dev (separate from Trip Dialed; override with `FIVEK_VERDE_MONGO_DB`)
 - Collections: `fivek_verde_users`, `fivek_verde_events`, `fivek_verde_audit_logs`, `fivek_verde_rate_limits` (only with shared limiter store)
 - Course content: `5k-verde/data/course-config.json`
-- Spec: `docs/5k-verde-spec.md`
+- Spec: `docs/-spec.md`
 
 ## 1. Required environment
 
@@ -54,7 +54,7 @@ Notes:
 - Field/admin access uses a normal logged-in 5K Verde account with the appropriate role (volunteer, director, or admin). There is no PIN-based field login.
 - If `TURNSTILE_SECRET_KEY` or `TURNSTILE_SITE_KEY` is missing in production, register/forgot-password/volunteer fail closed. In local development, if the secret is set but `TURNSTILE_SITE_KEY` is missing, `/api/5k-verde/config` exposes Cloudflare's test site key (`1x00000000000000000000AA`) so the widget renders, and server verification is skipped for that half-configured development mode. Production requires both real keys.
 - `NODE_ENV=production` enables `secure` cookies.
-- Wallet passes are optional. If Apple or Google credentials are missing, the matching button is hidden; `/5k-verde/me` still shows the QR and PNG download. The Google Generic pass class named by `FIVEK_VERDE_GOOGLE_WALLET_CLASS_ID` must exist in Google Wallet Console. Apple signing uses the `openssl` CLI to create the PKCS#7 detached signature.
+- Wallet passes are optional. If Apple or Google credentials are missing, the matching button is hidden; `/me` still shows the QR and PNG download. The Google Generic pass class named by `FIVEK_VERDE_GOOGLE_WALLET_CLASS_ID` must exist in Google Wallet Console. Apple signing uses the `openssl` CLI to create the PKCS#7 detached signature.
 - Rate limits use memory per instance by default. Set `FIVEK_VERDE_RATE_LIMIT_STORE=mongo` for a shared Mongo store (`fivek_verde_rate_limits`, TTL on `resetAt`). If Mongo is not connected, the limiter falls back to memory.
 - Audit logs are kept indefinitely unless pruned. `FIVEK_VERDE_AUDIT_RETENTION_DAYS` (default 180) sets the retention window for `POST /api/5k-verde/admin/audit-logs/prune`; the endpoint requires an admin field token and CSRF. Run it on a schedule (Render cron job or manual operation); `createdAt` is indexed for pruning.
 - Operational logs use `[OPERATIONAL]` with events `5kverde.*`. They never include runner IDs, emails, tokens, passwords or coordinates. Password reset and volunteer emails are built by `5k-verde/server/services/email.service.mjs` with escaped HTML.
@@ -73,14 +73,14 @@ FIVEK_VERDE_BASE_URL=https://la-vuelta-verde.onrender.com npm run smoke
    - `GET /api/5k-verde/config` returns `ok: true` and only `turnstileSiteKey` + `eventName`.
    - `GET /api/5k-verde/course` returns the Ciudad Real - Playa Park config and GeoJSON track.
    - `GET /api/5k-verde/summary` returns `ok: true`.
-3. Open `/5k-verde` and check:
+3. Open `/` and check:
    - Header/footer render, legal links resolve, sponsor area is reserved.
-   - `/5k-verde/course` shows the satellite map (Esri/Leaflet), route, km markers, direction arrows and start/finish markers.
-   - `/5k-verde/results/` loads history or the empty state.
+   - `/course` shows the satellite map (Esri/Leaflet), route, km markers, direction arrows and start/finish markers.
+   - `/results/` loads history or the empty state.
    - Content shows: Saturdays at 9:00, dirt paths (not a park), car warning, dogs allowed, timed event, and QR print/mobile reminder.
-4. Auth check: register or log in, open `/5k-verde/me`, confirm the QR image and PNG download work. If wallet credentials are configured, confirm the Apple Wallet / Google Wallet buttons appear and test the pass on a real device.
-5. Field check: open `/5k-verde/admin` while logged in as a volunteer, director or admin; confirm the login card disappears and the session bar shows the role, confirm the runner cache status appears, select the event/course in the draft, add a manual arrival, test stopwatch reset and logout, sync a test draft on a non-production edition, then delete/mark the test event per your data policy.
-6. Password reset check: request a reset from `/5k-verde/forgot-password` using runner ID or email, open the emailed link, set a new password, and confirm the old session is invalidated. In local development without `APP_BASE_URL`, the link uses the request host.
+4. Auth check: register or log in, open `/me`, confirm the QR image and PNG download work. If wallet credentials are configured, confirm the Apple Wallet / Google Wallet buttons appear and test the pass on a real device.
+5. Field check: open `/admin` while logged in as a volunteer, director or admin; confirm the login card disappears and the session bar shows the role, confirm the runner cache status appears, select the event/course in the draft, add a manual arrival, test stopwatch reset and logout, sync a test draft on a non-production edition, then delete/mark the test event per your data policy.
+6. Password reset check: request a reset from `/forgot-password` using runner ID or email, open the emailed link, set a new password, and confirm the old session is invalidated. In local development without `APP_BASE_URL`, the link uses the request host.
 
 ## 3. Common operations
 
@@ -151,7 +151,7 @@ npx eslint 5k-verde/server 5k-verde/web/js/main.js 5k-verde/web/js/event-table.j
 
 ### Review recent audit logs (admin)
 
-Sign in to `/5k-verde/admin` as an admin (session cookie, admin role). The **Auditoría reciente** section shows the latest audit entries from `GET /api/5k-verde/admin/audit-logs?limit=20`. The endpoint requires admin scope and caps `limit` at 100.
+Sign in to `/admin` as an admin (session cookie, admin role). The **Auditoría reciente** section shows the latest audit entries from `GET /api/5k-verde/admin/audit-logs?limit=20`. The endpoint requires admin scope and caps `limit` at 100.
 
 ### Prune old audit logs (admin)
 
@@ -159,7 +159,7 @@ Use `POST /api/5k-verde/admin/audit-logs/prune` with an admin field token and CS
 
 ### Simulate a completed event (admin)
 
-1. Open `/5k-verde/admin` and sign in as an admin (session cookie). The login card is hidden after success and the session bar shows the role; use **Cerrar sesión de campo** to end the field session.
+1. Open `/admin` and sign in as an admin (session cookie). The login card is hidden after success and the session bar shows the role; use **Cerrar sesión de campo** to end the field session.
    - Simulated events stay `pending_review` until an admin approves them with confirmation; race directors cannot publish them.
 2. Open the **Admin** tab, click **Simular evento completado** and confirm the action in the dialog. The server seeds or updates 8 simulated runner profiles (`SIM01`–`SIM08`) through `POST /api/5k-verde/admin/simulate-runners` with names, gender, birth year, club, prior runs and base PB so the published event shows category, age grade, PB/First Timer and milestone data.
 3. The draft gets 8 fictional finishers (`SIM01`–`SIM08`) with times from 18:30 to 29:00, a new `draftId`, and a note saying it is simulated. The page returns to the **Modo campo** tab.
@@ -170,13 +170,13 @@ Use `POST /api/5k-verde/admin/audit-logs/prune` with an admin field token and CS
 
 Run on a phone against a test event before relying on the field UI:
 
-1. Open `/5k-verde/admin` while logged in as a volunteer, director or admin, and confirm the login card hides, the session bar shows the role, and the **Datos del evento** card shows course, edition, date and volunteers. Accept the event to collapse it and enter field mode; use **Editar evento** to reopen it. Field tools stay hidden until login and event acceptance; admin-only tools are in the **Admin** tab. Directors see **Modo director** (not Modo admin) and only publish/news/status/roster tabs.
+1. Open `/admin` while logged in as a volunteer, director or admin, and confirm the login card hides, the session bar shows the role, and the **Datos del evento** card shows course, edition, date and volunteers. Accept the event to collapse it and enter field mode; use **Editar evento** to reopen it. Field tools stay hidden until login and event acceptance; admin-only tools are in the **Admin** tab. Directors see **Modo director** (not Modo admin) and only publish/news/status/roster tabs.
 2. In field mode use the **Cronómetro**, **Llegadas** and **Escáner QR** tabs. Start the stopwatch and press **Vuelta / Llegada** at each arrival. The stopwatch shows `Llegada #N`, total time and split (parcial), and the draft shows a pending row.
 3. In **Llegadas**, edit table cells directly: position (reorders rows), time (`mm:ss` or seconds; splits recalculate), runner ID, and token. Use **Asignar / añadir llegada** to link a pending arrival or add a new one.
 4. Scan a runner QR or enter a runner ID: it links the earliest pending arrival to that runner and keeps its time. With no pending arrival, it adds a new arrival at the current time.
 5. Turn on airplane mode, record an arrival and confirm the draft shows `pendingSync`.
 6. Reload the page while offline and confirm the event summary and draft are still present.
-7. Turn off airplane mode. Confirm the pending sync retries and the event appears in `/5k-verde/results`.
+7. Turn off airplane mode. Confirm the pending sync retries and the event appears in `/results`.
 8. Replay the same draft or tap sync again and confirm the event is idempotent (no duplicate edition).
 9. Confirm a volunteer phone cannot overwrite the same edition with a different draft (`EDITION_CONFLICT` / `DRAFT_CONFLICT`); a director or admin sync overwrites it directly (admin corrections mark it `corrected`).
 10. Confirm destructive actions (borrar borrador, simular evento) ask for confirmation in the dialog, and errors (for example failed sync) appear in a dialog too.

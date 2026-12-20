@@ -13,7 +13,7 @@ Recorrido actual: **Ciudad Real - Playa Park** (una vuelta, ~5,02 km por caminos
 
 ## Slugs técnicos
 
-- Web: `/5k-verde`
+- Web: `/`
 - API: `/api/5k-verde`
 - Base de datos MongoDB: `5k-verde` (propia; configurable con `FIVEK_VERDE_MONGO_DB`)
 - Colecciones: `fivek_verde_users`, `fivek_verde_events`, `fivek_verde_audit_logs`, `fivek_verde_rate_limits` (opcional)
@@ -42,7 +42,7 @@ cp .env.example .env
 npm start
 ```
 
-En local y desarrollo, `APP_BASE_URL` es obligatorio en producción para el Control de origen (CSRF). En un dominio propio, `https://tu-dominio.com` debe apuntar a `APP_BASE_URL`; las rutas web siguen en `/5k-verde/` y `/api/5k-verde/`.
+En local y desarrollo, `APP_BASE_URL` es obligatorio en producción para el Control de origen (CSRF). En un dominio propio, `https://tu-dominio.com` debe apuntar a `APP_BASE_URL`; las rutas web siguen en `/` y `/api/5k-verde/`.
 
 ## Todo list for you (cutover)
 
@@ -62,7 +62,7 @@ En local y desarrollo, `APP_BASE_URL` es obligatorio en producción para el Cont
 - [ ] Test in a browser: register, login, staff session access (volunteer/director/admin), sync results, review/approve, public results, event status, footer sponsor logo, and admin pending list (no 429).
 - [ ] Check the audit backup, retention prune, and rate limits on the new Render service.
 - [ ] Android: run `npm run android:add`, set the deployed server URL if the app needs the API, then run `npm run apk`. Test the APK on a device.
-- [ ] Decide the final URL. Current paths are `/5k-verde/` and `/api/5k-verde/`; `/` redirects to `/5k-verde/`. Moving to root paths needs a link rewrite.
+- [ ] Decide the final URL. Current paths are `/` and `/api/5k-verde/`; `/` redirects to `/`. Moving to root paths needs a link rewrite.
 - [ ] After the new site works, remove the old `5k-verde/` folder from the Trip Dialer repository and update any links there.
 
 ## Copias de seguridad (backup)
@@ -71,14 +71,14 @@ Atlas M0 (gratis) no incluye backups ni snapshots. El proyecto tiene su propio s
 
 - Backup completo (todas las colecciones, incluye hashes de contraseña para poder restaurar cuentas):
   ```bash
-  npm run backup                                   # usa .env y escribe en backups/5k-verde-backup-*.json.gz
+  npm run backup                                   # usa .env y escribe en backups/-backup-*.json.gz
   node scripts/backup-mongo.mjs --db 5k-verde --out backups
   ```
   Los archivos contienen datos personales: no los subas a git. Se crean con permisos `600`.
 - Restaurar (borra y vuelve a insertar cada colección del archivo; conserva los índices):
   ```bash
-  node scripts/restore-mongo.mjs --file backups/5k-verde-backup-XXXX.json.gz --dry-run
-  node scripts/restore-mongo.mjs --file backups/5k-verde-backup-XXXX.json.gz --yes
+  node scripts/restore-mongo.mjs --file backups/-backup-XXXX.json.gz --dry-run
+  node scripts/restore-mongo.mjs --file backups/-backup-XXXX.json.gz --yes
   ```
   Prueba siempre primero la restauración en una base de datos de pruebas (`--db 5k-verde-test`).
 - Backup automático diario: `.github/workflows/mongo-backup.yml` (03:15 UTC). Añade estos secretos en GitHub → Settings → Secrets and variables → Actions:
@@ -109,7 +109,7 @@ La web se puede instalar como PWA desde la portada (botón «Instalar app» en C
    keyAlias=upload
    keyPassword=TU_CONTRASEÑA_DE_CLAVE
    ```
-3. Antes de construir, comprobar que `capacitor.config.json` tiene `server.url` con el servidor desplegado (`https://la-vuelta-verde.onrender.com/5k-verde/`). El APK lleva dentro una copia de `web/` (`LocalShellWebViewClient`): sirve las páginas y los assets locales para que la interfaz se vea siempre, aunque Render esté lento o dormido, y usa la red solo para `/api/...` y sitios externos. La API y las cookies siguen funcionando porque el origen de la página es la URL de Render.
+3. Antes de construir, comprobar que `capacitor.config.json` tiene `server.url` con el servidor desplegado (`https://la-vuelta-verde.onrender.com/`). El APK lleva dentro una copia de `web/` (`LocalShellWebViewClient`): sirve las páginas y los assets locales para que la interfaz se vea siempre, aunque Render esté lento o dormido, y usa la red solo para `/api/...` y sitios externos. La API y las cookies siguen funcionando porque el origen de la página es la URL de Render.
 4. Construir:
    ```bash
    bash scripts/build-apk.sh assembleRelease

@@ -126,7 +126,7 @@ export function createFieldRoutes(deps = {}) {
     const users = await usersRepo.findByIdsWithEmail(userIds);
     const base = String(env.APP_BASE_URL || env.BASE_URL || '').replace(/\/+$/, '');
     const date = new Date(event.date).toISOString().slice(0, 10);
-    const resultsUrl = base ? `${base}/5k-verde/results/${date}/` : `/5k-verde/results/${date}/`;
+    const resultsUrl = base ? `${base}/results/${date}/` : `/results/${date}/`;
     let sent = 0;
     await Promise.allSettled((users || []).filter((u) => u && u.email).map(async (u) => {
       const { subject, html, text } = buildResultsReadyEmail({
@@ -755,7 +755,7 @@ export function createFieldRoutes(deps = {}) {
     const users = userIds.length ? await usersRepo.findByIdsWithEmail(userIds) : [];
     const base = String((env.APP_BASE_URL || env.BASE_URL || '')).replace(/\/+$/, '');
     const date = new Date(ev.date).toISOString().slice(0, 10);
-    const resultsUrl = base ? `${base}/5k-verde/results/${date}/` : `/5k-verde/results/${date}/`;
+    const resultsUrl = base ? `${base}/results/${date}/` : `/results/${date}/`;
     const recipients = (users || []).filter((u) => u && u.email).map((u) => ({
       runnerId: u.runnerId || '',
       displayName: safeName(u),
@@ -1522,7 +1522,7 @@ export function createFieldRoutes(deps = {}) {
             summary: log.summary || '',
             metadata: log.metadata || {},
             eventDate: eventDate || null,
-            url: eventDate ? `/5k-verde/results/${eventDate}/` : null,
+            url: eventDate ? `/results/${eventDate}/` : null,
           };
         }),
       });

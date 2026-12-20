@@ -136,7 +136,7 @@ export function buildGoogleWalletSaveUrl({ runnerId, env = {}, baseUrl = '', now
         classId,
         genericType: 'GENERIC_TYPE_UNSPECIFIED',
         hexBackgroundColor: PASS_COLOR,
-        logo: { sourceUri: { uri: `${base}/5k-verde/assets/favicon.svg` } },
+        logo: { sourceUri: { uri: `${base}/assets/favicon.svg` } },
         cardTitle: { defaultValue: { language: 'es', value: '5K La Vuelta Verde' } },
         header: { defaultValue: { language: 'es', value: '5K La Vuelta Verde' } },
         subheader: { defaultValue: { language: 'es', value: `Corredor ${runnerId}` } },

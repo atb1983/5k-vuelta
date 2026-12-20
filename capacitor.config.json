@@ -3,6 +3,6 @@
   "appName": "5K La Vuelta Verde",
   "webDir": "web",
   "server": {
-    "url": "https://la-vuelta-verde.onrender.com/5k-verde/"
+    "url": "https://la-vuelta-verde.onrender.com/"
   }
 }

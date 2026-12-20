@@ -1,27 +1,27 @@
-const CACHE = '5k-verde-shell-v330';
+const CACHE = '5k-verde-shell-v331';
 const SHELL = [
-  '/5k-verde/',
-  '/5k-verde/manifest.webmanifest',
-  '/5k-verde/img/logo.svg',
-  '/5k-verde/img/icon-192.png',
-  '/5k-verde/css/fivek-verde.css',
-  '/5k-verde/js/main.js',
-  '/5k-verde/js/volunteer-roles.js',
-  '/5k-verde/js/event-table.js',
-  '/5k-verde/js/qr.js',
-  '/5k-verde/js/course-track.js',
-  '/5k-verde/js/simulate-event.js',
-  '/5k-verde/js/field-timing.js',
-  '/5k-verde/vendor/leaflet/leaflet.css',
-  '/5k-verde/vendor/leaflet/leaflet.js',
-  '/5k-verde/course',
-  '/5k-verde/instalar',
-  '/5k-verde/offline',
-  '/5k-verde/results/',
-  '/5k-verde/activities',
-  '/5k-verde/challenges',
-  '/5k-verde/qr',
-  '/5k-verde/admin',
+  '/',
+  '/manifest.webmanifest',
+  '/img/logo.svg',
+  '/img/icon-192.png',
+  '/css/fivek-verde.css',
+  '/js/main.js',
+  '/js/volunteer-roles.js',
+  '/js/event-table.js',
+  '/js/qr.js',
+  '/js/course-track.js',
+  '/js/simulate-event.js',
+  '/js/field-timing.js',
+  '/vendor/leaflet/leaflet.css',
+  '/vendor/leaflet/leaflet.js',
+  '/course',
+  '/instalar',
+  '/offline',
+  '/results/',
+  '/activities',
+  '/challenges',
+  '/qr',
+  '/admin',
 ];
 
 self.addEventListener('install', (event) => {
@@ -80,7 +80,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   const isStaticAsset = /\.(?:css|js|mjs|png|jpe?g|webp|gif|svg|ico|woff2?|webmanifest)$/i.test(url.pathname);
-  if (url.pathname.startsWith('/5k-verde/') && isStaticAsset) {
+  if (url.pathname.startsWith('/') && isStaticAsset) {
     // Cache-first for shell assets (CSS/JS/images) with a background refresh.
     // Keeps the page styled when the network is slow or offline.
     event.respondWith((async () => {
@@ -102,7 +102,7 @@ self.addEventListener('fetch', (event) => {
     })());
     return;
   }
-  if (url.pathname.startsWith('/5k-verde/')) {
+  if (url.pathname.startsWith('/')) {
     event.respondWith(
       fetch(req).then((res) => {
         if (res && res.ok) {
@@ -110,7 +110,7 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
         }
         return res;
-      }).catch(async () => (await caches.match(req)) || (await caches.match('/5k-verde/offline')) || (await caches.match('/5k-verde/')) || Response.error())
+      }).catch(async () => (await caches.match(req)) || (await caches.match('/offline')) || (await caches.match('/')) || Response.error())
     );
   }
 });

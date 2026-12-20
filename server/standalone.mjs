@@ -45,7 +45,7 @@ app.use('/api/5k-verde', createFiveKVerdeApiRouter({
   sendPasswordResetEmail: async ({ to, runnerId, token, req }) => {
     if (!to) return;
     const baseUrl = String(process.env.APP_BASE_URL || `${req?.protocol || 'http'}://${req?.get?.('host') || `localhost:${port}`}`).replace(/\/+$/, '');
-    const resetUrl = `${baseUrl}/5k-verde/reset-password?token=${encodeURIComponent(token)}`;
+    const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`;
     await sendEmail({ to, ...buildPasswordResetEmail({ runnerId, resetUrl }) }, process.env);
   },
   sendVolunteerEmail: async ({ name, email, message }) => {
@@ -61,7 +61,18 @@ app.use('/api', (_req, res) => res.status(404).json({ ok: false, error: 'NOT_FOU
 // All 5K assets (including Leaflet) live in the 5K web folder.
 // Cache policy: sw.js must always revalidate; static assets get a short HTTP cache
 // (the service worker handles offline/precaching); HTML is served with no-cache.
-app.use('/5k-verde', express.static(path.resolve(__dirname, '../web'), {
+// Legacy /5k-verde/... URLs redirect to the root app so old links still work.
+app.get(['/5k-verde', '/5k-verde/*'], (req, res) => {
+  const original = req.originalUrl || '/';
+  const qIndex = original.indexOf('?');
+  const pathPart = qIndex >= 0 ? original.slice(0, qIndex) : original;
+  const query = qIndex >= 0 ? original.slice(qIndex) : '';
+  let tail = pathPart.slice('/5k-verde'.length);
+  if (!tail) tail = '/';
+  return res.redirect(301, tail + query);
+});
+
+app.use('/', express.static(path.resolve(__dirname, '../web'), {
   index: false,
   dotfiles: 'ignore',
   setHeaders(res, filePath) {
@@ -75,9 +86,8 @@ app.use('/5k-verde', express.static(path.resolve(__dirname, '../web'), {
     }
   },
 }));
-app.use('/5k-verde', createFiveKVerdePagesRouter({}));
+app.use('/', createFiveKVerdePagesRouter({}));
 
-app.get('/', (_req, res) => res.redirect(302, '/5k-verde/'));
 // Short link for the Android APK (encoded in the home page QR code).
 const apkDownloadUrl = String(process.env.FIVEK_VERDE_APK_URL || 'https://github.com/atb1983/5k-vuelta/releases/latest').trim();
 app.get('/app', (_req, res) => res.redirect(302, apkDownloadUrl));
@@ -123,4 +133,4 @@ if (mongoUri) {
   console.warn('[5K] MONGO_URI missing; DB features unavailable');
 }
 
-app.listen(port, () => console.log(`[5K] standalone listening on http://localhost:${port}/5k-verde`));
+app.listen(port, () => console.log(`[5K] standalone listening on http://localhost:${port}/`));

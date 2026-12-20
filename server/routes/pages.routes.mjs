@@ -41,7 +41,7 @@ export function createPageRoutes(_deps = {}) {
   router.get('/results/latest/', page('event-detail.html'));
   router.get('/results/:date', page('event-detail.html'));
   router.get('/results/:date/', page('event-detail.html'));
-  router.get('/events', (_req, res) => res.redirect(301, '/5k-verde/results/'));
+  router.get('/events', (_req, res) => res.redirect(301, '/results/'));
   router.get('/events/:editionNumber', page('event-detail.html'));
   router.get('/news', page('news.html'));
   router.get('/news/', page('news.html'));
@@ -52,23 +52,23 @@ export function createPageRoutes(_deps = {}) {
   router.get('/offline', page('offline.html'));
   router.get('/offline/', page('offline.html'));
   // Legacy slug URLs: hide the course slug and keep one canonical path.
-  router.get('/course/:slug', (_req, res) => res.redirect(301, '/5k-verde/course/'));
-  router.get('/course/:slug/', (_req, res) => res.redirect(301, '/5k-verde/course/'));
-  router.get('/course/:slug/results', (_req, res) => res.redirect(301, '/5k-verde/results/'));
-  router.get('/course/:slug/results/', (_req, res) => res.redirect(301, '/5k-verde/results/'));
-  router.get('/course/:slug/results/latest', (_req, res) => res.redirect(301, '/5k-verde/results/latest'));
-  router.get('/course/:slug/results/:date', (req, res) => res.redirect(301, `/5k-verde/results/${encodeURIComponent(req.params.date)}/`));
-  router.get('/course/:slug/results/:date/', (req, res) => res.redirect(301, `/5k-verde/results/${encodeURIComponent(req.params.date)}/`));
-  router.get('/course/:slug/news', (_req, res) => res.redirect(301, '/5k-verde/news/'));
-  router.get('/course/:slug/news/', (_req, res) => res.redirect(301, '/5k-verde/news/'));
-  router.get('/course/:slug/walk', (_req, res) => res.redirect(301, '/5k-verde/walk/'));
-  router.get('/course/:slug/walk/', (_req, res) => res.redirect(301, '/5k-verde/walk/'));
+  router.get('/course/:slug', (_req, res) => res.redirect(301, '/course/'));
+  router.get('/course/:slug/', (_req, res) => res.redirect(301, '/course/'));
+  router.get('/course/:slug/results', (_req, res) => res.redirect(301, '/results/'));
+  router.get('/course/:slug/results/', (_req, res) => res.redirect(301, '/results/'));
+  router.get('/course/:slug/results/latest', (_req, res) => res.redirect(301, '/results/latest'));
+  router.get('/course/:slug/results/:date', (req, res) => res.redirect(301, `/results/${encodeURIComponent(req.params.date)}/`));
+  router.get('/course/:slug/results/:date/', (req, res) => res.redirect(301, `/results/${encodeURIComponent(req.params.date)}/`));
+  router.get('/course/:slug/news', (_req, res) => res.redirect(301, '/news/'));
+  router.get('/course/:slug/news/', (_req, res) => res.redirect(301, '/news/'));
+  router.get('/course/:slug/walk', (_req, res) => res.redirect(301, '/walk/'));
+  router.get('/course/:slug/walk/', (_req, res) => res.redirect(301, '/walk/'));
   router.get('/courses', (_req, res) => {
     res.set('Cache-Control', 'no-cache');
     return res.sendFile(path.join(webDir, 'courses.html'));
   });
   router.get('/parkrunner/:runnerId', page('runner-profile.html'));
-  router.get('/runners/:runnerId', (req, res) => res.redirect(301, `/5k-verde/parkrunner/${encodeURIComponent(req.params.runnerId)}/`));
+  router.get('/runners/:runnerId', (req, res) => res.redirect(301, `/parkrunner/${encodeURIComponent(req.params.runnerId)}/`));
   router.get('/me', page('me.html'));
   router.get('/me/', page('me.html'));
   router.get('/activities', page('activities.html'));

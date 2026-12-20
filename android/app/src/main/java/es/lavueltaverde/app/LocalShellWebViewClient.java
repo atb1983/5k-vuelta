@@ -43,9 +43,14 @@ public class LocalShellWebViewClient extends BridgeWebViewClient {
         String p = base.getPath();
         if (p == null || p.isEmpty()) p = "/";
         if (!p.startsWith("/")) p = "/" + p;
-        if (p.length() > 1 && p.endsWith("/")) p = p.substring(0, p.length() - 1);
-        this.baseNoSlash = p;
-        this.basePath = p + "/";
+        if (p.equals("/")) {
+            this.baseNoSlash = "";
+            this.basePath = "/";
+        } else {
+            if (p.endsWith("/")) p = p.substring(0, p.length() - 1);
+            this.baseNoSlash = p;
+            this.basePath = p + "/";
+        }
     }
 
     private static final Map<String, String> MIME = new HashMap<>();
@@ -111,6 +116,7 @@ public class LocalShellWebViewClient extends BridgeWebViewClient {
         if (rel.equals("news")) return "news.html";
         if (rel.equals("walk")) return "walk.html";
         if (rel.equals("instalar")) return "app.html";
+        if (rel.equals("offline")) return "offline.html";
         if (rel.equals("me") || rel.equals("my-profile")) return "me.html";
         if (rel.equals("activities") || rel.equals("me/activities")) return "activities.html";
         if (rel.equals("challenges")) return "challenges.html";

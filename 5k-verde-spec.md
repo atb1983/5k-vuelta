@@ -19,10 +19,10 @@ Este documento se ha contrastado con el código real de `5k-verde/`. Resumen:
 - El recorrido real está cargado en `5k-verde/data/course-config.json`: **Ciudad Real - Playa Park**, una vuelta de ~5,02 km por caminos de tierra (GPX Garmin Connect de 171 puntos simplificado a 27 puntos GeoJSON), con salida/meta y centro del mapa. El contenido indica evento cada sábado a las 9:00, cronometrado, aviso de coches y perros permitidos. **Siguiente paso:** soportar varios recorridos (PR-5KV-15).
 
 **Implementado en la continuación de PRs**
-- QR local sin dependencias en `5k-verde/web/js/qr.js` (versión 3-M, modo byte, hasta 42 bytes): `/5k-verde/me` muestra el QR SVG, permite descargar PNG y ofrece pase Apple Wallet (`.pkpass`) o enlace Google Wallet cuando hay credenciales configuradas (`wallet.service.mjs` + tests).
+- QR local sin dependencias en `5k-verde/web/js/qr.js` (versión 3-M, modo byte, hasta 42 bytes): `/me` muestra el QR SVG, permite descargar PNG y ofrece pase Apple Wallet (`.pkpass`) o enlace Google Wallet cuando hay credenciales configuradas (`wallet.service.mjs` + tests).
 - Renderer de recorrido admite GeoJSON, GPX y `encoded_polyline`; fallback a imagen estática o texto; botón de pantalla completa.
 - Caché offline de corredores (`5kverde_runners_cache`) en modo campo, con `datalist` para entrada manual.
-- PR-5KV-10: limpieza de buckets caducados en el rate limiter; runbook de despliegue/operación en `docs/runbooks/5k-verde.md`.
+- PR-5KV-10: limpieza de buckets caducados en el rate limiter; runbook de despliegue/operación en `docs/runbooks/.md`.
 - Tests añadidos: QR, tracks de recorrido, rate limit, DTO público sin PII/secretos, `publicUser` sin campos sensibles.
 
 **Implementado en la continuación de PRs**
@@ -78,7 +78,7 @@ Evento/recorrido de referencia actual: **Ciudad Real - Playa Park** (una vuelta,
 
 ### 1.2 Objetivos técnicos
 
-- **Aplicación independiente:** servida bajo `/5k-verde` (páginas) y `/api/5k-verde` (API REST) por `server/standalone.mjs`, con servidor Express y MongoDB Atlas propios. El footer enlaza a Trip Dialed como patrocinador.
+- **Aplicación independiente:** servida bajo `/` (páginas) y `/api/5k-verde` (API REST) por `server/standalone.mjs`, con servidor Express y MongoDB Atlas propios. El footer enlaza a Trip Dialed como patrocinador.
 - **Datos aislados:** colecciones dedicadas (`fivek_verde_users`, `fivek_verde_events`, `fivek_verde_audit_logs`).
 - **QR personal + fichas físicas:** cada corredor registrado tiene `runnerId` único, contraseña y QR descargable (`5KVERDE:<runnerId>`). Los participantes deben imprimir el QR o llevarlo en el móvil; también se puede guardar como pase en Apple Wallet o Google Wallet si el servidor tiene credenciales. En meta se reparten fichas de posición (`#1`, `#2`...) y se vincula el QR del corredor con la posición registrada.
 - **Herramienta de campo unificada (web móvil / Capacitor Android):** cronómetro, vueltas/llegadas, escaneo QR, correcciones manuales, borrador local y subida por lotes.
@@ -88,7 +88,7 @@ Evento/recorrido de referencia actual: **Ciudad Real - Playa Park** (una vuelta,
 
 | Capa | Tecnología | Notas |
 |---|---|---|
-| Runtime / backend | Node.js + Express | App independiente servida en `/5k-verde` y `/api/5k-verde`. Rutas finas; la lógica va en servicios. |
+| Runtime / backend | Node.js + Express | App independiente servida en `/` y `/api/5k-verde`. Rutas finas; la lógica va en servicios. |
 | Base de datos | MongoDB Atlas + Mongoose | Base de datos propia `5k-verde` (configurable con `FIVEK_VERDE_MONGO_DB`). Colecciones: `fivek_verde_users`, `fivek_verde_events`, `fivek_verde_audit_logs`. |
 | Cliente de campo / Android | Web responsive + Capacitor Android (opcional) | Mismo flujo; Capacitor añade cámara/háptica/almacenamiento nativo. Primero MVP web. |
 | Auth de usuario | Cookie `HttpOnly` con token firmado HMAC-SHA256 + `bcrypt` | Login con `runnerId` + contraseña. Cookie `5kverde_session` (`sameSite=lax`, `secure` en producción, 30 días). No es un JWT estándar; no requiere `jsonwebtoken`. Token de reset aleatorio, hasheado en BD, TTL 1 h, un solo uso. |
@@ -102,26 +102,26 @@ Evento/recorrido de referencia actual: **Ciudad Real - Playa Park** (una vuelta,
 
 ## 3. Mapa de rutas
 
-### 3.1 Páginas web (`/5k-verde`)
+### 3.1 Páginas web (`/`)
 
 Las URLs siguen estilo parkrun (legibles y compartibles). También se admite despliegue bajo dominio/subdominio dedicado (ej. `southmanchester.example.com/results/2026-12-12/`) mediante configuración de base path/dominio.
 
-1. **`/5k-verde` (Landing)** — concepto del evento, última edición, contadores globales y CTA.
-2. **`/5k-verde/results/latest/`** — últimos resultados publicados.
-3. **`/5k-verde/results/:yyyy-mm-dd/`** — resultados por fecha (ej. `/5k-verde/results/2026-12-12/`), estilo parkrun.
-4. **`/5k-verde/results/`** (Historial de eventos) — tabla histórica de ediciones.
-5. **`/5k-verde/events/:editionNumber`** — alias/canonical por edición (resuelve la página de detalle de evento; `/5k-verde/events` redirige 301 a `/5k-verde/results/`).
-6. **`/5k-verde/parkrunner/:runnerId/`** — perfil público e historial del corredor (ej. `/5k-verde/parkrunner/1002966/`).
-7. **`/5k-verde/me`** — perfil protegido, QR visible/descargable (SVG/PNG), pase Apple Wallet / Google Wallet si está configurado, datos/privacidad, cambio de contraseña.
-8. **`/5k-verde/login`** y **`/5k-verde/register`** — acceso y registro.
-9. **`/5k-verde/forgot-password`** y **`/5k-verde/reset-password/:token`** — recuperación de contraseña (el cliente lee `?token=`).
-10. **`/5k-verde/volunteer`** — roles y formulario de voluntariado.
-11. **`/5k-verde/about`**, **`/5k-verde/privacy`**, **`/5k-verde/terms`**.
-12. **`/5k-verde/cookies`** — política de cookies.
-13. **`/5k-verde/contact`** — contacto.
-14. **`/5k-verde/safeguarding`** — protección de menores y salvaguarda.
-15. **`/5k-verde/course` (El recorrido / información del evento)** — página pública con información práctica del circuito y de seguridad (ver sección 3.3).
-16. **`/5k-verde/admin`** — UI de campo/admin con tarjeta de acceso oculta tras login, barra de sesión con rol/cierre, pestañas **Modo campo** y **Admin** (solo admin), selector de evento/recorrido (`GET /api/5k-verde/courses`), y diálogos compartidos para confirmaciones y errores. **La página por sí sola no es seguridad**; toda acción sensible exige sesión de campo/admin validada por API.
+1. **`/` (Landing)** — concepto del evento, última edición, contadores globales y CTA.
+2. **`/results/latest/`** — últimos resultados publicados.
+3. **`/results/:yyyy-mm-dd/`** — resultados por fecha (ej. `/results/2026-12-12/`), estilo parkrun.
+4. **`/results/`** (Historial de eventos) — tabla histórica de ediciones.
+5. **`/events/:editionNumber`** — alias/canonical por edición (resuelve la página de detalle de evento; `/events` redirige 301 a `/results/`).
+6. **`/parkrunner/:runnerId/`** — perfil público e historial del corredor (ej. `/parkrunner/1002966/`).
+7. **`/me`** — perfil protegido, QR visible/descargable (SVG/PNG), pase Apple Wallet / Google Wallet si está configurado, datos/privacidad, cambio de contraseña.
+8. **`/login`** y **`/register`** — acceso y registro.
+9. **`/forgot-password`** y **`/reset-password/:token`** — recuperación de contraseña (el cliente lee `?token=`).
+10. **`/volunteer`** — roles y formulario de voluntariado.
+11. **`/about`**, **`/privacy`**, **`/terms`**.
+12. **`/cookies`** — política de cookies.
+13. **`/contact`** — contacto.
+14. **`/safeguarding`** — protección de menores y salvaguarda.
+15. **`/course` (El recorrido / información del evento)** — página pública con información práctica del circuito y de seguridad (ver sección 3.3).
+16. **`/admin`** — UI de campo/admin con tarjeta de acceso oculta tras login, barra de sesión con rol/cierre, pestañas **Modo campo** y **Admin** (solo admin), selector de evento/recorrido (`GET /api/5k-verde/courses`), y diálogos compartidos para confirmaciones y errores. **La página por sí sola no es seguridad**; toda acción sensible exige sesión de campo/admin validada por API.
 
 Express no es `strict routing`: las rutas con y sin barra final resuelven salvo las que tienen ruta explícita (`/me/`, `/my-profile/`). Las páginas se sirven desde `5k-verde/web` con `express.static(..., { index: false })` y el router de páginas.
 
@@ -144,11 +144,11 @@ Controles:
 
 Hitos: `10`, `25`, `50`, `100`, `250`, `500`.
 
-### 3.2.1 Tabla de historial de eventos (`/5k-verde/results/`)
+### 3.2.1 Tabla de historial de eventos (`/results/`)
 
 | Columna | Contenido |
 |---|---|
-| `Event #` | Número de edición (ej. `769`) con enlace a `/5k-verde/results/:date/` (o `/events/:editionNumber`) |
+| `Event #` | Número de edición (ej. `769`) con enlace a `/results/:date/` (o `/events/:editionNumber`) |
 | `Date` | Fecha (formato local ES, ej. `12/12/2026`) |
 | `Finishers` | Total de finishers |
 | `Volunteers` | Total de voluntarios |
@@ -160,7 +160,7 @@ Notas:
 - Si no hay categoría/género o no hay dato, mostrar `—`.
 - La fila puede enlazar también al primer finisher de cada género.
 
-### 3.3 Página del recorrido (`/5k-verde/course`)
+### 3.3 Página del recorrido (`/course`)
 
 Vista pública estilo "course page" (similar a parkrun), con información clara y escaneable. El contenido es configurable por admin (`5k-verde/data/course-config.json`, validado por Zod en `course-config.schemas.mjs`) pero tiene una estructura fija.
 
@@ -212,11 +212,11 @@ Secciones:
   - Tabla corta (top 10 o resumen) con enlace a “ver resultados completos” (actual: resumen + historial completo).
 - **Historial de eventos**
   - Tabla de ediciones anteriores con columnas `Event #`, `Date`, `Finishers`, `Volunteers`, `Male First Finisher`, `Female First Finisher`.
-  - Enlace a `/5k-verde/results/` y a cada `/5k-verde/results/:date/`.
+  - Enlace a `/results/` y a cada `/results/:date/`.
 
 ### 3.4 Footer global (todas las páginas públicas)
 
-Pie de página común en todas las páginas `/5k-verde/*`, con contenido configurable y adaptado a España. Implementado en el HTML de cada página y rellenado por `loadFooter()`.
+Pie de página común en todas las páginas `/*`, con contenido configurable y adaptado a España. Implementado en el HTML de cada página y rellenado por `loadFooter()`.
 
 **Bloque 1 — Patrocinadores / colaboradores**
 - Tira de logos con enlaces (nombre, logo, URL, `alt`, orden).
@@ -224,11 +224,11 @@ Pie de página común en todas las páginas `/5k-verde/*`, con contenido configu
 - Espacio reservado aunque no haya patrocinadores (evita saltos de layout).
 
 **Bloque 2 — Enlaces legales y de contacto**
-- `Contacto` (`/5k-verde/contact` o mailto configurable)
-- `Privacidad` (`/5k-verde/privacy`) — RGPD/LOPDGDD
-- `Cookies` (`/5k-verde/cookies`) — política de cookies + configuración
-- `Términos y condiciones` (`/5k-verde/terms`)
-- `Protección de menores y salvaguarda` (`/5k-verde/safeguarding`)
+- `Contacto` (`/contact` o mailto configurable)
+- `Privacidad` (`/privacy`) — RGPD/LOPDGDD
+- `Cookies` (`/cookies`) — política de cookies + configuración
+- `Términos y condiciones` (`/terms`)
+- `Protección de menores y salvaguarda` (`/safeguarding`)
 
 **Bloque 3 — Redes sociales**
 - Iconos/enlaces a: Instagram, Facebook, X (Twitter), YouTube.
@@ -281,7 +281,7 @@ Pie de página común en todas las páginas `/5k-verde/*`, con contenido configu
 
 - **UC-01 Registro:** `runnerId` único (3–20 caracteres, `[a-zA-Z0-9_-]`), contraseña (mín. 8), aceptación de Términos/Privacidad y Turnstile. `check-id` puede sugerir alternativas, pero está limitado por tasa y no expone datos sensibles.
 - **UC-02 Gestionar perfil:** nombre/apellidos opcionales (máx. 60), club (máx. 80), email opcional (máx. 254, se puede borrar), género, año de nacimiento (1900–2100), privacidad `showFullName`, cambio de contraseña. Sin borrado de participaciones históricas.
-- **UC-03 QR personal:** `/5k-verde/me` muestra el QR y descarga PNG con `5KVERDE:<runnerId>` (generado en cliente con `qr.js`, sin librerías externas). También ofrece pase `.pkpass` para Apple Wallet y enlace de guardado para Google Wallet si las credenciales están configuradas.
+- **UC-03 QR personal:** `/me` muestra el QR y descarga PNG con `5KVERDE:<runnerId>` (generado en cliente con `qr.js`, sin librerías externas). También ofrece pase `.pkpass` para Apple Wallet y enlace de guardado para Google Wallet si las credenciales están configuradas.
 - **UC-04 Recuperar contraseña:** solicitud por `runnerId` o email; respuesta genérica (“si existe una cuenta coincidente, se enviará un email”). Token de un solo uso, hasheado, TTL 1 h. Al usarlo se incrementa `sessionVersion` y se invalidan las sesiones existentes.
 - **UC-05 Consultar resultados:** navegación pública evento/perfil, filtro y orden en vivo.
 - **UC-06 Voluntariado:** formulario con Turnstile que envía notificación al administrador; tratamiento mínimo de datos.
@@ -298,7 +298,7 @@ Pie de página común en todas las páginas `/5k-verde/*`, con contenido configu
 
 ## 5. Flujo de campo (offline-first)
 
-1. **Abrir modo campo** (`/5k-verde/admin` o app Capacitor) con una sesión iniciada de voluntario, director o admin; el rol se lee de la sesión.
+1. **Abrir modo campo** (`/admin` o app Capacitor) con una sesión iniciada de voluntario, director o admin; el rol se lee de la sesión.
 2. **Cargar caché local** de corredores (`GET /api/5k-verde/field/runners`) cuando haya conexión; conservar última caché en `localStorage` (`5kverde_runners_cache`) para uso offline y rellenar sugerencias del campo manual.
 3. **Iniciar cronómetro** (o aplicar desfase manual).
 4. **Capturar llegadas:** Lap crea `{ position, timeSeconds, tokenCode }`. Escanear QR (`5KVERDE:<runnerId>`) vincula `runnerId`; si no hay QR/cuenta, `Unknown`.
@@ -510,7 +510,7 @@ Calculada con `birthYear`, `gender` y fecha del evento en la zona horaria del ev
     course-config.json        # Ciudad Real - Playa Park (GeoJSON, footer, safety...)
 ```
 
-El módulo NO se edita en `public/`: se sirve directamente desde `5k-verde/web` mediante `server/server.js`. `server/server.js` monta `/api/5k-verde` y `/5k-verde` e inyecta `sendPasswordResetEmail`/`sendVolunteerEmail`.
+El módulo NO se edita en `public/`: se sirve directamente desde `5k-verde/web` mediante `server/server.js`. `server/server.js` monta `/api/5k-verde` y `/` e inyecta `sendPasswordResetEmail`/`sendVolunteerEmail`.
 
 ## 11. Variables de entorno
 
@@ -638,11 +638,11 @@ Estado: `TODO` / `DOING` / `DONE`.
 - [x] Export WhatsApp.
 - [x] Sync manual con token de campo + CSRF.
 - [x] Reintento automático al volver online (`pendingSync`) + hook Background Sync.
-- [x] Service worker básico de shell estático (`/5k-verde/sw.js`).
+- [x] Service worker básico de shell estático (`/sw.js`).
 - [x] Caché local de corredores (`/field/runners`) en `5kverde_runners_cache` + sugerencias en el campo manual.
-- [x] QR visible/descargable en `/5k-verde/me` (`qr.js`, SVG y PNG).
+- [x] QR visible/descargable en `/me` (`qr.js`, SVG y PNG).
 - [x] Limpiar stubs TODO (`stopwatch.js`, `qr-scanner.js`, `middleware/turnstile.mjs`) y cachear los módulos JS en el service worker (v2).
-- [x] Checklist manual de campo offline/sync en `docs/runbooks/5k-verde.md`.
+- [x] Checklist manual de campo offline/sync en `docs/runbooks/.md`.
 - [x] E2E automatizado de campo offline/sync y simulación de evento completada por admin (8 corredores ficticios y envío) (`e2e/fivek-verde.spec.mjs`).
 - [x] Ficha de evento colapsable, pestañas Cronómetro/Llegadas/Escáner QR, edición en línea de posición/tiempo/runner/token, diálogos de confirmación/error y service worker con CSS cache-first para evitar FOUC.
 
@@ -660,7 +660,7 @@ Estado: `TODO` / `DOING` / `DONE`.
 - [x] Tests unitarios de servicios/schemas + smoke test de router (validación/auth sin DB).
 - [x] Rate limiter poda buckets caducados y tiene helper de reset + tests (`rate-limit.tests.mjs`).
 - [x] Rate limiter con almacén compartido opcional en Mongo (`rate-limit-store.mjs`, TTL, fallback a memoria, tests).
-- [x] Runbook de despliegue/env/operación en `docs/runbooks/5k-verde.md`.
+- [x] Runbook de despliegue/env/operación en `docs/runbooks/.md`.
 - [x] Logs operativos 5K redactados (`log.service.mjs`, eventos `5kverde.*`, sin runnerId/email/token) y tests.
 - [x] Bloqueos de rate limit registrados (`5kverde.rate_limit.blocked`) y visor de auditoría admin (`GET /admin/audit-logs` + UI en modo campo).
 - [x] Política de retención de auditoría (`FIVEK_VERDE_AUDIT_RETENTION_DAYS`, default 180) y endpoint admin `POST /admin/audit-logs/prune` con test de repositorio.
@@ -687,7 +687,7 @@ Estado: `TODO` / `DOING` / `DONE`.
 
 ### PR-5KV-13 — Recorrido real y experiencia de resultados (DONE)
 - [x] Cargar GPX `propuesta 1.gpx` como GeoJSON en `course-config.json` (Ciudad Real - Playa Park, ~5,02 km, 27 pts).
-- [x] Centro/salida/meta del mapa y nombre del recorrido mostrados en `/5k-verde/course`.
+- [x] Centro/salida/meta del mapa y nombre del recorrido mostrados en `/course`.
 - [x] Búsqueda, orden en vivo y densidad detallada/compacta de finishers + ayuda desplegable.
 - [x] Rediseño UI/UX responsive y accesible de todas las páginas (CSS propio, skip links, focus visible, objetivos táctiles 44 px, formularios con autocomplete y `role=status`).
 - [x] Sección de café post-evento, transporte público y Age Grading en la página del recorrido (contenido configurable).
@@ -696,7 +696,7 @@ Estado: `TODO` / `DOING` / `DONE`.
 - [ ] Contenido real de instalaciones, café, transporte y pasos (movido a PR-5KV-14).
 
 ### PR-5KV-14 — Lanzamiento y operación (DOING)
-- [x] Docs de despliegue, variables de entorno y runbook de correcciones (`docs/runbooks/5k-verde.md`).
+- [x] Docs de despliegue, variables de entorno y runbook de correcciones (`docs/runbooks/.md`).
 - [ ] Tabla de age grade licenciada con fuente/licencia en el repo.
 - [x] Repositorios reales (`users.repo`, `events.repo`) con tests de contrato e integración MongoDB real opt-in (`integration.mongo.tests.mjs`: auth/reset/sync).
 - [x] Rate limit compartido opcional (`FIVEK_VERDE_RATE_LIMIT_STORE=mongo`) con tests; endpoint de salud listo para monitorización; [ ] alertas externas configuradas en el proveedor.
