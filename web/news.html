@@ -9,14 +9,13 @@
 <meta name="apple-mobile-web-app-title" content="La Vuelta Verde">
 <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/css/fivek-verde.css">
-  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t='dark';}document.documentElement.dataset.theme=t;}catch(e){}document.documentElement.dataset.auth='guest';})();</script>
+  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){}document.documentElement.dataset.auth='guest';})();</script>
 </head><body>
 <a class="vk-skip" href="#main">Saltar al contenido</a>
 <header class="vk-header">
   <a class="vk-brand" href="/" aria-label="5K La Vuelta Verde"><img decoding="async" class="vk-brand-mark" src="/img/logo.svg" alt="" width="36" height="36" aria-hidden="true"><span>La Vuelta Verde</span></a>
   <nav class="vk-nav" aria-label="Principal">
     <a href="/">Inicio</a>
-    <a href="/activities" hidden>Actividades</a>
     <a href="/challenges" hidden>Retos</a>
     <a href="/qr" hidden>QR</a>
     <details class="vk-nav-more" open>

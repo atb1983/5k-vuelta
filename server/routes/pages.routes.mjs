@@ -71,10 +71,10 @@ export function createPageRoutes(_deps = {}) {
   router.get('/runners/:runnerId', (req, res) => res.redirect(301, `/parkrunner/${encodeURIComponent(req.params.runnerId)}/`));
   router.get('/me', page('me.html'));
   router.get('/me/', page('me.html'));
-  router.get('/activities', page('activities.html'));
-  router.get('/activities/', page('activities.html'));
-  router.get('/me/activities', page('activities.html'));
-  router.get('/me/activities/', page('activities.html'));
+  router.get('/activities', (_req, res) => res.redirect(302, '/me/#historial'));
+  router.get('/activities/', (_req, res) => res.redirect(302, '/me/#historial'));
+  router.get('/me/activities', (_req, res) => res.redirect(302, '/me/#historial'));
+  router.get('/me/activities/', (_req, res) => res.redirect(302, '/me/#historial'));
   router.get('/challenges', page('challenges.html'));
   router.get('/challenges/', page('challenges.html'));
   router.get('/qr', page('qr.html'));

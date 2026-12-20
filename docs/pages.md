@@ -5,7 +5,7 @@ Each page is served from `5k-verde/web/*.html` under `/`.
 | File | Route | Purpose |
 |---|---|---|
 | `index.html` | `/` | Landing, personal home, planner, updates, next event, counters |
-| `activities.html` | `/activities` | Activity cards with times, positions, pace, age grade |
+| `me.html` | `/me` | Profile tabs: Mis datos, Historial (upcoming + history + volunteer), Mi QR, Seguridad; `/activities` redirects to `/me/#historial` |
 | `admin.html` | `/admin` | Field and admin panel: timing, arrivals, volunteers, publish, roster, maintenance |
 | `challenges.html` | `/challenges` | Challenges and progress bars |
 | `contact.html` | `/contact` | Contact page |

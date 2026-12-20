@@ -118,7 +118,7 @@ public class LocalShellWebViewClient extends BridgeWebViewClient {
         if (rel.equals("instalar")) return "app.html";
         if (rel.equals("offline")) return "offline.html";
         if (rel.equals("me") || rel.equals("my-profile")) return "me.html";
-        if (rel.equals("activities") || rel.equals("me/activities")) return "activities.html";
+        if (rel.equals("activities") || rel.equals("me/activities")) return "me.html";
         if (rel.equals("challenges")) return "challenges.html";
         if (rel.equals("qr") || rel.equals("me/qr") || rel.equals("barcode") || rel.equals("me/barcode")) return "qr.html";
         if (rel.equals("login")) return "login.html";

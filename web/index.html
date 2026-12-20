@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="La Vuelta Verde">
   <link rel="stylesheet" href="/css/fivek-verde.css">
-  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t='dark';}document.documentElement.dataset.theme=t;}catch(e){}document.documentElement.dataset.auth='guest';})();</script>
+  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){}document.documentElement.dataset.auth='guest';})();</script>
 </head>
 <body class="vk-page-home">
   <a class="vk-skip" href="#main">Saltar al contenido</a>
@@ -20,7 +20,6 @@
     <a class="vk-brand" href="/" aria-label="5K La Vuelta Verde"><img decoding="async" class="vk-brand-mark" src="/img/logo.svg" alt="" width="36" height="36" aria-hidden="true"><span>La Vuelta Verde</span></a>
     <nav class="vk-nav" aria-label="Principal">
       <a href="/" aria-current="page">Inicio</a>
-      <a href="/activities" hidden>Actividades</a>
       <a href="/challenges" hidden>Retos</a>
       <a href="/qr" hidden>QR</a>
       <details class="vk-nav-more" open>
@@ -41,6 +40,7 @@
   <main class="vk-main" id="main">
     <div id="home-status" class="vk-card" hidden></div>
     <section id="home-personal" class="vk-card vk-home-personal" hidden></section>
+    <section id="home-volunteer" class="vk-card vk-home-volunteer" hidden></section>
     <section id="home-planner" class="vk-card vk-home-planner vk-user-only" aria-labelledby="planner-title" hidden></section>
     <section id="home-updates" class="vk-card vk-home-updates" aria-labelledby="home-updates-title" hidden></section>
     <section class="vk-hero vk-guest-only">
@@ -167,7 +167,7 @@
     </section>
 
     <section class="vk-card vk-app-quick" id="app-install" aria-labelledby="app-install-title">
-      <button type="button" class="vk-btn vk-app-quick-close" id="app-install-dismiss" aria-label="Ocultar" title="Ocultar"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button type="button" class="vk-btn vk-app-quick-close" id="app-install-dismiss" aria-label="Ocultar" title="Ocultar" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <div class="vk-app-quick-row">
         <div class="vk-app-quick-copy">
           <h2 id="app-install-title" class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/><path d="M12 7v6"/><path d="M9.5 10.5L12 13l2.5-2.5"/></svg></span>Lleva la 5K en el móvil</h2>

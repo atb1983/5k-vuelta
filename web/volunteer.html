@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="La Vuelta Verde">
   <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/fivek-verde.css">
-  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t='dark';}document.documentElement.dataset.theme=t;}catch(e){}document.documentElement.dataset.auth='guest';})();</script>
+  <script>(function(){try{var t=localStorage.getItem('fkv_theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){}document.documentElement.dataset.auth='guest';})();</script>
 </head>
 <body>
   <a class="vk-skip" href="#main">Saltar al contenido</a>
@@ -20,7 +20,6 @@
     <a class="vk-brand" href="/" aria-label="5K La Vuelta Verde"><img decoding="async" class="vk-brand-mark" src="/img/logo.svg" alt="" width="36" height="36" aria-hidden="true"><span>La Vuelta Verde</span></a>
     <nav class="vk-nav" aria-label="Principal">
       <a href="/">Inicio</a>
-      <a href="/activities" hidden>Actividades</a>
       <a href="/challenges" hidden>Retos</a>
       <a href="/qr" hidden>QR</a>
       <details class="vk-nav-more" open>
@@ -126,6 +125,71 @@
         </article>
       </div>
     </section>
+
+    <details class="vk-card vk-vol-guide" id="volunteer-guide" data-collapse-key="volunteer-guide">
+      <summary class="vk-vol-guide-summary">
+        <span class="vk-icon-badge vk-vol-guide-q" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5"/><path d="M12 17h.01"/></svg></span>
+        <span class="vk-vol-guide-summary-text">
+          <strong>¿Cómo funciona el voluntariado?</strong>
+          <span class="vk-help">Sin experiencia y cuando te venga bien. Toca aquí para ver la guía y las preguntas frecuentes.</span>
+        </span>
+        <span class="vk-collapse-chevron" aria-hidden="true">▾</span>
+      </summary>
+      <div class="vk-vol-guide-body">
+        <p class="vk-vol-guide-lead"><svg class="vk-icon vk-vol-guide-lead-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg><span>La 5K sale adelante gracias a personas como tú. Puedes ayudar una vez, de vez en cuando o todas las semanas. No hace falta haber corrido antes ni tener experiencia: te explicamos todo en el momento.</span></p>
+
+        <div class="vk-vol-guide-steps">
+          <article class="vk-vol-guide-step">
+            <span class="vk-vol-guide-step-num">1</span>
+            <svg class="vk-vol-guide-icon" viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="14" width="44" height="38" rx="8"/><path d="M10 26h44"/><path d="M22 10v8M42 10v8"/><path d="m24 38 6 6 12-12"/></svg>
+            <h3>Elige tu quedada</h3>
+            <p>Entra en tu cuenta y marca una o varias fechas en «Apuntarme a una quedada». Si aún no tienes cuenta, también puedes escribirnos.</p>
+          </article>
+          <article class="vk-vol-guide-step">
+            <span class="vk-vol-guide-step-num">2</span>
+            <svg class="vk-vol-guide-icon" viewBox="0 0 64 64" aria-hidden="true"><circle cx="24" cy="24" r="9"/><path d="M8 52c0-9 7-16 16-16s16 7 16 16"/><circle cx="46" cy="22" r="6"/><path d="M46 32c6 0 10 5 10 11" /><path d="m43 45 2 2 4-4"/></svg>
+            <h3>Te asignamos un rol</h3>
+            <p>El equipo te dice qué papel tienes y te explica lo que necesitas. Si te apetece un rol concreto, dínoslo y lo intentamos.</p>
+          </article>
+          <article class="vk-vol-guide-step">
+            <span class="vk-vol-guide-step-num">3</span>
+            <svg class="vk-vol-guide-icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M16 54V12"/><path d="M16 12h28l-6 9 6 9H16"/><path d="M8 54h20"/><circle cx="46" cy="44" r="8"/><path d="m42 44 3 3 5-6"/></svg>
+            <h3>Ven el sábado</h3>
+            <p>Llega a la zona de salida 20-30 minutos antes. Te damos un chaleco y te presentamos al equipo. El director de carrera te apoya en todo momento.</p>
+          </article>
+        </div>
+
+        <div class="vk-vol-guide-milestones">
+          <p><strong>Tu esfuerzo suma.</strong> Cada vez que ayudas te acercas a tu próximo hito de voluntariado.</p>
+          <div class="vk-vol-guide-badges" aria-label="Hitos de voluntariado">
+            <span class="vk-badge">10</span><span class="vk-badge">25</span><span class="vk-badge">50</span><span class="vk-badge">100</span><span class="vk-badge">250</span><span class="vk-badge">500</span>
+          </div>
+        </div>
+
+        <h3 class="vk-vol-guide-subtitle">Preguntas frecuentes</h3>
+        <div class="vk-vol-faq">
+          <details class="vk-vol-faq-item"><summary>¿Necesito haber participado antes en una quedada?</summary><p>No. Puedes empezar a ayudar sin haber corrido ni caminado antes. Te lo explicamos todo el día que vengas.</p></details>
+          <details class="vk-vol-faq-item"><summary>¿Hay una edad mínima para ser voluntario?</summary><p>Puede ayudar cualquier persona. Si eres menor de edad, tienes que estar cerca de un adulto responsable.</p></details>
+          <details class="vk-vol-faq-item"><summary>¿Puedo venir con mi familia o con un amigo?</summary><p>Sí. Puedes venir con familia o amigos y ayudar juntos. Avísanos y buscamos un rol que os venga bien.</p></details>
+          <details class="vk-vol-faq-item"><summary>¿Puedo llevar a mi perro?</summary><p>Sí, con correa corta y sujeta. Revisa las normas del recorrido por si hay zonas donde no se permiten perros.</p></details>
+          <details class="vk-vol-faq-item"><summary>¿Cuánto dura el voluntariado?</summary><p>Depende del rol. Algunos duran unos minutos y otros toda la quedada. Si tienes prisa, dínoslo y te damos un papel más corto.</p></details>
+          <details class="vk-vol-faq-item"><summary>¿Tengo que ayudar todos los sábados?</summary><p>No. Puedes ayudar cuando quieras: una vez, de vez en cuando o cada semana. Tú eliges.</p></details>
+          <details class="vk-vol-faq-item"><summary>¿Tengo que hacer siempre el mismo rol?</summary><p>No. Nos encanta que la gente pruebe roles distintos. Si prefieres uno en concreto, dínoslo.</p></details>
+          <details class="vk-vol-faq-item"><summary>¿Hace falta estar en forma o ser corredor?</summary><p>No. No hace falta experiencia ni preparación física. Buscamos un rol que te resulte cómodo.</p></details>
+          <details class="vk-vol-faq-item"><summary>¿Qué tengo que llevar?</summary><p>Ropa cómoda. Te damos un chaleco. Para cronometrar o escanear, lleva el móvil con batería; la app funciona en el móvil.</p></details>
+          <details class="vk-vol-faq-item"><summary>¿Necesito cuenta o mi QR para ayudar?</summary><p>Para ayudar no necesitas tu QR. Con una cuenta puedes apuntarte a fechas y ver tu historial de voluntariado. Tu QR solo hace falta si además corres o caminas.</p></details>
+          <details class="vk-vol-faq-item"><summary>¿Puedo ayudar y correr en la misma quedada?</summary><p>Sí, en roles como Pacer o en tareas antes o después de la salida. Dínoslo y lo organizamos.</p></details>
+        </div>
+
+        <div class="vk-vol-guide-cta">
+          <p><strong>¿Sigues con dudas?</strong> Pregunta al director de carrera o escríbenos. Estaremos encantados de ayudarte.</p>
+          <div class="vk-actions">
+            <a class="vk-btn vk-btn-primary" href="#volunteer-contact-section">Escribir al equipo</a>
+            <a class="vk-btn" href="/contact">Página de contacto</a>
+          </div>
+        </div>
+      </div>
+    </details>
 
     <section class="vk-card" id="volunteer-roster-section" hidden>
       <div class="vk-actions vk-actions--between" style="align-items:flex-start; gap:.75rem; margin-bottom:.35rem;">
