@@ -15,6 +15,11 @@ on:
   schedule:
     - cron: '15 3 * * *'
   workflow_dispatch:
+    inputs:
+      database:
+        description: 'Database name to back up (leave empty to use FIVEK_VERDE_MONGO_DB or URI database)'
+        required: false
+        default: ''
 
 concurrency:
   group: mongo-backup
@@ -51,7 +56,7 @@ jobs:
         env:
           FIVEK_VERDE_MONGO_DB: ${{ vars.FIVEK_VERDE_MONGO_DB }}
           MONGO_URI: ${{ secrets.MONGO_URI }}
-        run: node scripts/backup-mongo.mjs --out backups
+        run: node scripts/backup-mongo.mjs --out backups --db "${{ github.event.inputs.database || '' }}"
 
       - name: Encrypt backup
         env:
