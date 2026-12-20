@@ -43,7 +43,7 @@ export function clearGoogleKeyCache() {
 }
 
 export function googleAuthClientId(env = {}) {
-  return String(env.FIVEK_VERDE_GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_ID || '').trim();
+  return String(env.FIVEK_VERDE_GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_ID || env.GOOGLE_AUTH_CLIENT_ID || '').trim();
 }
 
 export async function verifyGoogleIdToken(credential, { clientId, fetchImpl = globalThis.fetch, now = Date.now() } = {}) {

@@ -231,7 +231,7 @@ export function createPublicRoutes(deps = {}) {
       ok: true,
       config: {
         turnstileSiteKey,
-        googleClientId: String(env.FIVEK_VERDE_GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_ID || '').trim() || null,
+        googleClientId: String(env.FIVEK_VERDE_GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_ID || env.GOOGLE_AUTH_CLIENT_ID || '').trim() || null,
         eventName: '5K La Vuelta Verde',
       },
     });
