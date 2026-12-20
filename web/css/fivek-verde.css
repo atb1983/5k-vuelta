@@ -4481,6 +4481,45 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-volunteer-status-detail p:last-child { margin-bottom: 0; }
 .vk-volunteer-status-detail a { color: var(--brand); font-weight: 600; }
 
+/* Loading skeletons */
+.vk-skeleton {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 60%, var(--surface));
+}
+.vk-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 75%, transparent), transparent);
+  animation: vk-skeleton-shimmer 1.3s ease-in-out infinite;
+}
+@keyframes vk-skeleton-shimmer {
+  100% { transform: translateX(100%); }
+}
+.vk-skeleton-stack { display: grid; gap: .6rem; width: 100%; }
+.vk-skeleton-line { height: .72rem; border-radius: 999px; }
+.vk-skeleton-block { height: 4.25rem; border-radius: 14px; margin-bottom: .75rem; }
+.vk-skeleton-cards { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.vk-skeleton-card {
+  display: grid;
+  gap: .55rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.vk-skeleton-row td { padding: .85rem 1rem !important; border-bottom: 0 !important; }
+.vk-skeleton-row:hover { background: transparent !important; }
+:root[data-theme="dark"] .vk-skeleton { background: color-mix(in srgb, var(--line) 45%, var(--surface)); }
+:root[data-theme="dark"] .vk-skeleton::after { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .06), transparent); }
+@media (prefers-reduced-motion: reduce) {
+  .vk-skeleton::after { animation: none; }
+}
+
 /* Volunteer guide (collapsible help card) */
 .vk-vol-guide { padding: 0; overflow: hidden; border-top: 4px solid var(--brand); }
 .vk-vol-guide-summary {

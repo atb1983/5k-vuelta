@@ -913,6 +913,16 @@ function renderHomeUpdates(host, posts, status, slug) {
   });
 }
 
+function skeletonLinesHtml(lines = 3, widths = ['88%', '70%', '80%', '62%', '74%']) {
+  return `<div class="vk-skeleton-stack" aria-hidden="true">${Array.from({ length: lines }, (_, i) => `<span class="vk-skeleton vk-skeleton-line" style="width:${widths[i % widths.length]}"></span>`).join('')}</div>`;
+}
+function skeletonTableRowsHtml(cols = 6, rows = 4, widths = ['88%', '72%', '80%', '60%']) {
+  return `<tr class="vk-skeleton-row" aria-hidden="true"><td colspan="${cols}"><div class="vk-skeleton-stack">${Array.from({ length: rows }, (_, i) => `<span class="vk-skeleton vk-skeleton-line" style="width:${widths[i % widths.length]}"></span>`).join('')}</div></td></tr>`;
+}
+function skeletonCardsHtml(count = 3) {
+  return `<div class="vk-skeleton-cards" aria-hidden="true">${Array.from({ length: count }, () => `<div class="vk-skeleton-card"><span class="vk-skeleton vk-skeleton-block"></span><span class="vk-skeleton vk-skeleton-line" style="width:78%"></span><span class="vk-skeleton vk-skeleton-line" style="width:56%"></span></div>`).join('')}</div>`;
+}
+
 async function loadHome() {
   const summaryEl = $('summary-counters');
   const nextEl = $('next-event');
@@ -1048,6 +1058,7 @@ async function loadNews() {
 async function loadEvents() {
   const tbody = $('events-tbody');
   if (!tbody) return;
+  tbody.innerHTML = skeletonTableRowsHtml(6, 4);
   try {
     const slug = currentCourseSlug();
     void setCoursePageName(slug);
@@ -1265,6 +1276,7 @@ async function loadEventDetail() {
     });
   });
   applyTableDensity(readResultsDensity());
+  tbody.innerHTML = skeletonTableRowsHtml(6, 5);
   try {
     const data = await fetchJson(url);
     // Ignore a slow response from an earlier navigation or event.
@@ -1319,6 +1331,8 @@ async function loadRunner() {
   const parts = location.pathname.split('/').filter(Boolean);
   const runnerId = parts[parts.length - 1] || parts[parts.length - 2] || '';
   if (!runnerId || parts[parts.length - 2] !== 'parkrunner') return;
+  tbody.innerHTML = skeletonTableRowsHtml(9, 4);
+  if (summary) summary.innerHTML = skeletonCardsHtml(2);
   try {
     const data = await fetchJson(`/api/5k-verde/parkrunner/${encodeURIComponent(runnerId)}`);
     const r = data.runner;
@@ -9474,6 +9488,10 @@ function initPlanner() {
 async function loadPersonalHome() {
   const host = $('home-personal');
   if (!host) return;
+  if (document.documentElement.dataset.auth === 'user') {
+    host.hidden = false;
+    host.innerHTML = skeletonLinesHtml(4);
+  }
   try {
     const data = await fetchJson('/api/5k-verde/me/stats', { credentials: 'same-origin' });
     const r = data.runner || {};
@@ -9593,6 +9611,9 @@ async function loadActivities() {
   const host = $('activities-list');
   if (!host) return;
   const authBox = $('activities-auth');
+  if (!host.innerHTML.trim()) host.innerHTML = skeletonCardsHtml(3);
+  const volHostInit = $('activities-volunteer');
+  if (volHostInit && !volHostInit.innerHTML.trim()) volHostInit.innerHTML = skeletonCardsHtml(1);
   try {
     const data = await fetchJson('/api/5k-verde/me/stats', { credentials: 'same-origin' });
     if (authBox) authBox.hidden = true;
@@ -9960,6 +9981,7 @@ async function loadVolunteerRoster() {
   const host = $('volunteer-roster');
   const section = $('volunteer-roster-section');
   if (!host || !section) return;
+  if (!host.innerHTML.trim()) { host.innerHTML = skeletonCardsHtml(3); section.hidden = false; }
   try {
     const data = await fetchJson('/api/5k-verde/volunteer-roster');
     const dates = Array.isArray(data.dates) ? data.dates : [];

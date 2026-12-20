@@ -46,12 +46,43 @@ const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
 const allowEmpty = process.argv.includes('--allow-empty');
 const outDir = path.resolve(arg('out', 'backups'));
 const outFile = path.resolve(arg('file', path.join(outDir, `5k-verde-backup-${stamp}.json.gz`)));
-const dbName = String(arg('db', process.env.FIVEK_VERDE_MONGO_DB || '5k-verde')).trim() || '5k-verde';
 const uri = String(arg('uri', process.env.FIVEK_VERDE_MONGO_URI || process.env.FIVEK_VERDE_MONGODB_URI || process.env.MONGO_URI || process.env.MONGODB_URI || '')).trim();
+function dbNameFromUri(value) {
+  try { return decodeURIComponent(new URL(value).pathname.replace(/^\/+/, '').split('/')[0] || ''); } catch { return ''; }
+}
+const dbName = String(arg('db', process.env.FIVEK_VERDE_MONGO_DB || dbNameFromUri(uri) || '5k-verde')).trim() || '5k-verde';
 
 if (!uri) {
   console.error('Missing MongoDB URI. Set MONGO_URI / FIVEK_VERDE_MONGODB_URI or pass --uri.');
   process.exit(2);
+}
+
+// Read-only diagnostics for EMPTY_BACKUP: list app databases with data on this cluster.
+async function describeEmptyWhy(db, target) {
+  try {
+    const existing = await db.listCollections().toArray();
+    if (!existing.length) {
+      const info = await db.admin().listDatabases();
+      const others = [];
+      for (const d of (info.databases || [])) {
+        if (['admin', 'local', 'config', target].includes(d.name)) continue;
+        const other = db.client.db(d.name);
+        const cols = (await other.listCollections().toArray()).map((c) => c.name).filter((n) => /^fivek_verde_/.test(n));
+        if (!cols.length) continue;
+        const otherCounts = {};
+        for (const n of cols) otherCounts[n] = await other.collection(n).estimatedDocumentCount();
+        const total = Object.values(otherCounts).reduce((a, b) => a + b, 0);
+        if (total > 0) {
+          others.push(`${d.name} (${Object.entries(otherCounts).filter(([, c]) => c > 0).map(([n, c]) => `${n.replace(/^fivek_verde_/, '')}=${c}`).join(', ')})`);
+        }
+      }
+      if (others.length) return `Database ${target} has no collections. Other databases on this cluster have 5k-verde data: ${others.join('; ')}. Set FIVEK_VERDE_MONGO_DB (or repository variable) to the production database.`;
+      return `Database ${target} has no collections and no other database on this cluster has 5k-verde data. Check that MONGO_URI points to the production Atlas cluster.`;
+    }
+    return `Collections exist in ${target} but are empty.`;
+  } catch (err) {
+    return `Could not inspect other databases (${err?.message || err}).`;
+  }
 }
 
 try {
@@ -73,7 +104,8 @@ try {
   }
   const totalDocs = Object.values(counts).reduce((a, b) => a + b, 0);
   if (totalDocs === 0 && !allowEmpty) {
-    throw new Error(`EMPTY_BACKUP: no documents found in database ${dbName}. Check --db or pass --allow-empty.`);
+    const hint = await describeEmptyWhy(db, dbName);
+    throw new Error(`EMPTY_BACKUP: no documents found in database ${dbName}. ${hint} Check --db or pass --allow-empty.`);
   }
   const text = EJSON.stringify(out, undefined, 0, { relaxed: false });
   const gz = zlib.gzipSync(Buffer.from(text, 'utf8'), { level: 9 });

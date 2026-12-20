@@ -4,6 +4,8 @@ name: MongoDB backup
 # Required repository secrets (Settings -> Secrets and variables -> Actions):
 #   MONGO_URI               MongoDB Atlas connection string (read access is enough)
 #   BACKUP_ENCRYPTION_KEY   long random passphrase used to encrypt the backup
+# Optional repository variable (Settings -> Secrets and variables -> Actions -> Variables):
+#   FIVEK_VERDE_MONGO_DB    production database name (defaults to URI database or 5k-verde)
 # Backups are uploaded as encrypted workflow artifacts (kept 90 days).
 # To restore, download the artifact, decrypt with openssl, then run
 #   node scripts/restore-mongo.mjs --file <backup>.json.gz --dry-run
@@ -47,7 +49,7 @@ jobs:
 
       - name: Export and compress database
         env:
-          FIVEK_VERDE_MONGO_DB: 5k-verde
+          FIVEK_VERDE_MONGO_DB: ${{ vars.FIVEK_VERDE_MONGO_DB }}
           MONGO_URI: ${{ secrets.MONGO_URI }}
         run: node scripts/backup-mongo.mjs --out backups
 
