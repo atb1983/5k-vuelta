@@ -107,6 +107,35 @@ export async function authenticateUser({ email, password }) {
   return typeof user.toObject === 'function' ? user.toObject() : user;
 }
 
+export async function authenticateGoogleUser({ email, givenName = '', familyName = '', name = '' } = {}) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  if (!normalizedEmail) throw new Error('GOOGLE_TOKEN_INVALID');
+  const existing = await usersRepo.findByEmail(normalizedEmail);
+  if (existing) return { user: existing, created: false };
+  // Google accounts get a random local password; they sign in with Google.
+  const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
+  const runnerId = await allocateRunnerId();
+  const normalizedRunnerId = runnerId.toLowerCase();
+  const safeFirst = String(givenName || name || '').trim().slice(0, 60);
+  const safeLast = String(familyName || '').trim().slice(0, 60);
+  try {
+    const user = await usersRepo.createUser({
+      runnerId,
+      normalizedRunnerId,
+      email: normalizedEmail,
+      passwordHash,
+      firstName: safeFirst,
+      lastName: safeLast,
+    });
+    return { user, created: true };
+  } catch (err) {
+    // A concurrent Google sign-in may have created the same email first.
+    const again = await usersRepo.findByEmail(normalizedEmail);
+    if (again) return { user: again, created: false };
+    throw err;
+  }
+}
+
 export async function getUserByRunnerId(runnerId) {
   const normalizedRunnerId = String(runnerId || '').trim().toLowerCase();
   return usersRepo.findByNormalizedRunnerId(normalizedRunnerId);

@@ -14,6 +14,7 @@ import {
   publicUser,
   registerUser,
   authenticateUser,
+  authenticateGoogleUser,
   getUserByRunnerId,
   createPasswordResetToken,
   resetPasswordWithToken,
@@ -23,6 +24,7 @@ import { eventsRepo } from '../repositories/events.repo.mjs';
 import { buildRunnerStats } from '../services/runner-stats.service.mjs';
 import { loadCourses } from '../services/courses.service.mjs';
 import { logFiveKEvent } from '../services/log.service.mjs';
+import { verifyGoogleIdToken, googleAuthClientId } from '../services/google-auth.service.mjs';
 
 const COOKIE = '5kverde_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
@@ -124,6 +126,39 @@ export function createAuthRoutes(deps = {}) {
       }
       logFiveKEvent('auth.login_failed', { code: 'LOGIN_FAILED' });
       return res.status(500).json({ ok: false, error: 'LOGIN_FAILED' });
+    }
+  });
+
+  // Sign in or sign up with a Google ID token from Google Identity Services.
+  router.post('/auth/google', authLimit, async (req, res) => {
+    const clientId = googleAuthClientId(env);
+    if (!clientId) return res.status(503).json({ ok: false, error: 'GOOGLE_AUTH_NOT_CONFIGURED' });
+    const credential = typeof req.body?.credential === 'string' ? req.body.credential : '';
+    if (!credential) return res.status(400).json({ ok: false, error: 'GOOGLE_TOKEN_REQUIRED' });
+    let identity;
+    try {
+      identity = await verifyGoogleIdToken(credential, { clientId });
+    } catch (err) {
+      const code = String(err?.code || err?.message || '');
+      if (code === 'GOOGLE_TOKEN_INVALID') {
+        logFiveKEvent('auth.google_rejected', { code: 'GOOGLE_TOKEN_INVALID' });
+        return res.status(401).json({ ok: false, error: 'GOOGLE_TOKEN_INVALID' });
+      }
+      logFiveKEvent('auth.google_failed', { code: 'GOOGLE_AUTH_FAILED' });
+      return res.status(500).json({ ok: false, error: 'GOOGLE_AUTH_FAILED' });
+    }
+    try {
+      const { user, created } = await authenticateGoogleUser(identity);
+      res.cookie(COOKIE, sessionPayload(user, env), cookieOptions(env));
+      logFiveKEvent('auth.google_login', { code: created ? 'GOOGLE_SIGNUP' : 'GOOGLE_LOGIN' });
+      return res.status(created ? 201 : 200).json({ ok: true, created, user: publicUser(user) });
+    } catch (err) {
+      if (String(err?.message) === 'JWT_SECRET_MISSING') {
+        logFiveKEvent('auth.google_failed', { code: 'AUTH_CONFIG_ERROR' });
+        return res.status(500).json({ ok: false, error: 'AUTH_CONFIG_ERROR' });
+      }
+      logFiveKEvent('auth.google_failed', { code: 'GOOGLE_AUTH_FAILED' });
+      return res.status(500).json({ ok: false, error: 'GOOGLE_AUTH_FAILED' });
     }
   });
 

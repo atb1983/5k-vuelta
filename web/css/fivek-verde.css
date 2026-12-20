@@ -1353,6 +1353,13 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 /* Admin & publication */
 .vk-auth-card { max-width: 540px; margin-inline: auto; }
 .vk-auth-card .vk-form { max-width: none; }
+.vk-google-auth { margin: 0 0 1rem; }
+.vk-google-auth--register { max-width: 560px; margin: 0 auto 1rem; }
+#google-login-btn, #google-register-btn { display: flex; justify-content: center; }
+.vk-google-auth .vk-help { margin: .5rem 0 0; text-align: center; font-size: .84rem; color: var(--muted); }
+.vk-auth-sep { display: flex; align-items: center; gap: .75rem; margin: .2rem 0 1rem; color: var(--muted); font-size: .85rem; }
+.vk-auth-sep::before, .vk-auth-sep::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: .25; }
+.vk-auth-sep[hidden] { display: none; }
 .vk-admin-shell { display: block; }
 .vk-admin-panel { display: block; }
 .vk-admin-course-card--compact { padding: .9rem 1rem; }

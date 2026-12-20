@@ -32,13 +32,16 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 app.use(createCompression());
-app.use(express.json({ limit: '256kb' }));
+const jsonParser = express.json({ limit: '256kb' });
+// Database restore uploads a raw backup file (JSON or gzip), up to 25 MB.
+app.use((req, res, next) => (req.path === '/api/5k-verde/admin/restore' ? next() : jsonParser(req, res, next)));
 
 // Standalone CSRF: signed token plus origin guard. No Trip Dialed route needed.
 const csrf = createStandaloneCsrf(process.env);
 app.get('/api/auth/csrf', csrf.issue);
 
 app.use('/api', csrf.guard);
+app.post('/api/5k-verde/admin/restore', express.raw({ type: () => true, limit: '25mb' }), (_req, _res, next) => next());
 
 app.use('/api/5k-verde', createFiveKVerdeApiRouter({
   env: process.env,

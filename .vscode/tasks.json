@@ -19,6 +19,30 @@
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
     },
     {
+      "label": "5K: Backup DB (local script)",
+      "type": "shell",
+      "command": "npm run backup",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    },
+    {
+      "label": "5K: Restore DB - dry run",
+      "type": "shell",
+      "command": "node scripts/restore-mongo.mjs --file \"${input:backupFile}\" --dry-run",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    },
+    {
+      "label": "5K: Restore DB - LIVE (replaces DB)",
+      "type": "shell",
+      "command": "if [ \"${input:confirmRestore}\" != \"YES\" ]; then echo 'Restore aborted.'; exit 0; fi; node scripts/restore-mongo.mjs --file \"${input:backupFile}\" --yes",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    },
+    {
       "label": "5K: Run Tests",
       "type": "shell",
       "command": "npm test",
@@ -81,6 +105,21 @@
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": [],
       "presentation": { "reveal": "always", "panel": "dedicated", "focus": true }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "backupFile",
+      "type": "promptString",
+      "description": "Backup file path (for example backups/5k-verde-backup-....json.gz)",
+      "default": "backups/5k-verde-backup.json.gz"
+    },
+    {
+      "id": "confirmRestore",
+      "type": "pickString",
+      "description": "This deletes and replaces all collections in the target database. Choose YES to continue.",
+      "options": ["NO", "YES"],
+      "default": "NO"
     }
   ]
 }

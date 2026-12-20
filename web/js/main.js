@@ -1792,6 +1792,100 @@ function turnstileToken(containerId) {
   return '';
 }
 
+let _googleAuthInit = null;
+function loadGoogleGis() {
+  if (window.google?.accounts?.id) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const existing = document.querySelector('script[data-google-gis]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(true), { once: true });
+      existing.addEventListener('error', () => resolve(false), { once: true });
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.defer = true;
+    s.dataset.googleGis = '1';
+    s.onload = () => resolve(true);
+    s.onerror = () => resolve(false);
+    document.head.appendChild(s);
+  });
+}
+async function initGoogleAuthButtons() {
+  const targets = [
+    { wrap: $('google-login'), button: $('google-login-btn'), sep: $('google-login-sep') },
+    { wrap: $('google-register'), button: $('google-register-btn'), sep: $('google-register-sep') },
+  ].filter((t) => t.wrap && t.button);
+  if (!targets.length) return;
+  if (!_googleAuthInit) {
+    _googleAuthInit = (async () => {
+      try {
+        const data = await fetchJson('/api/5k-verde/config');
+        const clientId = String(data?.config?.googleClientId || '').trim();
+        if (!clientId) return null;
+        const loaded = await loadGoogleGis();
+        if (!loaded || !window.google?.accounts?.id) return null;
+        const msgFor = () => ($('login-form') ? $('login-msg') : $('register-status'));
+        const showMsg = (text) => {
+          const el = msgFor();
+          if (!el) return;
+          el.textContent = text;
+          if (el.id === 'register-status') el.hidden = !text;
+        };
+        window.google.accounts.id.initialize({
+          client_id: clientId,
+          callback: async (response) => {
+            const credential = String(response?.credential || '');
+            if (!credential) { showMsg('No se pudo obtener la cuenta de Google. Inténtalo de nuevo.'); return; }
+            showMsg('Conectando con Google…');
+            try {
+              await postApi('/api/5k-verde/auth/google', { credential });
+              const nextRaw = String(new URLSearchParams(location.search).get('next') || '');
+              const nextSafe = nextRaw.startsWith('/') && !nextRaw.startsWith('//') && !nextRaw.includes('\\') ? nextRaw : '/me/';
+              location.href = nextSafe;
+            } catch (err) {
+              const code = err?.data?.error || '';
+              let text = 'No se pudo iniciar sesión con Google. Inténtalo de nuevo.';
+              if (code === 'GOOGLE_AUTH_NOT_CONFIGURED') text = 'El acceso con Google no está configurado en el servidor.';
+              else if (code === 'GOOGLE_TOKEN_INVALID') text = 'No se pudo verificar la cuenta de Google. Inténtalo de nuevo.';
+              else if (err?.status === 429) text = 'Demasiados intentos. Espera un poco y vuelve a probar.';
+              else if (!navigator.onLine) text = 'Sin conexión. Revisa tu internet e inténtalo de nuevo.';
+              showMsg(text);
+            }
+          },
+          ux_mode: 'popup',
+          auto_select: false,
+          cancel_on_tap_outside: true,
+        });
+        return clientId;
+      } catch {
+        return null;
+      }
+    })();
+  }
+  const clientId = await _googleAuthInit;
+  if (!clientId || !window.google?.accounts?.id) return;
+  targets.forEach(({ wrap, button, sep }) => {
+    if (button.dataset.rendered === '1') return;
+    try {
+      window.google.accounts.id.renderButton(button, {
+        type: 'standard',
+        theme: document.documentElement.dataset.theme === 'dark' ? 'filled_black' : 'outline',
+        size: 'large',
+        shape: 'pill',
+        text: 'continue_with',
+        logo_alignment: 'left',
+        width: 280,
+        locale: 'es',
+      });
+      button.dataset.rendered = '1';
+      wrap.hidden = false;
+      if (sep) sep.hidden = false;
+    } catch {}
+  });
+}
+
 async function apiWrite(method, url, body) {
   const send = (csrf) => fetchJson(url, {
     method,
@@ -1888,6 +1982,7 @@ function bindAuth() {
   renderTurnstile('turnstile-register');
   renderTurnstile('turnstile-forgot');
   renderTurnstile('turnstile-volunteer');
+  initGoogleAuthButtons();
   const reg = $('register-form');
   if (reg) {
     const alertEl = $('register-status');
@@ -8521,7 +8616,76 @@ function bindField() {
     });
   }
 
-  
+  const restoreBtn = $('restore-submit-btn');
+  if (restoreBtn) {
+    const RESTORE_PHRASE = 'RESTAURAR BASE DE DATOS';
+    const RESTORE_ERRORS = {
+      RESTORE_CONFIRMATION_REQUIRED: 'La frase de confirmación no coincide.',
+      RESTORE_PASSWORD_REQUIRED: 'Introduce tu contraseña de administrador.',
+      RESTORE_PASSWORD_INVALID: 'Contraseña de administrador incorrecta.',
+      RESTORE_FILE_REQUIRED: 'Selecciona un archivo de backup.',
+      RESTORE_INVALID_BACKUP: 'El archivo no es un backup completo válido de 5K.',
+      RESTORE_INCOMPLETE_BACKUP: 'El backup no incluye contraseñas. Usa el backup completo de npm run backup.',
+      DB_NOT_READY: 'La base de datos no está disponible.',
+      PAYLOAD_TOO_LARGE: 'El archivo es demasiado grande (máximo 25 MB).',
+      RESTORE_FAILED: 'Error al restaurar. Revisa la base de datos antes de reintentar.',
+    };
+    restoreBtn.addEventListener('click', async () => {
+      const msg = $('restore-msg');
+      const fileInput = $('restore-file');
+      const confirmInput = $('restore-confirm');
+      const passInput = $('restore-password');
+      const file = fileInput?.files?.[0];
+      const confirmation = String(confirmInput?.value || '').trim();
+      const password = String(passInput?.value || '');
+      if (!file) { if (msg) msg.textContent = 'Selecciona un archivo de backup.'; return; }
+      if (confirmation !== RESTORE_PHRASE) { if (msg) msg.textContent = `Escribe exactamente: ${RESTORE_PHRASE}`; return; }
+      if (!password) { if (msg) msg.textContent = 'Introduce tu contraseña de administrador.'; return; }
+      const ok = await showDialog({
+        title: 'Restaurar base de datos',
+        message: 'Se borrarán los datos actuales de las colecciones del backup y se sustituirán por los del archivo. Esta acción no se puede deshacer.',
+        details: [`Archivo: ${file.name}`, 'Si algo falla, necesitarás otro backup para recuperar los datos.'],
+        confirmText: 'Sí, restaurar base de datos',
+        danger: true,
+      });
+      if (!ok) return;
+      try {
+        restoreBtn.disabled = true;
+        if (msg) msg.textContent = 'Restaurando base de datos… No cierres esta pestaña.';
+        const csrf = await getCsrf();
+        const authBytes = new TextEncoder().encode(JSON.stringify({ confirmation, password }));
+        let authBin = '';
+        authBytes.forEach((b) => { authBin += String.fromCharCode(b); });
+        const isGzip = /\.gz$/i.test(file.name) || file.type === 'application/gzip' || file.type === 'application/x-gzip';
+        const res = await fetch('/api/5k-verde/admin/restore', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': isGzip ? 'application/gzip' : 'application/json',
+            'X-CSRF-Token': csrf,
+            'X-5K-Restore-Auth': btoa(authBin),
+          },
+          body: file,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (passInput) passInput.value = '';
+          if (msg) msg.textContent = RESTORE_ERRORS[data.error] || 'No se pudo restaurar la base de datos.';
+          return;
+        }
+        const count = Object.keys(data.collections || {}).length;
+        if (confirmInput) confirmInput.value = '';
+        if (passInput) passInput.value = '';
+        if (fileInput) fileInput.value = '';
+        if (msg) msg.textContent = `Base de datos restaurada: ${data.totalDocs || 0} documentos en ${count} colecciones.`;
+      } catch {
+        if (msg) msg.textContent = 'No se pudo conectar con el servidor. No se completó la restauración.';
+      } finally {
+        restoreBtn.disabled = false;
+      }
+    });
+  }
 
   $('audit-refresh-btn')?.addEventListener('click', () => { void loadAuditLogs(); });
 

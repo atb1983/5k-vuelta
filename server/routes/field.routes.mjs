@@ -1,4 +1,5 @@
 import express from 'express';
+import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import { createSimpleRateLimit } from '../middleware/rate-limit.mjs';
 import { createRateLimitStore } from '../middleware/rate-limit-store.mjs';
@@ -23,6 +24,7 @@ import { FiveKVerdeEventStatus } from '../models/FiveKVerdeEventStatus.mjs';
 import { FiveKVerdeEvent } from '../models/FiveKVerdeEvent.mjs';
 import { loadCourses } from '../services/courses.service.mjs';
 import { getFiveKDb } from '../db.mjs';
+import { parseFiveKBackup, restoreFiveKBackup, RESTORE_CONFIRMATION_PHRASE } from '../services/backup.service.mjs';
 
 const auditQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional().default(50),
@@ -102,6 +104,7 @@ export function createFieldRoutes(deps = {}) {
   const syncLimit = createSimpleRateLimit({ windowMs: 60_000, max: 30, keyPrefix: '5kv-sync', store: rateStore, onLimited: onRateLimited });
   const adminLimit = createSimpleRateLimit({ windowMs: 60_000, max: 60, keyPrefix: '5kv-admin-write', store: rateStore, onLimited: onRateLimited });
   const adminReadLimit = createSimpleRateLimit({ windowMs: 60_000, max: 240, keyPrefix: '5kv-admin-read', store: rateStore, onLimited: onRateLimited });
+  const adminRestoreLimit = createSimpleRateLimit({ windowMs: 15 * 60_000, max: 5, keyPrefix: '5kv-admin-restore', store: rateStore, onLimited: onRateLimited });
   const selfLimit = createSimpleRateLimit({ windowMs: 60_000, max: 120, keyPrefix: '5kv-self', store: rateStore, onLimited: onRateLimited });
 
   router.get('/field/runners', requireFieldAuth, async (_req, res) => {
@@ -1432,6 +1435,72 @@ export function createFieldRoutes(deps = {}) {
     } catch {
       logFiveKEvent('admin.backup_failed', { code: 'BACKUP_FAILED' });
       return res.status(500).json({ ok: false, error: 'BACKUP_FAILED' });
+    }
+  });
+
+  function readRestoreAuth(req) {
+    const raw = String(req.headers['x-5k-restore-auth'] || '').trim();
+    if (!raw || raw.length > 4096) return {};
+    try {
+      const data = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
+      return { confirmation: String(data?.confirmation || ''), password: String(data?.password || '') };
+    } catch {
+      return {};
+    }
+  }
+
+  // Full database restore. Requires an admin session, the exact confirmation
+  // phrase, the admin's current password, and a full backup from backup-mongo.mjs.
+  router.post('/admin/restore', requireAdminFieldAuth, adminRestoreLimit, async (req, res) => {
+    const auth = readRestoreAuth(req);
+    if (auth.confirmation.trim() !== RESTORE_CONFIRMATION_PHRASE) {
+      return res.status(400).json({ ok: false, error: 'RESTORE_CONFIRMATION_REQUIRED' });
+    }
+    if (!auth.password) {
+      return res.status(400).json({ ok: false, error: 'RESTORE_PASSWORD_REQUIRED' });
+    }
+    try {
+      const admin = await usersRepo.findByNormalizedRunnerIdWithPassword(String(req.fivekField?.runnerId || '').toLowerCase());
+      const passwordOk = Boolean(admin?.isAdmin && admin?.passwordHash && await bcrypt.compare(auth.password, String(admin.passwordHash)));
+      if (!passwordOk) {
+        logFiveKEvent('admin.restore_password_failed', { code: 'RESTORE_PASSWORD_INVALID' });
+        return res.status(403).json({ ok: false, error: 'RESTORE_PASSWORD_INVALID' });
+      }
+    } catch {
+      logFiveKEvent('admin.restore_auth_failed', { code: 'RESTORE_AUTH_FAILED' });
+      return res.status(500).json({ ok: false, error: 'RESTORE_FAILED' });
+    }
+    const db = getFiveKDb();
+    if (!db) return res.status(503).json({ ok: false, error: 'DB_NOT_READY' });
+    const buffer = Buffer.isBuffer(req.body) ? req.body : null;
+    let parsed;
+    try {
+      parsed = parseFiveKBackup(buffer);
+    } catch (err) {
+      const code = String(err?.code || '');
+      if (code.startsWith('RESTORE_')) return res.status(400).json({ ok: false, error: code });
+      return res.status(400).json({ ok: false, error: 'RESTORE_INVALID_BACKUP' });
+    }
+    const dryRun = String(req.headers['x-5k-restore-dry-run'] || '') === '1';
+    try {
+      const result = await restoreFiveKBackup(db, parsed, { dryRun });
+      if (!dryRun) {
+        try {
+          await auditRepo.createLog({
+            actorType: 'admin',
+            actorRunnerId: req.fivekField?.runnerId || '',
+            action: 'admin.database_restore',
+            targetType: 'backup',
+            targetId: result.exportedAt || '',
+            summary: `Admin restored database from backup (${result.totalDocs} docs, ${Object.keys(result.collections).length} collections)`,
+            metadata: { collections: result.collections, totalDocs: result.totalDocs },
+          });
+        } catch { /* ignore audit failure after restore */ }
+      }
+      return res.json({ ok: true, dryRun: result.dryRun, exportedAt: result.exportedAt, collections: result.collections, totalDocs: result.totalDocs });
+    } catch (err) {
+      logFiveKEvent('admin.restore_failed', { code: String(err?.code || 'RESTORE_FAILED') });
+      return res.status(500).json({ ok: false, error: 'RESTORE_FAILED' });
     }
   });
 
