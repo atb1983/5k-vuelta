@@ -16,6 +16,7 @@ Set these in the Render service environment (never commit real values):
 ```env
 FIVEK_VERDE_JWT_SECRET=<long random secret>
 FIVEK_VERDE_VOLUNTEER_EMAIL=<volunteer form recipient>
+FIVEK_VERDE_GOOGLE_CLIENT_ID=<Google sign-in client ID> (or GOOGLE_AUTH_CLIENT_ID)
 TURNSTILE_SECRET_KEY=<Cloudflare Turnstile secret>
 TURNSTILE_SITE_KEY=<Cloudflare Turnstile site key>
 EMAIL_PROVIDER=resend
