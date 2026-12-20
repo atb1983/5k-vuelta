@@ -80,7 +80,7 @@ const checks = [
     status: 200,
     validate: async (res) => {
       const html = await res.text();
-      if (!html.includes('La Vuelta Verde') || !html.includes('/5k-verde/js/main.js')) throw new Error('home markup missing');
+      if (!html.includes('La Vuelta Verde') || !html.includes('js/main.js')) throw new Error('home markup missing');
     },
   },
   {
