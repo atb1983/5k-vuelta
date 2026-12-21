@@ -116,6 +116,15 @@ Implemented in `server/services/google-auth.service.mjs` and auth routes:
 - Account matching stores and prefers `googleSub`; if an existing account is already linked to a different Google subject, login is rejected (`GOOGLE_ACCOUNT_MISMATCH`).
 - Per-account Google sign-in failures/mismatch are rate-limited (best effort, in-memory guard).
 
+### 4b) Bot protection (Cloudflare Turnstile)
+
+Implemented in `server/services/turnstile.service.mjs` (register, forgot/reset, contact):
+
+- Server-side verification against Cloudflare `siteverify`, 5s timeout.
+- **Fails closed in production:** if secret or site key is missing, production rejects with `TURNSTILE_NOT_CONFIGURED`.
+- **Local bypass is development-only:** a localhost / loopback host or client IP skips Turnstile only when `NODE_ENV !== 'production'`. In production a spoofed `Host` or forwarded IP header cannot skip the check.
+- Anti-enumeration flows (forgot password) still return a generic response regardless of verification outcome.
+
 ### 5) CSRF / origin protection
 
 Implemented in `server/middleware/csrf-origin.mjs`, mounted in `server/standalone.mjs`:
@@ -192,8 +201,10 @@ Implemented in `scripts/backup-mongo.mjs`, `scripts/restore-mongo.mjs`, `server/
 - **Full backup scope:** includes app collections needed for real restore (including password hashes); excludes ephemeral rate-limit keys.
 - **Local backup file permissions:** writes backup files with mode `0600` (best effort chmod).
 - **Empty-backup protection:** backup script fails on empty backup unless `--allow-empty`.
-- **Restore safety:** validates backup structure (`app`, `format`, collections), allows only `fivek_verde_*` collection names, enforces max restore size/doc count, rejects partial user backups missing `passwordHash`, supports `--dry-run`; script requires `--yes` for real restore.
-- **Admin export safety:** admin backup export strips `passwordHash`, `resetPasswordTokenHash`, and `resetPasswordExpiresAt` (see audit/docs and backup service behavior).
+- **Restore safety:** validates backup structure (`app`, `format`, collections), allows only the known app collections (allowlist of `fivek_verde_*` names), enforces max restore size/doc count, rejects a backup with an empty users list or with user docs missing `passwordHash`, supports `--dry-run`; script requires `--yes` for real restore.
+- **Admin restore route:** requires admin session, the exact confirmation phrase, the admin's current password, and is rate-limited (`5/15min`).
+- **Admin export safety:** admin backup export strips `passwordHash`, `resetPasswordTokenHash`, `resetPasswordExpiresAt`, `emailVerificationTokenHash`, and `emailVerificationExpiresAt`.
+- **Full backup export note:** `/admin/backup/full` intentionally returns password hashes (needed for a complete restore). It is admin-only and `Cache-Control: no-store`; treat the file as sensitive.
 - **Never commit backups:** backups contain personal data and credential hashes.
 
 ### 12) GitHub Actions / CI/CD security
@@ -220,12 +231,26 @@ Present in `.github/workflows/`:
 - Dependabot configured for npm updates.
 - Node version constrained (`engines`, `.node-version`, CI/setup-node versions).
 
+### 14b) Android push notifications
+
+Implemented in `server/services/push.service.mjs`, `server/routes/auth.routes.mjs`, `server/repositories/push-tokens.repo.mjs`, admin route, and the Capacitor client:
+
+- **Token storage:** device tokens are kept in `fivek_verde_push_tokens`, keyed to the signed-in `normalizedRunnerId`.
+- **Registration is authenticated:** `POST/DELETE /api/5k-verde/me/push-token` require a valid user session, CSRF token, and are rate-limited.
+- **Admin broadcast:** `POST /api/5k-verde/admin/notify-push` is admin-only, rate-limited, schema-validated (`title`/`body`/`url`), and writes an audit log entry.
+- **Automatic send:** when a date is set to `cancelled`, a push is sent only to users with a running intent, volunteer request, or roster entry for that date.
+- **Server credentials:** FCM uses a Google service account from env (`FIVEK_VERDE_FCM_SERVICE_ACCOUNT` or the email/key pair plus `FIVEK_VERDE_FCM_PROJECT_ID`); no secrets in code. Invalid tokens are removed automatically.
+- **Not included in backups:** push tokens are not part of the backup collections list (device identifiers are treated as ephemeral).
+- **Client:** the Android app requests the notification permission and registers the device token; it does not run in browsers.
+
 ### 15) Known limitations / follow-ups
 
 - CSP still allows `'unsafe-inline'` in `style-src-elem` and `style-src-attr` (Google sign-in / dynamic styles).
 - Per-account auth rate limits are in-memory (per instance); IP limits can use shared Mongo store.
 - CodeQL workflow is not present in-repo (only config file exists). Consider enabling CodeQL.
 - No inbound GitHub webhook handling exists; if added later, implement signature verification + replay protection.
+- Database restore deletes and re-inserts per collection without a transaction. A failure mid-restore can leave partial data; test on a non-production database first and keep a fresh backup.
+- Android push needs Firebase setup (`google-services.json` plus the FCM service account env). Without it, push endpoints return `PUSH_NOT_CONFIGURED`.
 - Always review backup export contents before sharing externally; full backups contain sensitive data.
 
 ---
