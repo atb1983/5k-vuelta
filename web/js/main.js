@@ -5519,7 +5519,16 @@ function renderAdminPublishResults() {
     nd.finishersOriginal = baseline.map((f) => ({ position: Number(f.position), runnerId: String(f.runnerId || ''), tokenCode: String(f.tokenCode || ''), timeSeconds: Number(f.timeSeconds) || 0, isUnknown: !!f.isUnknown, noQr: !!f.noQr }));
     saveDraft(nd);
   }
-  const original = Array.isArray(loadDraft().finishersOriginal) ? loadDraft().finishersOriginal : null;
+  let original = Array.isArray(loadDraft().finishersOriginal) ? loadDraft().finishersOriginal : null;
+  // If there is no baseline (e.g. reviewing another device's submission),
+  // treat the currently loaded arrivals as the baseline so the volunteer's
+  // original data is not reported as changes made by the reviewer.
+  if ((!original || !original.length) && finishers.length) {
+    const nd = loadDraft();
+    nd.finishersOriginal = finishers.map((f) => ({ position: Number(f.position), runnerId: String(f.runnerId || ''), tokenCode: String(f.tokenCode || ''), timeSeconds: Number(f.timeSeconds) || 0, isUnknown: !!f.isUnknown, noQr: !!f.noQr }));
+    saveDraft(nd);
+    original = nd.finishersOriginal;
+  }
   const originalByPos = new Map((original || []).map((f) => [Number(f.position), f]));
   const seenRunner = new Set();
   const dupRunner = new Set();
