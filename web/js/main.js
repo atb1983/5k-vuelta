@@ -5746,12 +5746,6 @@ function renderAdminVolunteers() {
     return;
   }
   if (help) help.textContent = 'Revisa los IDs y roles con crédito antes de publicar.';
-  if ((!Array.isArray(d.volunteers) || !d.volunteers.length) && _volSource.length) {
-    const nd = loadDraft();
-    nd.volunteers = _volSource.map((v) => ({ runnerId: String(v?.runnerId || '').trim(), name: String(v?.name || '').trim(), role: String(v?.role || 'Voluntario') }));
-    nd.volunteersCount = nd.volunteers.length;
-    saveDraft(nd);
-  }
   const canEdit = !d.publishedAt && (!isDraftLockedForVolunteer(d) || isAdminField());
   // In admin/director review, don't force-merge operator; allow manual control.
   let _pendingVolunteers = [];
@@ -5765,6 +5759,12 @@ function renderAdminVolunteers() {
     : (Array.isArray(d.submittedSnapshot?.volunteers) && d.submittedSnapshot.volunteers.length
       ? d.submittedSnapshot.volunteers
       : _pendingVolunteers);
+  if ((!Array.isArray(d.volunteers) || !d.volunteers.length) && _volSource.length) {
+    const nd = loadDraft();
+    nd.volunteers = _volSource.map((v) => ({ runnerId: String(v?.runnerId || '').trim(), name: String(v?.name || '').trim(), role: String(v?.role || 'Voluntario') }));
+    nd.volunteersCount = nd.volunteers.length;
+    saveDraft(nd);
+  }
   const vols = (isAdminField() || isDraftSubmitted(d))
     ? (() => {
         const arr = [];
