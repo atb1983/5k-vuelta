@@ -3126,6 +3126,33 @@ async function loadFieldCourses() {
   }
   renderDraft();
 }
+async function prefillVolunteerEventSetup() {
+  try {
+    if (getFieldScope() !== 'volunteer') return;
+    if (localStorage.getItem(DRAFT_KEY)) return; // don't override existing draft
+    const res = await fetch('/api/5k-verde/volunteer-roster/mine', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !Array.isArray(data.entries) || !data.entries.length) return;
+    const entry = data.entries[0];
+    const courseSlug = String(entry.courseSlug || '').trim().toLowerCase();
+    const date = String(entry.date || '').slice(0, 10);
+    if (!courseSlug || !date) return;
+    const course = (Array.isArray(fieldCourses) ? fieldCourses : []).find((c) => String(c.slug || c.id).toLowerCase() === courseSlug)
+      || (await (async () => { try { await loadFieldCourses(); } catch {} return (Array.isArray(fieldCourses) ? fieldCourses : []).find((c) => String(c.slug || c.id).toLowerCase() === courseSlug); })());
+    const d = makeDefaultDraft();
+    d.courseSlug = courseSlug;
+    d.courseId = course?.id || courseSlug;
+    d.locationName = course?.locationName || course?.name || d.locationName;
+    d.distanceKm = Number(course?.distanceKm) > 0 ? Number(course.distanceKm) : d.distanceKm;
+    d.date = date;
+    d.eventConfirmed = true;
+    d.prefilledFromRoster = true;
+    d.assignedCourseSlug = courseSlug;
+    d.assignedDate = date;
+    saveDraft(d);
+    renderDraft();
+  } catch {}
+}
 function saveDraft(d) {
   localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
   if (lastPublishPackage && lastPublishPackage.draftSignature !== publishDraftSignature(d)) {
@@ -9508,6 +9535,32 @@ function bindField() {
       if (extraDate) selectedDates.add(extraDate);
       if (!person) { if (msg) msg.textContent = 'Selecciona una persona del equipo.'; return; }
       if (!role) { if (msg) msg.textContent = 'Elige un rol.'; return; }
+      // If a volunteer is assigning themselves to a different course/date than their
+      // roster assignment, ask for confirmation.
+      if (getFieldScope() === 'volunteer' && String(person.id || '').toLowerCase() === sessionVolunteerId().toLowerCase()) {
+        try {
+          const r = await fetch('/api/5k-verde/volunteer-roster/mine', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+          const rd = await r.json().catch(() => ({}));
+          const entries = Array.isArray(rd.entries) ? rd.entries : [];
+          if (entries.length) {
+            const assigned = entries[0];
+            const assignedCourse = String(assigned.courseSlug || '').trim().toLowerCase();
+            const assignedDate = String(assigned.date || '').slice(0, 10);
+            const currentCourse = String(loadDraft().courseSlug || adminCourseSlug() || '').trim().toLowerCase();
+            const currentDates = Array.from(selectedDates);
+            const mismatch = assignedCourse !== currentCourse || !currentDates.includes(assignedDate);
+            if (mismatch) {
+              const ok = await showDialog({
+                title: 'Confirmar cambio de asignación',
+                message: `Fuiste asignado/a a ${assignedCourse} y la quedada debería ser el ${assignedDate}. Pero seleccionaste ${currentCourse} y ${currentDates.join(', ') || 'sin fecha'}. ¿Quieres continuar?`,
+                confirmText: 'Continuar',
+                danger: true,
+              });
+              if (!ok) { rosterAddBtn.disabled = false; rosterAddBtn.textContent = rosterAddBtn.textContent || 'Asignar a fechas seleccionadas'; return; }
+            }
+          }
+        } catch {}
+      }
       const rosterOldLabel = rosterAddBtn.textContent;
       try {
         rosterAddBtn.disabled = true;
@@ -9861,7 +9914,7 @@ function bindField() {
   updateRunnersCacheStatus();
   if (getFieldToken() && navigator.onLine) refreshRunnersCache();
   renderDraft();
-  loadFieldCourses();
+  loadFieldCourses().then(() => { void prefillVolunteerEventSetup(); }).catch(() => {});
   renderVolunteerIdentity();
   // Try pending sync once if online.
   const d = loadDraft();

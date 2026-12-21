@@ -9,7 +9,7 @@ export function createVolunteerRosterRepo(Model = FiveKVerdeVolunteerRoster) {
       }).sort({ date: 1, role: 1, createdAt: 1 }).lean();
     },
     listMineFrom(normalizedRunnerId, fromDate) {
-      return Model.find({ normalizedRunnerId, date: { $gte: fromDate } }).lean();
+      return Model.find({ normalizedRunnerId, date: { $gte: fromDate } }).sort({ date: 1 }).lean();
     },
     findMineOnDate(normalizedRunnerId, date) {
       return Model.findOne({ normalizedRunnerId, date }).lean();

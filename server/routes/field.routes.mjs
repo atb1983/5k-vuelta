@@ -1411,6 +1411,27 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  router.get('/volunteer-roster/mine', requireFieldAuth, selfLimit, async (req, res) => {
+    try {
+      const runnerId = String(req.fivekField?.runnerId || '').trim();
+      if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
+      const today = new Date().toISOString().slice(0, 10);
+      const normalizedRunnerId = runnerId.toLowerCase();
+      const entries = await volunteerRosterRepo.listMineFrom(normalizedRunnerId, today);
+      return res.json({
+        ok: true,
+        entries: (entries || []).map((e) => ({
+          id: String(e._id),
+          courseSlug: String(e.courseSlug || '').trim().toLowerCase(),
+          date: String(e.date || '').slice(0, 10),
+          role: String(e.role || 'Voluntario'),
+        })),
+      });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'ROSTER_MINE_FAILED' });
+    }
+  });
+
   router.post('/volunteer-requests', requireFieldAuth, selfLimit, async (req, res) => {
     const parsed = volunteerRequestSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
