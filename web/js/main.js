@@ -3864,7 +3864,7 @@ async function loadAdminSimEvents() {
     ]);
     const pending = (pendingRes.status >= 200 && pendingRes.status < 300) ? pendingRes.data : {};
     const byEdition = new Map();
-    for (const ev of [...(pending.events || []), ...(Array.isArray(data.results) ? data.results : [])]) {
+    for (const ev of [...(pending.events || []), ...(pending.discarded || []), ...(Array.isArray(data.results) ? data.results : [])]) {
       byEdition.set(Number(ev.editionNumber), ev);
     }
     const events = [...byEdition.values()];
@@ -3876,7 +3876,7 @@ async function loadAdminSimEvents() {
         const n = Number(ev.editionNumber);
         const date = fmtDate(ev.date);
         const isoDate = String(ev.date || '').slice(0, 10);
-        const st = ev.publicStatus && ev.publicStatus !== 'normal' ? ` · ${ev.publicStatus}` : '';
+        const st = ev.status === 'discarded' ? ' · Descartada' : (ev.publicStatus && ev.publicStatus !== 'normal' ? ` · ${ev.publicStatus}` : '');
         const sim = ev.simulated ? ' · SIM' : '';
         return `<option value="${esc(n)}" data-date="${esc(isoDate)}">#${esc(n)} · ${esc(date)} (${esc(ev.finishersCount ?? 0)} llegadas)${esc(st)}${esc(sim)}</option>`;
       }).join('');
