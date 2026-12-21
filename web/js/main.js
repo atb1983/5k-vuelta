@@ -7585,14 +7585,14 @@ async function scanOneQr({ title = 'Escanear QR', hint = '' } = {}) {
       ${hint ? `<p class="vk-help">${esc(hint)}</p>` : ''}
       <video class="vk-scan-modal-video" playsinline muted ${hasLiveCamera ? '' : 'hidden'}></video>
       <p class="vk-help vk-scan-modal-status" role="status">${hasLiveCamera ? 'Apunta al QR…' : 'Cámara no disponible en este navegador. Escribe el ID o código abajo.'}</p>
-      <div class="vk-actions vk-scan-modal-actions">
-        <button type="button" class="vk-btn" data-scan-cancel>Cancelar</button>
-      </div>
       <div class="vk-scan-manual">
         <label class="vk-scan-manual-field">O escribe el ID o código
           <input type="text" class="vk-scan-manual-input" placeholder="Ej. V123456" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done">
         </label>
         <button type="button" class="vk-btn vk-btn--sm" data-scan-manual-ok>Aceptar</button>
+      </div>
+      <div class="vk-actions vk-scan-modal-actions">
+        <button type="button" class="vk-btn vk-btn--danger-outline" data-scan-cancel>Cancelar</button>
       </div>
     </div>`;
     document.body.appendChild(overlay);
