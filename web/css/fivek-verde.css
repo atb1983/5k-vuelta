@@ -2129,6 +2129,8 @@ body.vk-dialog-open { overflow: hidden; }
 .vk-sw-arrivals-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
 .vk-sw-arrivals-table td { padding: .15rem .35rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .vk-sw-arrivals-table td:first-child { color: var(--text); font-weight: 700; }
+.vk-sw-arrivals-table tr.is-unassigned td { color: var(--warning); }
+.vk-sw-arrivals-table tr.is-unassigned td:first-child { color: var(--warning); }
 .vk-sw-arrival-time { color: var(--text); }
 .vk-sw-arrival-split { color: var(--brand-strong); }
 .vk-sw-arrival { white-space: nowrap; }

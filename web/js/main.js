@@ -7333,11 +7333,12 @@ function syncStopwatchUi() {
       let prev = 0;
       const rows = (d.finishers || []).map((f) => {
         const pos = f.position || 0;
-        const id = String(f.runnerId || '').trim() || (f.isUnknown ? 'sin asignar' : '—');
+        const isUnassigned = !String(f.runnerId || '').trim() && !f.noQr;
+        const id = String(f.runnerId || '').trim() || (f.isUnknown || isUnassigned ? 'sin asignar' : '—');
         const t = swFormat((f.timeSeconds || 0) * 1000);
         const split = arrivalSplitSeconds(f.timeSeconds || 0, prev);
         prev = f.timeSeconds || prev;
-        return `<tr><td>#${pos}</td><td>${esc(id)}</td><td class="vk-sw-arrival-time">${esc(t)}</td><td class="vk-sw-arrival-split">+${esc(swFormat(split * 1000))}</td></tr>`;
+        return `<tr class="${isUnassigned ? 'is-unassigned' : ''}"><td>#${pos}</td><td>${esc(id)}</td><td class="vk-sw-arrival-time">${esc(t)}</td><td class="vk-sw-arrival-split">+${esc(swFormat(split * 1000))}</td></tr>`;
       }).join('');
       miniArr.innerHTML = `<table class="vk-sw-arrivals-table"><tbody>${rows}</tbody></table>`;
     }
