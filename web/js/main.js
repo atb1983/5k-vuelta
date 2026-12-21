@@ -4635,7 +4635,7 @@ function renderSimulatedEventSummary() {
   });
 }
 
-function applySimulatedEvent(selectedSlug = '') {
+function applySimulatedEvent(selectedSlug = '', { editionNumber = null, date = '' } = {}) {
   const draft = loadDraft();
   const finisherCount = 8 + Math.floor(Math.random() * 9);
   const finishers = buildSimulatedFinishers(finisherCount);
@@ -4648,6 +4648,8 @@ function applySimulatedEvent(selectedSlug = '') {
   const slug = String(selectedSlug || adminCourseSlug()).trim().toLowerCase();
   const course = fieldCourses.find((c) => String(c.slug || c.id || '').trim().toLowerCase() === slug) || null;
   draft.draftId = `draft_sim_${Date.now()}`;
+  if (Number.isInteger(editionNumber) && editionNumber > 0) draft.editionNumber = editionNumber;
+  if (date) draft.date = date;
   draft.finishers = finishers;
   draft.volunteers = volunteers;
   draft.volunteersCount = draft.volunteers.length;
@@ -9718,7 +9720,30 @@ function bindField() {
         simulateBtn.disabled = true;
         await seedSimulatedRunners();
         await loadFieldCourses();
-        applySimulatedEvent(selectedSlug);
+        // Start from a free edition and Saturday so a simulation never overwrites a real event.
+        let nextEdition = 1;
+        let nextDate = nextSaturdayIso();
+        try {
+          const slug = selectedSlug || adminCourseSlug();
+          const [res, pendingRes] = await Promise.all([
+            fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(slug)}`).catch(() => null),
+            fetchAdminPending(slug, true),
+          ]);
+          const existing = [
+            ...(Array.isArray(res?.results) ? res.results : []),
+            ...(Array.isArray(pendingRes?.data?.events) ? pendingRes.data.events : []),
+            ...(Array.isArray(pendingRes?.data?.discarded) ? pendingRes.data.discarded : []),
+          ];
+          const numbers = existing.map((ev) => Number(ev.editionNumber)).filter((n) => Number.isInteger(n) && n > 0);
+          nextEdition = (numbers.length ? Math.max(...numbers) : 0) + 1;
+          const usedDates = new Set(existing.map((ev) => String(ev.date || '').slice(0, 10)).filter(Boolean));
+          const base = new Date();
+          for (let i = 0; i < 104; i += 1) {
+            const candidate = nextSaturdayIso(new Date(base.getFullYear(), base.getMonth(), base.getDate() + i * 7));
+            if (!usedDates.has(candidate)) { nextDate = candidate; break; }
+          }
+        } catch { /* keep defaults */ }
+        applySimulatedEvent(selectedSlug, { editionNumber: nextEdition, date: nextDate });
       } catch (err) {
         const text = String(err?.message || '') === 'SIM_ID_CONFLICT'
           ? `Los IDs ${SIMULATED_RUNNER_RANGE} ya existen como cuentas reales. Cambia esos IDs antes de simular.`
