@@ -10415,6 +10415,7 @@ function bindField() {
     const pushForm = $('admin-push-form');
     const pushOpenBtn = $('admin-push-open');
     const pushCancelBtn = $('admin-push-cancel');
+    const pushUndoBtn = $('admin-push-undo');
     const audienceSel = $('admin-push-audience');
     const dateWrap = $('admin-push-date-wrap');
     const userWrap = $('admin-push-user-wrap');
@@ -10481,6 +10482,35 @@ function bindField() {
           cancelText: 'Cancelar',
         });
         if (!ok) return;
+        // Give the admin 10 seconds to cancel before the push goes out.
+        const proceed = await new Promise((resolve) => {
+          let remaining = 10;
+          let timerId = null;
+          const renderCountdown = () => {
+            if (msg) msg.textContent = `Enviando en ${remaining} s…`;
+            if (pushUndoBtn) pushUndoBtn.textContent = `Cancelar envío (${remaining} s)`;
+          };
+          if (pushUndoBtn) { pushUndoBtn.hidden = false; pushUndoBtn.disabled = false; }
+          if (pushCancelBtn) pushCancelBtn.disabled = true;
+          renderCountdown();
+          const finish = (send) => {
+            if (timerId) { clearInterval(timerId); timerId = null; }
+            if (pushUndoBtn) { pushUndoBtn.onclick = null; pushUndoBtn.hidden = true; pushUndoBtn.disabled = false; }
+            if (pushCancelBtn) pushCancelBtn.disabled = false;
+            resolve(send);
+          };
+          if (pushUndoBtn) pushUndoBtn.onclick = () => finish(false);
+          timerId = setInterval(() => {
+            remaining -= 1;
+            if (remaining <= 0) finish(true);
+            else renderCountdown();
+          }, 1000);
+        });
+        if (!proceed) {
+          if (msg) msg.textContent = 'Envío cancelado.';
+          toast('Envío cancelado.');
+          return;
+        }
         if (msg) msg.textContent = 'Enviando…';
         const res = await fetch('/api/5k-verde/admin/notify-push', {
           method: 'POST',
