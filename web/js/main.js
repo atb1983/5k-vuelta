@@ -4615,13 +4615,14 @@ function renderSimulatedEventSummary() {
   const total = d.finishers.length;
   const pending = d.finishers.filter((f) => !String(f.runnerId || '').trim() && !f.noQr).length;
   const unknown = d.finishers.filter((f) => !!f.noQr || (!!f.isUnknown && !String(f.runnerId || '').trim())).length;
-  const published = !!d.lastSyncedAt;
+  const published = !!d.publishedAt;
+  const pendingApproval = !published && !!d.lastSyncedAt;
   const resultsHref = `${courseResultsBase(d.courseSlug || currentCourseSlug())}/${encodeURIComponent(date)}/`;
   host.hidden = false;
   host.innerHTML = `
     <p><strong>Quedada simulada:</strong> #${esc(d.editionNumber || '—')} · ${esc(d.locationName || 'Recorrido')}</p>
     <p><strong>Fecha:</strong> ${esc(date || '—')} · <strong>Llegadas:</strong> ${total} · <strong>Pendientes:</strong> ${pending} · <strong>Sin QR/desconocidos:</strong> ${unknown}</p>
-    <p><strong>Estado:</strong> ${published ? 'Publicado/subido' : 'Borrador local (no publicado)'}</p>
+    <p><strong>Estado:</strong> ${published ? 'Publicado' : pendingApproval ? 'Pendiente de aprobación (no publicado)' : 'Borrador local (no publicado)'}</p>
     <div class="vk-actions vk-actions--compact">
       <button id="sim-open-review" class="vk-btn" type="button">Abrir resumen/revisión</button>
       ${published ? `<a class="vk-btn" href="${esc(resultsHref)}" target="_blank" rel="noopener noreferrer">Ver resultados</a>` : ''}
@@ -7129,8 +7130,9 @@ function renderAdminPublishSummary() {
   }
   const step3 = $('publish-step-3');
   if (step3) {
-    const h = step3.querySelector('h3'); if (h) h.textContent = d.publishedAt ? 'Publicado' : '2. Publicar';
-    const help = step3.querySelector('.vk-help'); if (help) help.textContent = d.publishedAt ? 'Esta edición ya está publicada en la web.' : 'Revisa avisos y publica la edición en la web.';
+    const submittedPending = isDraftSubmitted(d) && !d.publishedAt;
+    const h = step3.querySelector('h3'); if (h) h.textContent = d.publishedAt ? 'Publicado' : (submittedPending ? 'Pendiente de aprobación' : '2. Revisar y publicar');
+    const help = step3.querySelector('.vk-help'); if (help) help.textContent = d.publishedAt ? 'Esta edición ya está publicada en la web.' : (submittedPending ? 'Revisa la edición y pulsa «Aprobar y publicar» para hacerla visible.' : 'Revisa avisos, sube para revisión y aprueba para publicar.');
   }
   const goPublish = $('admin-go-publish');
   if (goPublish && d.publishedAt) goPublish.hidden = true;
@@ -9161,8 +9163,7 @@ function bindField() {
         message: pkg.warnings.length
           ? `¿Aprobar y publicar la edición #${d.editionNumber || '—'}${d.simulated ? ' (SIMULADA)' : ''} con ${pkg.warnings.length} aviso(s)? Pasará a ser visible en resultados públicos.`
           : `¿Aprobar y publicar la edición #${d.editionNumber || '—'}${d.simulated ? ' (SIMULADA)' : ''}? Pasará a ser visible en resultados públicos.`,
-        details: d.simulated ? ['Esta quedada está marcada como SIMULADA y se verá con esa etiqueta.'] : [],
-        details: pkg.warnings,
+        details: [...(d.simulated ? ['Esta quedada está marcada como SIMULADA y se verá con esa etiqueta.'] : []), ...pkg.warnings],
         confirmText: 'Aprobar y publicar',
         cancelText: 'Cancelar',
       });
