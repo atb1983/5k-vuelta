@@ -200,9 +200,10 @@ export async function syncEventDraft(payload, actor = {}) {
     existing.draftFingerprint = payload.draftId ? draftFingerprint(payload) : existing.draftFingerprint;
     existing.finishers = finishers;
 
-    // Volunteers submit for review. Race directors and admins publish directly.
+    // All submissions go to review first. Only an explicit admin approval publishes.
+    // (Admins may still correct an already-published event via sync.)
     const wasPublic = existing.status === 'published' || existing.status === 'corrected';
-    const canPublishDirect = !payload.simulated && !existing.simulated && isPrivileged;
+    const canPublishDirect = false;
     const adminCorrectsPublic = isAdmin && wasPublic;
     const publishedDirect = canPublishDirect && !adminCorrectsPublic;
     existing.status = adminCorrectsPublic ? 'corrected' : (publishedDirect ? 'published' : 'pending_review');
@@ -229,7 +230,7 @@ export async function syncEventDraft(payload, actor = {}) {
     } catch {
       // audit failure should not hide the saved event
     }
-    return { event: saved || existing.toObject(), idempotent: false, corrected: adminCorrectsPublic, pendingReview: !canPublishDirect };
+    return { event: saved || existing.toObject(), idempotent: false, corrected: adminCorrectsPublic, pendingReview: !adminCorrectsPublic };
   }
 
   // Reject draftId reuse for a different edition.
@@ -248,10 +249,10 @@ export async function syncEventDraft(payload, actor = {}) {
   const { distanceKm, finishers } = buildFinishersForPayload(payload, users);
   await assertNoSameDayEvent(courseSlug, payload.date, null);
 
-  // Volunteers submit for review. Race directors and admins publish directly (except simulated events).
+  // All submissions go to review first. Only an explicit admin approval publishes.
   const simulated = !!payload.simulated || String(payload.draftId || '').startsWith('draft_sim_') || String(payload.notes || '').includes('Evento simulado');
-  const canPublishDirect = !simulated && isPrivileged;
-  const status = canPublishDirect ? 'published' : 'pending_review';
+  const canPublishDirect = false;
+  const status = 'pending_review';
   const event = await eventsRepo.createEvent({
     editionNumber,
     courseSlug,
@@ -291,5 +292,5 @@ export async function syncEventDraft(payload, actor = {}) {
     // audit failure should not hide the saved event
   }
 
-  return { event: saved || event.toObject(), idempotent: false, pendingReview: !canPublishDirect };
+  return { event: saved || event.toObject(), idempotent: false, pendingReview: true };
 }

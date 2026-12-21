@@ -77,7 +77,7 @@ test('syncEventDraft keeps volunteer edits pending; admin sync corrects publishe
   }
 });
 
-test('syncEventDraft publishes director new events directly and keeps simulated events pending', async () => {
+test('syncEventDraft submits director new events for review and keeps simulated events pending', async () => {
   const original = {
     findEvent: eventsRepo.findByEditionNumber, findLean: eventsRepo.findByEditionNumberLean,
     create: eventsRepo.createEvent, findDraft: eventsRepo.findByDraftId, findRange: eventsRepo.findAnyByDateRange,
@@ -111,9 +111,9 @@ test('syncEventDraft publishes director new events directly and keeps simulated 
       distanceKm: 5, finishers: [{ position: 1, runnerId: 'R1', timeSeconds: 1200 }],
     };
     const directorResult = await syncEventDraft(directorPayload, { scope: 'race_director', runnerId: 'D1' });
-    assert.equal(directorResult.pendingReview, false);
-    assert.equal(created[0].status, 'published');
-    assert.equal(auditEntries[0].action, 'event.publish_sync');
+    assert.equal(directorResult.pendingReview, true);
+    assert.equal(created[0].status, 'pending_review');
+    assert.equal(auditEntries[0].action, 'event.submit_review');
 
     const simulatedResult = await syncEventDraft({
       ...directorPayload, draftId: 'sim-draft', editionNumber: 22, simulated: true,
