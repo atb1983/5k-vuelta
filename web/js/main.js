@@ -10520,8 +10520,10 @@ function bindField() {
               : 'No se pudo enviar la notificación.';
           return;
         }
-        if (msg) msg.textContent = data.devices ? `Enviada: ${data.sent ?? 0} de ${data.devices} dispositivo(s).` : 'No hay dispositivos suscritos para ese destino.';
-        toast('Notificación enviada.');
+        if (msg) msg.textContent = data.devices
+          ? `Enviada: ${data.sent ?? 0} de ${data.devices} dispositivo(s).${Number(data.failed) > 0 ? ` Fallos: ${data.failed}.` : ''}`
+          : 'No hay dispositivos suscritos para ese destino.';
+        toast(Number(data.sent) > 0 ? 'Notificación enviada.' : 'No se pudo enviar la notificación.');
       } catch {
         if (msg) msg.textContent = 'No se pudo enviar la notificación.';
       } finally {

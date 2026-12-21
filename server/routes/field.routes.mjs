@@ -2008,14 +2008,14 @@ export function createFieldRoutes(deps = {}) {
       let failed = 0;
       let androidError = '';
       if (list.length) {
-        const result = await sendPush(list, { title: parsed.data.title, body: parsed.data.body, data: { url, type: 'admin' } }, { env });
+        const result = await sendPush(list, { title: parsed.data.title, body: parsed.data.body, data: { url, type: 'admin' } }, env);
         if (result?.invalidTokens?.length) await pushTokensRepo.deleteByTokens(result.invalidTokens).catch(() => {});
         if (result?.error === 'FCM_TOKEN_FAILED' || (result?.skipped && list.length)) androidError = 'PUSH_NOT_CONFIGURED';
         sent += result?.sent ?? 0;
         failed += result?.failed ?? 0;
       }
       if (webSubs.length) {
-        const wresult = await sendWebPush(webSubs, { title: parsed.data.title, body: parsed.data.body, url }, { env });
+        const wresult = await sendWebPush(webSubs, { title: parsed.data.title, body: parsed.data.body, url }, env);
         if (wresult?.invalidEndpoints?.length) await webPushSubsRepo.deleteByEndpoints(wresult.invalidEndpoints).catch(() => {});
         sent += wresult?.sent ?? 0;
         failed += wresult?.failed ?? 0;
