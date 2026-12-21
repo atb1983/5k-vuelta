@@ -10954,8 +10954,8 @@ function initPlanner() {
       </button>`;
     }).join('');
     // Volunteer dates show in the volunteer card, so leave them out of the running plan.
-    const plannedFuture = [...new Set([...planned, ...otherPlannedKeys])].filter((iso) => iso >= todayIso && !isVolunteerDate(iso)).sort();
-    const volunteerFuture = dates.filter((iso) => iso >= todayIso && isVolunteerDate(iso));
+    const plannedFuture = [...new Set([...planned, ...otherPlannedKeys])].filter((iso) => iso >= todayIso && !isVolunteerDate(iso) && !state.doneDates.has(iso)).sort();
+    const volunteerFuture = dates.filter((iso) => iso >= todayIso && isVolunteerDate(iso) && !state.doneDates.has(iso));
     const courseSlot = $('home-agenda-course');
     if (courseSlot && (state.catalog.length || !state.loading)) {
       renderAgendaCourseControl({ catalog: state.catalog, courseSlug: state.courseSlug, courseName: state.course.name });
