@@ -94,15 +94,15 @@ test('client version gate blocks old and unversioned Android WebView clients', a
     assert.equal(noVersion.status, 426);
     const oldApp = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.1' } });
     assert.equal(oldApp.status, 426);
-    const previousPatch = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3' } });
+    const previousPatch = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.1' } });
     assert.equal(previousPatch.status, 426);
-    const currentApp = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.1' } });
+    const currentApp = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.2' } });
     assert.equal(currentApp.status, 200);
-    const testApp = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.1-test' } });
+    const testApp = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.2-test' } });
     assert.equal(testApp.status, 200);
     const browser = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': 'Mozilla/5.0 (Macintosh) Chrome/120.0.0.0 Safari/537.36' } });
     assert.equal(browser.status, 200);
-  }, { NODE_ENV: 'test', FIVEK_VERDE_MIN_CLIENT_VERSION: '1.3.1' });
+  }, { NODE_ENV: 'test', FIVEK_VERDE_MIN_CLIENT_VERSION: '1.3.2' });
 });
 
 test('5K config exposes a visible dev Turnstile test site key when only the secret is set', async () => {

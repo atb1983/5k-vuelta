@@ -56,7 +56,7 @@ if [ "$MODE" = "prod" ]; then
   TAG="v${VERSION_NAME}"
   ASSET="5k-verde-android.apk"
   TITLE="5K La Vuelta Verde ${TAG} (build ${VERSION_CODE})"
-  NOTES="APK de produccion para Android (firmado). Instalalo en el movil; si Android lo pide, permite instalar apps desconocidas."
+  NOTES="APK de produccion para Android (firmado). Instalalo en el movil; si Android lo pide, permite instalar apps desconocidas. Si Play Protect avisa de que no conoce al desarrollador, pulsa 'Mas detalles' y 'Instalar de todos modos'."
 else
   bash "$ROOT_DIR/scripts/build-apk.sh" assembleDebug
   APK="$ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk"

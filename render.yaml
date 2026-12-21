@@ -38,4 +38,4 @@ services:
       - key: GOOGLE_AUTH_CLIENT_ID
         sync: false
       - key: FIVEK_VERDE_MIN_CLIENT_VERSION
-        value: "1.3.1"
+        value: "1.3.2"

@@ -199,7 +199,7 @@ button, .vk-btn, a.vk-btn, summary, [role="button"] { touch-action: manipulation
 img, video, canvas { max-width: 100%; height: auto; }
 .vk-main { overflow-wrap: anywhere; }
 @media (max-width: 760px) {
-  html, body { max-width: 100%; overflow-x: hidden; }
+  html, body { max-width: 100%; overflow-x: clip; }
   .vk-main { padding-left: max(0px, env(safe-area-inset-left, 0px)); padding-right: max(0px, env(safe-area-inset-right, 0px)); }
   a:not(.vk-btn):not(.vk-bottom-nav-item):not(.vk-tab) { touch-action: manipulation; }
   input, select, textarea { font-size: 16px; }
@@ -2842,10 +2842,11 @@ html[data-auth="user"] .vk-nav-account.vk-user-only { display: inline-flex !impo
   .vk-publish-summary-top { flex-wrap: wrap; gap: .5rem; }
 }
 
-/* Admin page: make sure the document can always scroll on mobile */
-html { height: auto; min-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+/* Admin page: make sure the document can always scroll on mobile without creating a
+   body scroll container (which breaks position: fixed elements on Firefox Android). */
+html { height: auto; min-height: 100%; }
 body { height: auto; }
-body:not(.vk-dialog-open) { overflow-y: auto; overflow-x: clip; }
+body:not(.vk-dialog-open) { overflow-x: clip; }
 .vk-admin-shell, .vk-admin-panel, .vk-admin-tab-panel, #field-tools { height: auto; max-height: none; overflow: visible; }
 .vk-dialog-backdrop[hidden] { display: none !important; }
 
@@ -5923,6 +5924,10 @@ body.vk-loaded::after {
     -webkit-backdrop-filter: none !important;
     background: var(--surface);
     box-shadow: 0 1px 0 var(--line), 0 -4px 12px rgba(0, 0, 0, .08);
+    transform: translate3d(0, 0, 0);
+    -webkit-transform: translate3d(0, 0, 0);
+    will-change: transform;
+    backface-visibility: hidden;
   }
   .vk-card,
   .vk-card--glass,
