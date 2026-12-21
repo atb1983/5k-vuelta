@@ -13,6 +13,7 @@ import {
   cookieOptions,
   publicUser,
   registerUser,
+  verifyEmailToken,
   authenticateUser,
   authenticateGoogleUser,
   getUserByRunnerId,
@@ -78,22 +79,22 @@ export function createAuthRoutes(deps = {}) {
   const accountAttempts = new Map();
   const ACCOUNT_WINDOW_MS = 15 * 60_000;
   const ACCOUNT_MAX = 10;
-  function accountKey(identifier) { return String(identifier || '').trim().toLowerCase(); }
-  function accountBlocked(identifier) {
-    const key = accountKey(identifier);
+  function accountKey(ns, identifier) { return `${ns}:${String(identifier || '').trim().toLowerCase()}`; }
+  function accountBlocked(ns, identifier) {
+    const key = accountKey(ns, identifier);
     const entry = accountAttempts.get(key);
     if (!entry) return false;
     if (Date.now() - entry.firstAt > ACCOUNT_WINDOW_MS) { accountAttempts.delete(key); return false; }
     return entry.count >= ACCOUNT_MAX;
   }
-  function recordAccountFailure(identifier) {
-    const key = accountKey(identifier);
+  function recordAccountFailure(ns, identifier) {
+    const key = accountKey(ns, identifier);
     const now = Date.now();
     const entry = accountAttempts.get(key);
     if (!entry || now - entry.firstAt > ACCOUNT_WINDOW_MS) accountAttempts.set(key, { count: 1, firstAt: now });
     else entry.count += 1;
   }
-  function clearAccountFailures(identifier) { accountAttempts.delete(accountKey(identifier)); }
+  function clearAccountFailures(ns, identifier) { accountAttempts.delete(accountKey(ns, identifier)); }
   const forgotLimit = createSimpleRateLimit({ windowMs: 15 * 60_000, max: 10, keyPrefix: '5kv-forgot', store: rateStore, onLimited: onRateLimited });
   const walletLimit = createSimpleRateLimit({ windowMs: 60_000, max: 60, keyPrefix: '5kv-wallet', store: rateStore, onLimited: onRateLimited });
 
@@ -115,6 +116,12 @@ export function createAuthRoutes(deps = {}) {
     if (!turnstile.ok) return res.status(400).json({ ok: false, error: 'TURNSTILE_FAILED' });
     try {
       const user = await registerUser(parsed.data);
+      const verificationToken = user?.verificationToken;
+      if (verificationToken && user?.email && typeof deps.sendVerificationEmail === 'function') {
+        const baseUrl = String(env.APP_BASE_URL || '').replace(/\/+$/, '');
+        const verifyUrl = `${baseUrl}/verify-email?token=${encodeURIComponent(verificationToken)}`;
+        await deps.sendVerificationEmail({ to: user.email, runnerId: user.runnerId, verifyUrl });
+      }
       res.cookie(COOKIE, sessionPayload(user, env), cookieOptions(env));
       return res.status(201).json({ ok: true, user: publicUser(user) });
     } catch (err) {
@@ -128,19 +135,31 @@ export function createAuthRoutes(deps = {}) {
     }
   });
 
+  router.get('/auth/verify-email', async (req, res) => {
+    const token = String(req.query?.token || '').trim();
+    if (!token) return res.status(400).json({ ok: false, error: 'TOKEN_REQUIRED' });
+    try {
+      const user = await verifyEmailToken(token);
+      if (!user) return res.status(400).json({ ok: false, error: 'INVALID_OR_EXPIRED_TOKEN' });
+      return res.json({ ok: true });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'VERIFY_FAILED' });
+    }
+  });
+
   router.post('/auth/login', authLimit, async (req, res) => {
     const parsed = loginSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     const identifier = parsed.data?.runnerId || parsed.data?.email || '';
-    if (accountBlocked(identifier)) return res.status(429).json({ ok: false, error: 'RATE_LIMITED' });
+    if (accountBlocked('login', identifier)) return res.status(429).json({ ok: false, error: 'RATE_LIMITED' });
     try {
       const user = await authenticateUser(parsed.data);
       if (!user) {
-        recordAccountFailure(identifier);
+        recordAccountFailure('login', identifier);
         logFiveKEvent('auth.login_rejected', { code: 'INVALID_CREDENTIALS' });
         return res.status(401).json({ ok: false, error: 'INVALID_CREDENTIALS' });
       }
-      clearAccountFailures(identifier);
+      clearAccountFailures('login', identifier);
       res.cookie(COOKIE, sessionPayload(user, env), cookieOptions(env));
       return res.json({ ok: true, user: publicUser(user) });
     } catch (err) {
@@ -172,6 +191,7 @@ export function createAuthRoutes(deps = {}) {
       return res.status(500).json({ ok: false, error: 'GOOGLE_AUTH_FAILED' });
     }
     try {
+      if (accountBlocked('google', identity.email)) return res.status(429).json({ ok: false, error: 'RATE_LIMITED' });
       const { user, created } = await authenticateGoogleUser(identity);
       res.cookie(COOKIE, sessionPayload(user, env), cookieOptions(env));
       logFiveKEvent('auth.google_login', { code: created ? 'GOOGLE_SIGNUP' : 'GOOGLE_LOGIN' });
@@ -183,6 +203,7 @@ export function createAuthRoutes(deps = {}) {
         return res.status(500).json({ ok: false, error: 'AUTH_CONFIG_ERROR' });
       }
       if (code === 'GOOGLE_ACCOUNT_MISMATCH') {
+        recordAccountFailure('google', identity?.email);
         logFiveKEvent('auth.google_rejected', { code: 'GOOGLE_ACCOUNT_MISMATCH' });
         return res.status(409).json({ ok: false, error: 'GOOGLE_ACCOUNT_MISMATCH' });
       }
@@ -200,9 +221,12 @@ export function createAuthRoutes(deps = {}) {
     const parsed = forgotPasswordSchema.safeParse(req.body || {});
     // Generic response to avoid account enumeration.
     if (!parsed.success) return res.status(200).json({ ok: true });
+    const resetIdentifier = parsed.data?.email || parsed.data?.identifier || parsed.data?.runnerId || '';
+    if (accountBlocked('reset', resetIdentifier)) return res.status(200).json({ ok: true });
     const turnstile = await verifyTurnstileToken({ token: req.body?.turnstileToken, remoteIp: req.ip, hostname: req.hostname, env });
     if (!turnstile.ok) return res.status(200).json({ ok: true });
     try {
+      recordAccountFailure('reset', resetIdentifier);
       const result = await createPasswordResetToken(parsed.data);
       if (result?.token && result?.user?.email && typeof deps.sendPasswordResetEmail === 'function') {
         await deps.sendPasswordResetEmail({

@@ -51,6 +51,6 @@ Date: 2026-12-20
 - Run integration tests with a real MongoDB instance.
 - Review backup export PII handling before sharing backups externally.
 - Verify the CSP in a real browser/device after each new external integration (Turnstile, tiles, wallet links).
-- Add email verification on registration to prevent account pre-hijacking.
-- Consider per-account rate limits on Google sign-in and password reset.
+- Email verification tokens are now generated and emailed on registration; `/api/5k-verde/auth/verify-email` verifies them. Enforcement of verified status before login is not yet active (backward compat).
+- Per-account rate limits are active for password login, Google sign-in, and password reset.
 - Tighten CSP by replacing `'unsafe-inline'` with nonces/hashes (larger refactor).

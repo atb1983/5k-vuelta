@@ -11,6 +11,18 @@ export function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+export function buildVerificationEmail({ runnerId = '', verifyUrl = '' } = {}) {
+  const safeId = escapeHtml(runnerId);
+  const safeUrl = escapeHtml(verifyUrl);
+  const textId = clean(runnerId);
+  const textUrl = clean(verifyUrl);
+  return {
+    subject: 'Verifica tu email de 5K La Vuelta Verde',
+    html: `<p>Hola ${safeId},</p><p>Confirma tu email (caduca en 24 horas):</p><p><a href="${safeUrl}">${safeUrl}</a></p><p>Si no creaste la cuenta, ignora este mensaje.</p>`,
+    text: `Hola ${textId},\n\nConfirma tu email (caduca en 24 horas): ${textUrl}\n\nSi no creaste la cuenta, ignora este mensaje.`,
+  };
+}
+
 export function buildPasswordResetEmail({ runnerId = '', resetUrl = '' } = {}) {
   const safeId = escapeHtml(runnerId);
   const safeUrl = escapeHtml(resetUrl);

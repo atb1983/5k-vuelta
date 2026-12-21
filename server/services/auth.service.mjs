@@ -88,7 +88,31 @@ export async function registerUser({ email, password }) {
   const runnerId = await allocateRunnerId();
   const normalizedRunnerId = runnerId.toLowerCase();
   const passwordHash = await bcrypt.hash(String(password), 12);
-  return usersRepo.createUser({ runnerId, normalizedRunnerId, email: normalizedEmail, passwordHash });
+  const verificationToken = crypto.randomBytes(32).toString('hex');
+  const user = await usersRepo.createUser({
+    runnerId,
+    normalizedRunnerId,
+    email: normalizedEmail,
+    passwordHash,
+    emailVerified: false,
+    emailVerificationTokenHash: sha256(verificationToken),
+    emailVerificationExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+  });
+  if (user && typeof user === 'object') user.verificationToken = verificationToken;
+  return user;
+}
+
+export async function verifyEmailToken(token) {
+  const hash = sha256(String(token || ''));
+  const user = await usersRepo.findByVerificationTokenHash(hash);
+  if (!user) return null;
+  if (!user.emailVerificationExpiresAt || new Date(user.emailVerificationExpiresAt) < new Date()) return null;
+  await usersRepo.updateProfile(user.normalizedRunnerId, {
+    emailVerified: true,
+    emailVerificationTokenHash: null,
+    emailVerificationExpiresAt: null,
+  });
+  return user;
 }
 
 export async function authenticateUser({ email, password }) {

@@ -4,7 +4,7 @@ import dotenv from 'dotenv';
 import express from 'express';
 import { createFiveKVerdeApiRouter, createFiveKVerdePagesRouter } from './index.mjs';
 import { connectFiveKDatabase, getFiveKDbName } from './db.mjs';
-import { buildPasswordResetEmail, buildVolunteerEmail } from './services/email.service.mjs';
+import { buildPasswordResetEmail, buildVolunteerEmail, buildVerificationEmail } from './services/email.service.mjs';
 import { sendEmail } from './services/email-transport.mjs';
 import { createStandaloneCsrf } from './middleware/csrf-origin.mjs';
 import { createCompression } from './middleware/compress.mjs';
@@ -50,6 +50,10 @@ app.use('/api/5k-verde', createFiveKVerdeApiRouter({
     const baseUrl = String(process.env.APP_BASE_URL || `${req?.protocol || 'http'}://${req?.get?.('host') || `localhost:${port}`}`).replace(/\/+$/, '');
     const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`;
     await sendEmail({ to, ...buildPasswordResetEmail({ runnerId, resetUrl }) }, process.env);
+  },
+  sendVerificationEmail: async ({ to, runnerId, verifyUrl }) => {
+    if (!to) return;
+    await sendEmail({ to, ...buildVerificationEmail({ runnerId, verifyUrl }) }, process.env);
   },
   sendVolunteerEmail: async ({ name, email, message }) => {
     const admin = process.env.FIVEK_VERDE_VOLUNTEER_EMAIL || '';
