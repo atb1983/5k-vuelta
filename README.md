@@ -85,7 +85,7 @@ npm run apk           # compila el APK de depuración
 
 El APK firmado y la publicación en GitHub Releases se documentan en `docs/runbook.md`.
 
-El inicio de sesión con Google (Google Identity Services) no funciona dentro del WebView de Android; la app muestra un aviso y pide email/contraseña. Para habilitarlo hace falta Google Sign-In nativo (cliente OAuth de Android en Firebase/Google Cloud y plugin de Capacitor) o un flujo OAuth en navegador externo con deep link.
+El inicio de sesión con Google en Android usa Credential Manager nativo (`GoogleSignInPlugin`) y el mismo endpoint `/api/5k-verde/auth/google`. Requiere un cliente OAuth de tipo Android en el mismo proyecto de Google Cloud que el cliente web: nombre de paquete `es.lavueltaverde.app` y SHA-1 de la clave de firma release. Para crearlo: Google Cloud Console → Google Auth Platform (o APIs & Services → Credentials) → Create client → Android; pega el nombre del paquete y el SHA-1 de la huella de la clave release. Si publicas en Google Play, añade también el SHA-1 de Play App Signing. Sin ese cliente, Google rechaza la petición con un error de desarrollador. En navegadores se sigue usando Google Identity Services; en WebView no se usa el flujo web de Google.
 
 Play Protect puede avisar al instalar el APK fuera de Play Store («App bloqueada para proteger tu dispositivo»). Es normal si la app no se publica en Play Store. En la página `/instalar` se indican los pasos: «Más detalles» → «Instalar de todos modos». Para quitar el aviso de forma definitiva, publica la app en Google Play (prueba interna/cerrada) con la misma firma y `applicationId`.
 

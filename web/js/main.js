@@ -3,7 +3,7 @@ import { qrSvgDataUrl, qrPngDataUrl } from './qr.js';
 import { geojsonToLatLngs, parseGpxTrack, decodePolyline, cumulativeDistances, pointAtDistance, haversineMeters } from './course-track.js';
 import { buildSimulatedFinishers, SIMULATED_FINISHER_COUNT, SIMULATED_RUNNER_RANGE } from './simulate-event.js';
 import { parseTimeInput, arrivalSplitSeconds, linkArrivalToRunner } from './field-timing.js';
-export const WEB_VERSION = '1.3.5';
+export const WEB_VERSION = '1.3.6';
 const _nativeAppInfo = (typeof window !== 'undefined' && window.__FIVEK_APP_INFO__ && typeof window.__FIVEK_APP_INFO__ === 'object') ? window.__FIVEK_APP_INFO__ : null;
 // Native Android shell injects its real APK version; browsers use the web build version.
 export const APP_VERSION = String(_nativeAppInfo?.version || WEB_VERSION);
@@ -2266,14 +2266,70 @@ async function initGoogleAuthButtons() {
     { wrap: $('google-register'), button: $('google-register-btn'), sep: $('google-register-sep') },
   ].filter((t) => t.wrap && t.button);
   if (!targets.length) return;
-  // Google Identity Services (One Tap/popup) is blocked silently inside Android WebView.
-  // Show a clear message instead of a button that does nothing.
+  // Google Identity Services (One Tap/popup) is blocked inside Android WebView.
+  // On Android use the native Credential Manager plugin; other native platforms keep the note.
   if (nativeAppPlatform()) {
     try {
       const data = await fetchJson('/api/5k-verde/config');
-      if (!String(data?.config?.googleClientId || '').trim()) return;
+      const clientId = String(data?.config?.googleClientId || '').trim();
+      if (!clientId) return;
+      if (nativeAppPlatform() !== 'android') {
+        targets.forEach(({ wrap, button, sep }) => {
+          button.innerHTML = '<p class="vk-help vk-google-native-note">El acceso con Google no funciona dentro de la app. Entra con tu email y contraseña. Si creaste tu cuenta con Google, usa «He olvidado mi contraseña» para crear una contraseña, o abre la web en Chrome.</p>';
+          wrap.hidden = false;
+          if (sep) sep.hidden = false;
+        });
+        return;
+      }
+      const cap = window.Capacitor;
+      let plugin = cap?.Plugins?.GoogleSignIn || null;
+      if (!plugin && cap && typeof cap.registerPlugin === 'function') plugin = cap.registerPlugin('GoogleSignIn');
+      const msgFor = () => ($('login-form') ? $('login-msg') : $('register-status'));
+      const showMsg = (text) => {
+        const el = msgFor();
+        if (!el) return;
+        el.textContent = text;
+        if (el.id === 'register-status') el.hidden = !text;
+      };
       targets.forEach(({ wrap, button, sep }) => {
-        button.innerHTML = '<p class="vk-help vk-google-native-note">El acceso con Google no funciona dentro de la app. Entra con tu email y contraseña. Si creaste tu cuenta con Google, usa «He olvidado mi contraseña» para crear una contraseña, o abre la web en Chrome.</p>';
+        if (button.dataset.rendered === '1') return;
+        button.innerHTML = '';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'vk-btn vk-btn--google';
+        btn.innerHTML = '<svg class="vk-btn--google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continuar con Google</span>';
+        btn.addEventListener('click', async () => {
+          if (!plugin) {
+            showMsg('El acceso con Google no está disponible en esta versión de la app. Entra con tu email y contraseña.');
+            return;
+          }
+          showMsg('Abriendo el inicio de sesión con Google…');
+          try {
+            const nativeRes = await plugin.signIn({ serverClientId: clientId });
+            const credential = String(nativeRes?.credential || '');
+            if (!credential) { showMsg('No se pudo obtener la cuenta de Google. Inténtalo de nuevo.'); return; }
+            showMsg('Conectando con Google…');
+            const res = await postApi('/api/5k-verde/auth/google', { credential });
+            saveUiAuthSnapshot(res?.user || null);
+            const nextRaw = String(new URLSearchParams(location.search).get('next') || '');
+            const nextSafe = nextRaw.startsWith('/') && !nextRaw.startsWith('//') && !nextRaw.includes('\\') ? nextRaw : '/me/';
+            location.href = nextSafe;
+          } catch (err) {
+            const code = String(err?.code || err?.data?.error || '');
+            let text = 'No se pudo iniciar sesión con Google. Inténtalo de nuevo.';
+            if (code === 'GOOGLE_SIGN_IN_CANCELLED') text = 'Inicio de sesión con Google cancelado. Puedes intentarlo de nuevo o entrar con tu email y contraseña.';
+            else if (code === 'GOOGLE_NO_CREDENTIAL') text = 'No hay ninguna cuenta de Google disponible en este dispositivo. Añade una cuenta y vuelve a probar.';
+            else if (code === 'GOOGLE_AUTH_NOT_CONFIGURED') text = 'El acceso con Google no está configurado en el servidor.';
+            else if (code === 'GOOGLE_TOKEN_INVALID') text = 'No se pudo verificar la cuenta de Google. Inténtalo de nuevo.';
+            else if (code === 'GOOGLE_TOKEN_REQUIRED') text = 'No se pudo obtener la cuenta de Google. Inténtalo de nuevo.';
+            else if (code === 'GOOGLE_SIGN_IN_FAILED' || code === 'GOOGLE_CREDENTIAL_UNSUPPORTED') text = 'No se pudo iniciar sesión con Google en este dispositivo. Comprueba que la app está autorizada en Google Cloud o entra con tu email y contraseña.';
+            else if (err?.status === 429) text = 'Demasiados intentos. Espera un poco y vuelve a probar.';
+            else if (!navigator.onLine) text = 'Sin conexión. Revisa tu internet e inténtalo de nuevo.';
+            showMsg(text);
+          }
+        });
+        button.appendChild(btn);
+        button.dataset.rendered = '1';
         wrap.hidden = false;
         if (sep) sep.hidden = false;
       });
