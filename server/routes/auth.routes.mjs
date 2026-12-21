@@ -135,7 +135,7 @@ export function createAuthRoutes(deps = {}) {
     }
   });
 
-  router.get('/auth/verify-email', async (req, res) => {
+  router.get('/auth/verify-email', authLimit, async (req, res) => {
     const token = String(req.query?.token || '').trim();
     if (!token) return res.status(400).json({ ok: false, error: 'TOKEN_REQUIRED' });
     try {
