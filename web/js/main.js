@@ -3105,7 +3105,7 @@ async function loadProfile() {
     } catch { if (msg) msg.textContent = 'No se pudo cambiar la contraseña.'; }
   });
   const logout = $('logout-btn');
-  if (logout) logout.addEventListener('click', async () => { try { await postApi('/api/5k-verde/auth/logout', {}); } catch {} saveUiAuthSnapshot(null); location.href = '/'; });
+  if (logout) logout.addEventListener('click', async () => { try { await removeNativePushToken(); } catch {} try { await postApi('/api/5k-verde/auth/logout', {}); } catch {} saveUiAuthSnapshot(null); location.href = '/'; });
 }
 
 const FIELD_TOKEN_KEY = '5kverde_field_token';
@@ -8590,6 +8590,7 @@ function bindField() {
   $('field-logout')?.addEventListener('click', async () => {
     stopQrScan();
     resetStopwatch();
+    try { await removeNativePushToken(); } catch {}
     try { await fetch('/api/5k-verde/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-CSRF-Token': await getCsrf() } }); } catch {}
     setFieldToken('');
     currentUser = null;
@@ -10969,6 +10970,7 @@ async function initNativePushNotifications() {
         headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
         body: JSON.stringify({ token, platform }),
       });
+      try { localStorage.setItem('fkv_push_token', token); } catch {}
     } catch { /* best effort */ }
   };
   try {
@@ -10984,6 +10986,24 @@ async function initNativePushNotifications() {
   } catch { /* push is optional */ }
 }
 try { void initNativePushNotifications(); } catch {}
+
+// Remove the device push token from the account on logout so a shared device
+// does not keep receiving notifications for the previous user.
+async function removeNativePushToken() {
+  let token = '';
+  try { token = localStorage.getItem('fkv_push_token') || ''; } catch {}
+  if (!token) return;
+  try {
+    const csrf = await getCsrf().catch(() => '');
+    await fetch('/api/5k-verde/me/push-token', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+      body: JSON.stringify({ token }),
+    });
+  } catch { /* best effort */ }
+  try { localStorage.removeItem('fkv_push_token'); } catch {}
+}
 
 if ('serviceWorker' in navigator && location.pathname.startsWith('/')) {
   window.addEventListener('load', () => {

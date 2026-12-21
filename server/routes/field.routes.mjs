@@ -1791,7 +1791,7 @@ export function createFieldRoutes(deps = {}) {
       if (result?.error === 'FCM_TOKEN_FAILED' || (result?.skipped && list.length)) {
         return res.status(503).json({ ok: false, error: 'PUSH_NOT_CONFIGURED' });
       }
-      const audienceLabel = parsed.data.audience === 'user' ? `user ${parsed.data.user}`
+      const audienceLabel = parsed.data.audience === 'user' ? `user ${parsed.data.user.includes('@') ? maskEmail(parsed.data.user) : parsed.data.user}`
         : parsed.data.audience === 'volunteers' ? 'volunteers'
         : parsed.data.audience === 'date' ? `date ${parsed.data.date} (${parsed.data.courseSlug || 'ciudad-real-playa-park'})`
         : 'all devices';
