@@ -7,17 +7,25 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeWebViewClient;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.json.JSONObject;
 
 /**
  * Serves the bundled web shell (HTML, CSS, JS, images) from the APK for requests to the
  * remote server origin, while /api and other hosts still go to the network.
  * This keeps the UI rendered and styled even when the remote server is slow or down,
  * and keeps cookies/CSRF working because the page origin stays the remote URL.
+ *
+ * The real APK version is injected into every bundled HTML page so the web layer can
+ * report it to the API version gate and show it in Mi perfil.
  */
 public class LocalShellWebViewClient extends BridgeWebViewClient {
 
@@ -25,16 +33,19 @@ public class LocalShellWebViewClient extends BridgeWebViewClient {
     private static final Pattern RESET_PATH = Pattern.compile("^reset-password/[^/]+$");
     private static final Pattern EVENT_PATH = Pattern.compile("^events/[^/]+$");
     private static final Pattern RUNNER_PATH = Pattern.compile("^parkrunner/[^/]+$");
+    private static final Pattern HEAD_TAG = Pattern.compile("<head[^>]*>", Pattern.CASE_INSENSITIVE);
 
     private final AssetManager assets;
     private final String scheme;
     private final String host;
     private final String basePath;
     private final String baseNoSlash;
+    private final String appInfoJson;
 
-    public LocalShellWebViewClient(Bridge bridge, AssetManager assets) {
+    public LocalShellWebViewClient(Bridge bridge, AssetManager assets, String versionName, int versionCode) {
         super(bridge);
         this.assets = assets;
+        this.appInfoJson = appInfoJson(versionName, versionCode);
         Uri base = Uri.parse(String.valueOf(bridge.getServerUrl() == null ? "" : bridge.getServerUrl()));
         String s = base.getScheme();
         this.scheme = s == null ? "https" : s;
@@ -51,6 +62,12 @@ public class LocalShellWebViewClient extends BridgeWebViewClient {
             this.baseNoSlash = p;
             this.basePath = p + "/";
         }
+    }
+
+    public static String appInfoJson(String versionName, int versionCode) {
+        return "{\"platform\":\"android\",\"native\":true,\"version\":"
+            + JSONObject.quote(String.valueOf(versionName == null ? "" : versionName))
+            + ",\"build\":" + versionCode + "}";
     }
 
     private static final Map<String, String> MIME = new HashMap<>();
@@ -86,6 +103,24 @@ public class LocalShellWebViewClient extends BridgeWebViewClient {
             || mime.equals("application/json")
             || mime.equals("application/manifest+json")
             || mime.equals("image/svg+xml");
+    }
+
+    private static byte[] readAllBytes(InputStream is) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = is.read(buf)) != -1) out.write(buf, 0, n);
+        return out.toByteArray();
+    }
+
+    private String injectAppInfo(String html) {
+        String script = "<script>window.__FIVEK_APP_INFO__=" + appInfoJson + ";</script>";
+        Matcher m = HEAD_TAG.matcher(html);
+        if (m.find()) {
+            int at = m.end();
+            return html.substring(0, at) + script + html.substring(at);
+        }
+        return script + html;
     }
 
     private String resolveAsset(String rawPath) {
@@ -152,6 +187,16 @@ public class LocalShellWebViewClient extends BridgeWebViewClient {
             String mime = MIME.get(ext);
             if (mime == null) mime = "application/octet-stream";
             String encoding = isText(mime) ? "utf-8" : null;
+            if (ext.equals("html")) {
+                byte[] raw;
+                try {
+                    raw = readAllBytes(is);
+                } finally {
+                    try { is.close(); } catch (IOException ignored) { }
+                }
+                String html = injectAppInfo(new String(raw, StandardCharsets.UTF_8));
+                return new WebResourceResponse(mime, encoding, new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8)));
+            }
             return new WebResourceResponse(mime, encoding, is);
         } catch (IOException e) {
             return null;

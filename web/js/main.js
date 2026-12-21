@@ -3,7 +3,41 @@ import { qrSvgDataUrl, qrPngDataUrl } from './qr.js';
 import { geojsonToLatLngs, parseGpxTrack, decodePolyline, cumulativeDistances, pointAtDistance, haversineMeters } from './course-track.js';
 import { buildSimulatedFinishers, SIMULATED_FINISHER_COUNT, SIMULATED_RUNNER_RANGE } from './simulate-event.js';
 import { parseTimeInput, arrivalSplitSeconds, linkArrivalToRunner } from './field-timing.js';
-export const APP_VERSION = '1.0.0';
+export const WEB_VERSION = '1.3.1';
+const _nativeAppInfo = (typeof window !== 'undefined' && window.__FIVEK_APP_INFO__ && typeof window.__FIVEK_APP_INFO__ === 'object') ? window.__FIVEK_APP_INFO__ : null;
+// Native Android shell injects its real APK version; browsers use the web build version.
+export const APP_VERSION = String(_nativeAppInfo?.version || WEB_VERSION);
+
+function currentAppPlatform() {
+  return String((_nativeAppInfo && _nativeAppInfo.platform) || nativeAppPlatform() || '').trim();
+}
+
+// Attach version headers to every same-origin API call, including raw fetch calls.
+const _nativeFetch = window.fetch.bind(window);
+window.fetch = (input, init) => {
+  try {
+    const rawUrl = typeof input === 'string' ? input : (input && (input.url || input.href)) || '';
+    let isApi = false;
+    try {
+      const resolved = new URL(rawUrl, location.href);
+      isApi = resolved.origin === location.origin && resolved.pathname.startsWith('/api/');
+    } catch {}
+    if (isApi) {
+      const baseHeaders = (init && init.headers)
+        || (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined);
+      const headers = new Headers(baseHeaders);
+      if (!headers.has('X-App-Version')) headers.set('X-App-Version', APP_VERSION);
+      const platform = currentAppPlatform();
+      if (platform && !headers.has('X-App-Platform')) headers.set('X-App-Platform', platform);
+      const nextInit = { ...(init || {}), headers };
+      return _nativeFetch(input, nextInit).then((res) => {
+        if (res && res.status === 426) { try { showClientUpdateRequired(); } catch {} }
+        return res;
+      });
+    }
+  } catch {}
+  return _nativeFetch(input, init);
+};
 import { VOLUNTEER_ROLES, DEFAULT_VOLUNTEER_ROLE, VOLUNTEER_ROLE_SHORT, parseVolunteerRoles, formatVolunteerRoles } from './volunteer-roles.js';
 
 const THEME_KEY = 'fkv_theme';
@@ -984,7 +1018,14 @@ async function fetchJson(url, opts) {
     if (inflight) return inflight;
   }
   const req = (async () => {
-    const res = await fetch(url, { ...opts, headers: { 'Accept': 'application/json', 'X-App-Version': APP_VERSION, ...(opts?.headers || {}) } });
+    const platform = String((_nativeAppInfo && _nativeAppInfo.platform) || nativeAppPlatform() || '').trim();
+    const appHeaders = {
+      'Accept': 'application/json',
+      'X-App-Version': APP_VERSION,
+      ...(platform ? { 'X-App-Platform': platform } : {}),
+      ...(opts?.headers || {}),
+    };
+    const res = await fetch(url, { ...opts, headers: appHeaders });
     const data = await res.json().catch(() => ({}));
     if (res.status === 426) { try { showClientUpdateRequired(); } catch {} }
     if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status, data });
@@ -2517,6 +2558,7 @@ function bindAuth() {
           name: String(fd.get('name') || '').trim(),
           contact: String(fd.get('contact') || fd.get('email') || '').trim(),
           message: String(fd.get('message') || '').trim(),
+          appInfo: appInfoLines().join('\n'),
           turnstileToken: turnstileToken('turnstile-volunteer'),
         });
         msg.textContent = 'Gracias. Hemos recibido tu mensaje.';
@@ -2536,6 +2578,7 @@ function bindAuth() {
           name: String(fd.get('name') || '').trim(),
           contact: String(fd.get('email') || '').trim(),
           message: String(fd.get('message') || '').trim(),
+          appInfo: appInfoLines().join('\n'),
           turnstileToken: turnstileToken('turnstile-contact'),
         });
         msg.textContent = 'Gracias. Hemos recibido tu mensaje.';
@@ -8757,11 +8800,29 @@ function hidePageLoader() {
 
 function showClientUpdateRequired() {
   if (document.getElementById('vk-update-banner')) return;
+  const isNative = !!currentAppPlatform();
+  const downloadUrl = 'https://github.com/atb1983/5k-vuelta/releases/latest';
   const bar = document.createElement('div');
   bar.id = 'vk-update-banner';
-  bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:10001;padding:.75rem 1rem;background:#b42318;color:#fff;font-size:.9rem;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.2);';
-  bar.innerHTML = 'Hay una nueva versión de la app. <a href="https://github.com/atb1983/5k-vuelta/releases/latest" target="_blank" rel="noopener" class="vk-update-link">Descargar actualización</a>';
+  bar.className = 'vk-update-overlay';
+  bar.setAttribute('role', 'alertdialog');
+  bar.setAttribute('aria-modal', 'true');
+  bar.setAttribute('aria-labelledby', 'vk-update-title');
+  bar.innerHTML = `<div class="vk-update-card">
+    <h2 id="vk-update-title" class="vk-update-title">Actualiza la app</h2>
+    <p class="vk-update-text">${isNative
+      ? 'Esta versión ya no es compatible. Descarga e instala la última versión para seguir usando la app.'
+      : 'Esta versión ya no es compatible. Recarga la página para cargar la última versión.'}</p>
+    <div class="vk-update-actions">
+      ${isNative ? `<a href="${downloadUrl}" target="_blank" rel="noopener" class="vk-btn vk-btn-primary">Descargar actualización</a>` : ''}
+      <button type="button" class="vk-btn" data-update-retry>${isNative ? 'Ya actualicé: reintentar' : 'Recargar página'}</button>
+    </div>
+  </div>`;
   document.body.appendChild(bar);
+  try { document.documentElement.style.overflow = 'hidden'; } catch {}
+  const retry = bar.querySelector('[data-update-retry]');
+  retry?.addEventListener('click', () => location.reload());
+  try { retry?.focus(); } catch {}
 }
 // Avoid double loader on pages that ship their own #vk-page-loader overlay.
 if (document.getElementById('vk-page-loader')) { try { document.body.classList.add('vk-loaded'); } catch {} }
@@ -11497,6 +11558,70 @@ async function initPushPreferences() {
   });
 }
 try { initPushPreferences(); } catch {}
+
+function getAppInfoForSupport() {
+  const native = _nativeAppInfo || null;
+  const platform = String(native?.platform || nativeAppPlatform() || '').toLowerCase();
+  return {
+    isNative: !!platform,
+    platform,
+    webVersion: WEB_VERSION,
+    apkVersion: native?.version ? String(native.version) : '',
+    apkBuild: native?.build != null ? String(native.build) : '',
+  };
+}
+
+function appInfoLines() {
+  const info = getAppInfoForSupport();
+  const lines = ['5K La Vuelta Verde', `Versión web: ${info.webVersion}`];
+  if (info.isNative) {
+    const apk = info.apkVersion || info.webVersion;
+    lines.push(`APK Android: ${apk}${info.apkBuild ? ` (build ${info.apkBuild})` : ''}`);
+    lines.push('Plataforma: Android (app)');
+  } else {
+    lines.push('Plataforma: Navegador web');
+    lines.push(`Navegador: ${navigator.userAgent || 'desconocido'}`);
+  }
+  return lines;
+}
+
+function initAboutInfo() {
+  const webEl = $('about-web-version');
+  const nativeRow = $('about-android-row');
+  const nativeEl = $('about-android-version');
+  const platformEl = $('about-platform');
+  if (!webEl && !nativeRow) return;
+  const info = getAppInfoForSupport();
+  if (webEl) webEl.textContent = info.webVersion || 'desconocida';
+  if (platformEl) platformEl.textContent = info.isNative ? (info.platform === 'ios' ? 'App iOS' : 'App Android') : 'Navegador web';
+  if (nativeRow) nativeRow.hidden = !info.isNative;
+  if (nativeEl && info.isNative) {
+    nativeEl.textContent = `${info.apkVersion || info.webVersion}${info.apkBuild ? ` (build ${info.apkBuild})` : ''}`;
+  }
+  const btn = $('about-copy-btn');
+  const msg = $('about-copy-msg');
+  btn?.addEventListener('click', async () => {
+    const text = appInfoLines().join('\n');
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch {}
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        ta.remove();
+      } catch {}
+    }
+    if (msg) msg.textContent = ok ? 'Información copiada al portapapeles.' : 'No se pudo copiar. Mantén pulsado el texto para copiarlo.';
+    if (ok) { try { toast('Información copiada.'); } catch {} }
+  });
+}
+try { initAboutInfo(); } catch {}
 
 // Remove the device push token from the account on logout so a shared device
 // does not keep receiving notifications for the previous user.

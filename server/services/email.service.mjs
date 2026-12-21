@@ -35,14 +35,17 @@ export function buildPasswordResetEmail({ runnerId = '', resetUrl = '' } = {}) {
   };
 }
 
-export function buildVolunteerEmail({ name = '', email = '', message = '' } = {}) {
+export function buildVolunteerEmail({ name = '', email = '', message = '', appInfo = '' } = {}) {
   const safeName = escapeHtml(name);
   const safeEmail = escapeHtml(email);
   const safeMessage = escapeHtml(message).replace(/\n/g, '<br>');
+  const safeAppInfo = escapeHtml(appInfo).replace(/\n/g, '<br>');
+  const infoHtml = safeAppInfo ? `<p><strong>Datos técnicos:</strong></p><p>${safeAppInfo}</p>` : '';
+  const infoText = clean(appInfo).trim() ? `\n\nDatos técnicos:\n${clean(appInfo)}` : '';
   return {
     subject: 'Nuevo voluntario 5K La Vuelta Verde',
-    html: `<p><strong>Nombre:</strong> ${safeName}</p><p><strong>Email:</strong> ${safeEmail}</p><p><strong>Mensaje:</strong></p><p>${safeMessage}</p>`,
-    text: `Nombre: ${clean(name)}\nEmail: ${clean(email)}\n\n${clean(message)}`,
+    html: `<p><strong>Nombre:</strong> ${safeName}</p><p><strong>Email:</strong> ${safeEmail}</p><p><strong>Mensaje:</strong></p><p>${safeMessage}</p>${infoHtml}`,
+    text: `Nombre: ${clean(name)}\nEmail: ${clean(email)}\n\n${clean(message)}${infoText}`,
   };
 }
 

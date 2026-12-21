@@ -6,8 +6,8 @@ import { createPageRoutes } from './routes/pages.routes.mjs';
 import { invalidatePublicApiCache } from './services/cache.service.mjs';
 
 function compareVersions(a, b) {
-  const pa = String(a || '').split('.').map((n) => Number(n) || 0);
-  const pb = String(b || '').split('.').map((n) => Number(n) || 0);
+  const pa = String(a || '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '').split('.').map((n) => parseInt(n, 10) || 0);
   for (let i = 0; i < 3; i++) {
     const x = pa[i] || 0;
     const y = pb[i] || 0;
@@ -16,14 +16,27 @@ function compareVersions(a, b) {
   return 0;
 }
 
+function isAndroidWebView(req) {
+  const ua = String(req.headers['user-agent'] || '');
+  if (/;\s*wv\)/i.test(ua)) return true;
+  return /\bAndroid\b/i.test(ua) && /Version\/4\.0/i.test(ua);
+}
+
 export function createFiveKVerdeApiRouter(deps = {}) {
   const router = express.Router();
+  const env = deps.env || process.env;
   // Reject clients older than the minimum supported version (when configured).
   router.use((req, res, next) => {
-    const min = String(process.env.FIVEK_VERDE_MIN_CLIENT_VERSION || deps.minClientVersion || '').trim();
+    const min = String(env.FIVEK_VERDE_MIN_CLIENT_VERSION || deps.minClientVersion || '').trim();
     if (!min) return next();
+    const platform = String(req.headers['x-app-platform'] || '').trim().toLowerCase();
+    const nativeClient = platform === 'android' || platform === 'ios' || isAndroidWebView(req);
     const v = String(req.headers['x-app-version'] || '').trim();
-    if (!v) return next();
+    if (!v) {
+      // Old APK shells do not send a version; block them so they must update.
+      if (nativeClient) return res.status(426).json({ ok: false, error: 'CLIENT_UPDATE_REQUIRED' });
+      return next();
+    }
     if (compareVersions(v, min) < 0) {
       return res.status(426).json({ ok: false, error: 'CLIENT_UPDATE_REQUIRED' });
     }

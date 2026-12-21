@@ -230,6 +230,7 @@ const volunteerSchema = z.object({
   email: z.string().trim().email().max(200).optional(),
   contact: z.string().trim().min(1).max(200).optional(),
   message: z.string().trim().max(2000).optional().default(''),
+  appInfo: z.string().trim().max(600).optional().default(''),
   turnstileToken: z.string().optional(),
 }).refine((v) => !!(v.email || v.contact), { message: 'contact required' });
 
@@ -516,6 +517,7 @@ export function createPublicRoutes(deps = {}) {
           name: parsed.data.name,
           email: parsed.data.email || parsed.data.contact || '',
           message: parsed.data.message || '',
+          appInfo: parsed.data.appInfo || '',
         });
       }
       logFiveKEvent('volunteer.submitted', { submitted: true });

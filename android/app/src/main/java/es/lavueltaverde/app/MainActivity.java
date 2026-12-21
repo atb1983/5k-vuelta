@@ -1,5 +1,6 @@
 package es.lavueltaverde.app;
 
+import android.content.pm.PackageInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.webkit.ServiceWorkerClient;
@@ -22,7 +23,17 @@ public class MainActivity extends BridgeActivity {
         super.load();
         Bridge bridge = getBridge();
         if (bridge == null || bridge.getWebView() == null) return;
-        LocalShellWebViewClient client = new LocalShellWebViewClient(bridge, getAssets());
+        String versionName = "1.0";
+        int versionCode = 0;
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (info.versionName != null) versionName = info.versionName;
+            if (Build.VERSION.SDK_INT >= 28) versionCode = (int) info.getLongVersionCode();
+            else versionCode = info.versionCode;
+        } catch (Exception ignored) { }
+        LocalShellWebViewClient client = new LocalShellWebViewClient(
+            bridge, getAssets(), versionName, versionCode
+        );
         bridge.setWebViewClient(client);
         if (Build.VERSION.SDK_INT >= 24) {
             try {

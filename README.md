@@ -85,6 +85,8 @@ npm run apk           # compila el APK de depuración
 
 El APK firmado y la publicación en GitHub Releases se documentan en `docs/runbook.md`.
 
+Versiones de la app: usa incrementos de parche a partir de 1.3.1 (`1.3.1`, `1.3.2`, `1.3.3`…). En cada release sube `versionCode` en 1 y actualiza a la misma versión `versionName` (`android/app/build.gradle`), `WEB_VERSION` (`web/js/main.js`), `FIVEK_VERDE_MIN_CLIENT_VERSION` (`render.yaml` y `.env.example`). El script de release comprueba que coinciden.
+
 ## Pruebas
 
 ```bash

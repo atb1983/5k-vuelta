@@ -4672,6 +4672,12 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-warning-summary--spaced { margin-top: .6rem; }
 .vk-warning-summary + .vk-warning-list { margin-top: 0; }
 .vk-update-link { color: #fff; text-decoration: underline; font-weight: 600; }
+.vk-update-overlay { position: fixed; inset: 0; z-index: 10001; display: flex; align-items: center; justify-content: center; padding: 1.25rem; background: rgba(10, 20, 14, .72); }
+.vk-update-card { width: min(100%, 26rem); padding: 1.25rem; border-radius: 16px; background: var(--surface, #fff); color: var(--ink, #142018); box-shadow: 0 18px 50px rgba(0, 0, 0, .28); text-align: center; }
+.vk-update-title { margin: 0 0 .5rem; font-size: 1.2rem; }
+.vk-update-text { margin: 0 0 1rem; color: var(--muted, #5a6b5e); }
+.vk-update-actions { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; }
+.vk-update-actions .vk-btn { min-height: 2.6rem; }
 .vk-maint-group {
   margin-top: 1rem;
   padding: 1rem;
@@ -5725,6 +5731,10 @@ html:not([data-theme]) .vk-card, html:not([data-theme]) .vk-auth-card { backgrou
 .vk-security-panel .vk-help { margin: 0 0 .5rem; }
 .vk-security-panel .vk-form { max-width: 100%; }
 .vk-push-toggle { margin: .25rem 0 .4rem; }
+.vk-about-list { margin: .25rem 0 .75rem; display: grid; gap: .4rem; }
+.vk-about-list > div { display: flex; flex-wrap: wrap; gap: .15rem .5rem; align-items: baseline; }
+.vk-about-list dt { min-width: 7.5rem; font-size: .8rem; color: var(--muted); }
+.vk-about-list dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 
 /* Post-login web push prompt */
 .vk-main > #vk-push-prompt { grid-column: 1 / -1; width: 100%; }
@@ -5893,3 +5903,45 @@ body.vk-loaded::after {
 .vk-u-83 { width:88% }
 .vk-u-84 { width:90% }
 .vk-u-85 { width:92% }
+
+/* Mobile scrolling performance: avoid expensive backdrop blur, filters and
+   large shadows on phones/touch devices (especially Firefox Android). */
+@media (max-width: 760px), (pointer: coarse) {
+  html { scroll-behavior: auto; }
+  body {
+    background: var(--bg);
+    text-rendering: auto;
+  }
+  .vk-header {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: var(--bg);
+    box-shadow: 0 1px 0 var(--line);
+  }
+  .vk-bottom-nav {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: var(--surface);
+    box-shadow: 0 1px 0 var(--line), 0 -4px 12px rgba(0, 0, 0, .08);
+  }
+  .vk-card,
+  .vk-card--glass,
+  .vk-hero-route,
+  .vk-toolbar,
+  .vk-page-home .vk-home-stat {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .vk-brand-mark { filter: none !important; }
+  .vk-card { box-shadow: 0 1px 2px rgba(15, 47, 31, .05); }
+  .vk-card:hover,
+  .vk-home-steps .vk-card:hover,
+  .vk-hero-route:hover {
+    transform: none;
+  }
+}
+@media (hover: none) {
+  .vk-card:hover, .vk-btn:hover, .vk-hero-route:hover, .vk-home-steps .vk-card:hover {
+    transform: none;
+  }
+}

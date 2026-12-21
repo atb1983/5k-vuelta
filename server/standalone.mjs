@@ -55,10 +55,10 @@ app.use('/api/5k-verde', createFiveKVerdeApiRouter({
     if (!to) return;
     await sendEmail({ to, ...buildVerificationEmail({ runnerId, verifyUrl }) }, process.env);
   },
-  sendVolunteerEmail: async ({ name, email, message }) => {
+  sendVolunteerEmail: async ({ name, email, message, appInfo }) => {
     const admin = process.env.FIVEK_VERDE_VOLUNTEER_EMAIL || '';
     if (!admin) return;
-    await sendEmail({ to: admin, ...buildVolunteerEmail({ name, email, message }) }, process.env);
+    await sendEmail({ to: admin, ...buildVolunteerEmail({ name, email, message, appInfo }) }, process.env);
   },
 }));
 

@@ -28,6 +28,23 @@ VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]' "$GRADLE" | head -
 VERSION_CODE="${VERSION_CODE:-1}"
 VERSION_NAME="${VERSION_NAME:-1.0}"
 
+# A prod release must keep the web build and server gate on the same version,
+# otherwise new APKs or browsers can be rejected right after publishing.
+if [ "$MODE" = "prod" ]; then
+  WEB_VERSION="$(sed -nE "s/^export const WEB_VERSION = '([^']+)'.*/\1/p" "$ROOT_DIR/web/js/main.js" | head -1)"
+  RENDER_MIN="$(grep -A1 'FIVEK_VERDE_MIN_CLIENT_VERSION' "$ROOT_DIR/render.yaml" | grep 'value:' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
+  ENV_MIN="$(grep -E '^FIVEK_VERDE_MIN_CLIENT_VERSION=' "$ROOT_DIR/.env.example" | head -1 | cut -d= -f2 | tr -d '[:space:]')"
+  if [ "$WEB_VERSION" != "$VERSION_NAME" ] || [ "$RENDER_MIN" != "$VERSION_NAME" ] || [ "$ENV_MIN" != "$VERSION_NAME" ]; then
+    echo "error: versions are not in sync for a prod release." >&2
+    echo "  android/app/build.gradle versionName: ${VERSION_NAME}" >&2
+    echo "  web/js/main.js WEB_VERSION: ${WEB_VERSION:-missing}" >&2
+    echo "  render.yaml minimum version: ${RENDER_MIN:-missing}" >&2
+    echo "  .env.example minimum version: ${ENV_MIN:-missing}" >&2
+    echo "Update web/js/main.js (WEB_VERSION), render.yaml, and .env.example to ${VERSION_NAME} and retry." >&2
+    exit 1
+  fi
+fi
+
 if [ "$MODE" = "prod" ]; then
   if [ ! -f "$ANDROID_DIR/keystore.properties" ]; then
     echo "error: android/keystore.properties missing. A production APK must be signed." >&2
@@ -87,6 +104,7 @@ fi
 if [ "$MODE" = "prod" ]; then
   gh release edit "$TAG" -R "$REPO" --latest
   echo "Published (latest): https://github.com/${REPO}/releases/latest  (asset ${ASSET})"
+  echo "Reminder: set FIVEK_VERDE_MIN_CLIENT_VERSION=${VERSION_NAME} in Render and redeploy so older app builds are blocked."
 else
   echo "Published (pre-release): https://github.com/${REPO}/releases/tag/${TAG}"
 fi

@@ -26,3 +26,21 @@ test('volunteer email escapes name, email and multiline message', () => {
   assert.ok(msg.text.includes('Hola\n<script>alert(1)</script>'));
   assert.equal(msg.subject, 'Nuevo voluntario 5K La Vuelta Verde');
 });
+
+test('volunteer email includes escaped technical app info when provided', () => {
+  const msg = buildVolunteerEmail({
+    name: 'Ana',
+    email: 'ana@example.test',
+    message: 'No carga el perfil',
+    appInfo: 'Versión web: 1.3\nAPK Android: 1.3 (build 3)\n<script>alert(1)</script>',
+  });
+  assert.ok(msg.html.includes('Datos técnicos'));
+  assert.ok(msg.html.includes('Versión web: 1.3<br>APK Android: 1.3 (build 3)'));
+  assert.ok(msg.html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(!msg.html.includes('<script>'));
+  assert.ok(msg.text.includes('Datos técnicos:'));
+  assert.ok(msg.text.includes('APK Android: 1.3 (build 3)'));
+  const plain = buildVolunteerEmail({ name: 'Ana', email: 'ana@example.test', message: 'Hola' });
+  assert.ok(!plain.html.includes('Datos técnicos'));
+  assert.ok(!plain.text.includes('Datos técnicos'));
+});
