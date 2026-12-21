@@ -2668,9 +2668,9 @@ function renderVolunteerRequestAnswerBanner(requests) {
     const note = r.reviewNote ? ` ${esc(r.reviewNote)}` : '';
     const label = removed ? 'Eliminada por el equipo' : accepted ? 'Aceptada' : 'Rechazada';
     const badgeClass = removed ? ' vk-badge--danger' : accepted ? '' : ' vk-badge--danger';
-    return `<li class="vk-volunteer-answer-item"><span class="vk-volunteer-answer-date">${esc(dateLabel)}</span><span class="vk-volunteer-answer-badges"><span class="vk-badge${badgeClass}">${esc(label)}</span>${note}</span><button type="button" class="vk-btn vk-profile-banner-close" data-dismiss-id="${esc(String(r.id))}" data-dismiss-status="${esc(String(r.status))}" aria-label="Cerrar aviso" title="Cerrar aviso"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></li>`;
+    return `<li class="vk-volunteer-answer-item"><span class="vk-volunteer-answer-date">${esc(dateLabel)}</span><span class="vk-volunteer-answer-badges"><span class="vk-badge${badgeClass}">${esc(label)}</span>${note}</span><button type="button" class="vk-btn vk-btn--sm vk-volunteer-answer-dismiss" data-dismiss-id="${esc(String(r.id))}" data-dismiss-status="${esc(String(r.status))}" aria-label="Cerrar aviso">Entendido</button></li>`;
   }).join('');
-  el.innerHTML = `<div class="vk-volunteer-answer-head"><strong>Solicitudes de voluntariado respondidas</strong></div><ul class="vk-volunteer-answer-list">${items}</ul>`;
+  el.innerHTML = `<div class="vk-volunteer-answer-head"><strong>Respuesta a tu solicitud</strong></div><ul class="vk-volunteer-answer-list">${items}</ul>`;
   el.querySelectorAll('[data-dismiss-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-dismiss-id');
