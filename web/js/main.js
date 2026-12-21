@@ -4924,14 +4924,10 @@ function renderEventSetup(d) {
       </div>
 
       <div class="vk-field vk-field--date">
-        <div class="vk-field-head">
-          <label for="draft-date" class="vk-field-label-row" style="margin:0;">Fecha de la quedada</label>
-          <span id="draft-date-weekday" class="vk-field-error vk-field-head-meta" style="color:var(--muted);margin:0;" role="status" aria-live="polite">${esc(weekdayLabel(String(d.date || '').slice(0,10)))}</span>
-        </div>
         <div id="draft-date-picker" class="vk-date-picker" aria-label="Próximas quedadas"></div>
         <div id="draft-date-manual" class="vk-date-manual" hidden>
           <label class="vk-help" for="draft-date" style="display:block; margin:.5rem 0 .35rem;">Otra fecha</label>
-          <input id="draft-date" type="date" value="${esc(String(d.date || '').slice(0,10))}" aria-describedby="draft-date-weekday">
+          <input id="draft-date" type="date" value="${esc(String(d.date || '').slice(0,10))}">
         </div>
       </div>
 
