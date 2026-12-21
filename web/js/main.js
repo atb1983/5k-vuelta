@@ -2663,9 +2663,9 @@ function renderVolunteerRequestAnswerBanner(requests) {
     const text = accepted
       ? `Tu solicitud de voluntariado para el ${esc(dateLabel)} ha sido aceptada.${note}`
       : `Tu solicitud de voluntariado para el ${esc(dateLabel)} ha sido rechazada.${note}`;
-    return `<div class="vk-volunteer-answer-item"><p>${text}</p><button type="button" class="vk-btn vk-profile-banner-close" data-dismiss-id="${esc(String(r.id))}" aria-label="Cerrar aviso" title="Cerrar aviso"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>`;
+    return `<li class="vk-volunteer-answer-item"><span class="vk-volunteer-answer-text">${text}</span><button type="button" class="vk-btn vk-profile-banner-close" data-dismiss-id="${esc(String(r.id))}" aria-label="Cerrar aviso" title="Cerrar aviso"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></li>`;
   }).join('');
-  el.innerHTML = items;
+  el.innerHTML = `<div class="vk-volunteer-answer-head"><strong>Solicitudes de voluntariado respondidas</strong></div><ul class="vk-volunteer-answer-list">${items}</ul>`;
   el.querySelectorAll('[data-dismiss-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-dismiss-id');
