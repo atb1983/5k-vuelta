@@ -6695,7 +6695,8 @@ function renderAdminPublishSummary() {
       const isSavedVersion = !!(d.submittedSnapshot || d.publishedAt || d.lastSyncedAt || d.submittedForReviewAt || d.importedFrom);
       const hasSnap = hasOriginalData && isSavedVersion;
       const inReviewMode = !!($('admin-publish-detail') && !$('admin-publish-detail').hidden);
-      const canDiscard = !d.publishedAt && !!(d.lastSyncedAt || d.submittedForReviewAt || d.pendingReview || d.importedFrom || d.submittedSnapshot || inReviewMode);
+      const pendingMatch = [...(Array.isArray(_adminPendingEventsCache) ? _adminPendingEventsCache : []), ...(Array.isArray(_adminDiscardedEventsCache) ? _adminDiscardedEventsCache : [])].some((ev) => Number(ev?.editionNumber) === Number(d.editionNumber));
+      const canDiscard = !d.publishedAt && !!(d.lastSyncedAt || d.submittedForReviewAt || d.pendingReview || d.importedFrom || d.submittedSnapshot || isDraftSubmitted(d) || inReviewMode || pendingMatch);
       const menu = `<details class="vk-draft-menu" id="admin-draft-actions-menu">
         <summary class="vk-btn vk-btn--sm" aria-label="Más acciones" title="Más acciones">⋯</summary>
         <div class="vk-draft-menu-popover">
@@ -6705,6 +6706,7 @@ function renderAdminPublishSummary() {
           ${hasSnap ? '<button type="button" class="vk-btn vk-btn--sm vk-btn--danger-outline" data-admin-draft-action="restore-original">Revertir al original enviado</button>' : ''}
           ${canDiscard ? '<button type="button" class="vk-btn vk-btn--sm vk-btn--danger-outline" data-admin-draft-action="discard">Descartar envío</button>' : ''}
           ${canDiscard ? '<button type="button" class="vk-btn vk-btn--sm vk-btn--danger-outline" data-admin-draft-action="delete-event">Eliminar envío</button>' : ''}
+          ${d.submittedByRunnerId ? `<a class="vk-btn vk-btn--sm" href="/parkrunner/${encodeURIComponent(d.submittedByRunnerId)}/" target="_blank" rel="noopener noreferrer">Contactar voluntario (${esc(d.submittedByRunnerId)})</a>` : ''}
         </div>
       </details>`;
       parts.push(menu);
