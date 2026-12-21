@@ -1234,6 +1234,16 @@ document.addEventListener('click', (e) => {
   if (banner) { banner.hidden = true; banner.innerHTML = ''; }
 });
 
+document.addEventListener('click', (e) => {
+  const btn = e.target && e.target.closest ? e.target.closest('.vk-next-event-dismiss') : null;
+  if (!btn) return;
+  const d = btn.getAttribute('data-next-event-date');
+  if (!d) return;
+  try { localStorage.setItem('vk_next_event_dismissed', d); } catch {}
+  const sec = document.getElementById('next-event');
+  if (sec) { sec.hidden = true; sec.innerHTML = ''; }
+});
+
 async function loadHome() {
   const summaryEl = $('summary-counters');
   const nextEl = $('next-event');
@@ -1284,9 +1294,12 @@ async function loadHome() {
       const evCourseName = catalog.find((c) => c.slug === evSlug)?.name || ev?.locationName || courseName;
       const heroLink = $('hero-route-link');
       if (heroLink) heroLink.href = `${courseBase(slug)}/`;
-      nextEl.hidden = !ev;
-      if (ev) {
-        nextEl.innerHTML = `<h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1"/><path d="M17 6h3a2 2 0 0 1-2 4h-1"/></svg></span><a href="${courseResultsBase(evSlug)}/${String(ev.date).slice(0,10)}/">Última edición</a></h2><p class="vk-help">Edición #${ev.editionNumber} · ${esc(evCourseName)} · ${fmtDate(ev.date)} · ${ev.finishersCount} llegadas · <a href="${courseResultsBase(evSlug)}/${String(ev.date).slice(0,10)}/">Ver resultados</a></p>`;
+      const evDate = ev ? String(ev.date).slice(0, 10) : '';
+      const dismissedDate = (localStorage.getItem('vk_next_event_dismissed') || '').trim();
+      const isDismissed = Boolean(evDate && dismissedDate === evDate);
+      nextEl.hidden = !ev || isDismissed;
+      if (ev && !isDismissed) {
+        nextEl.innerHTML = `<h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1"/><path d="M17 6h3a2 2 0 0 1-2 4h-1"/></svg></span><a href="${courseResultsBase(evSlug)}/${evDate}/">Última edición</a></h2><p class="vk-help">Edición #${ev.editionNumber} · ${esc(evCourseName)} · ${fmtDate(ev.date)} · ${ev.finishersCount} llegadas · <a href="${courseResultsBase(evSlug)}/${evDate}/">Ver resultados</a> <button type="button" class="vk-btn vk-btn--sm vk-next-event-dismiss" data-next-event-date="${esc(evDate)}" aria-label="Cerrar">Entendido</button></p>`;
       } else {
         nextEl.innerHTML = '';
       }
