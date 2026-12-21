@@ -4635,6 +4635,39 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
   background: var(--coral-soft);
   color: color-mix(in srgb, var(--coral) 78%, var(--ink));
 }
+.vk-maint-group {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  display: grid;
+  gap: 0.75rem;
+}
+.vk-maint-group--danger {
+  border-color: color-mix(in srgb, var(--coral) 45%, var(--line));
+  background: color-mix(in srgb, var(--coral-soft) 45%, var(--surface));
+}
+.vk-maint-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.vk-maint-file-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.vk-maint-file-name {
+  min-width: 0;
+  flex: 1 1 12rem;
+  word-break: break-word;
+}
+@media (max-width: 640px) {
+  .vk-maint-file-row .vk-btn { width: 100%; justify-content: center; }
+  .vk-maint-group .vk-actions:last-child .vk-btn { width: 100%; }
+}
 .vk-publish-stats .vk-publish-stat:nth-child(4n+1) {
   background: color-mix(in srgb, var(--surface) 78%, var(--brand-soft));
   border-color: color-mix(in srgb, var(--brand) 16%, var(--line));

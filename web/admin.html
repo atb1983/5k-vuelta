@@ -684,24 +684,24 @@
             <p class="vk-help">Copia de seguridad y limpieza de datos de prueba.</p>
             <section class="vk-maint-group">
               <h3 class="vk-maint-title">Copia de seguridad</h3>
-            <p class="vk-help">Descarga una copia JSON de las colecciones 5K (sin contraseñas ni tokens de acceso).</p>
-            <div class="vk-actions"><button id="backup-download-btn" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>Descargar copia de seguridad</button></div>
-            <p id="backup-msg" class="vk-help" role="status"></p>
+              <p class="vk-help">Descarga una copia JSON de las colecciones 5K (sin contraseñas ni tokens de acceso).</p>
+              <div class="vk-actions"><button id="backup-download-btn" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>Descargar copia de seguridad</button></div>
+              <p id="backup-msg" class="vk-help" role="status"></p>
             </section>
             <section class="vk-maint-group vk-maint-group--danger">
               <h3 class="vk-maint-title">Restaurar base de datos</h3>
-            <p class="vk-help">Sube una copia de seguridad completa (<code>.json.gz</code> o <code>.json</code>) generado con <code>npm run backup</code> o la tarea de VS Code. Se reemplazarán todas las colecciones del backup y se borrarán los datos actuales de esas colecciones. Esta acción no se puede deshacer.</p>
-            <div class="vk-form vk-form--wide">
-              <div class="vk-actions vk-u-4">
-                <label class="vk-btn vk-btn--sm" for="restore-file">Seleccionar archivo</label>
-                <input id="restore-file" type="file" accept=".gz,.json,application/gzip,application/json" autocomplete="off" hidden>
-                <span id="restore-file-name" class="vk-help">Ningún archivo seleccionado</span>
+              <p class="vk-help">Sube una copia de seguridad completa (<code>.json.gz</code> o <code>.json</code>) generado con <code>npm run backup</code> o la tarea de VS Code. Se reemplazarán todas las colecciones del backup y se borrarán los datos actuales de esas colecciones. Esta acción no se puede deshacer.</p>
+              <div class="vk-form vk-form--wide">
+                <div class="vk-maint-file-row">
+                  <label class="vk-btn vk-btn--sm" for="restore-file">Seleccionar archivo</label>
+                  <input id="restore-file" type="file" accept=".gz,.json,application/gzip,application/json" autocomplete="off" hidden>
+                  <span id="restore-file-name" class="vk-maint-file-name vk-help">Ningún archivo seleccionado</span>
+                </div>
+                <label>Escribe <strong>RESTAURAR BASE DE DATOS</strong> para confirmar<input id="restore-confirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RESTAURAR BASE DE DATOS"></label>
+                <label>Tu contraseña de administración<input id="restore-password" type="password" autocomplete="current-password"></label>
+                <div class="vk-actions"><button id="restore-submit-btn" class="vk-btn vk-btn--danger-outline" type="button">Restaurar base de datos</button></div>
+                <p id="restore-msg" class="vk-help" role="status"></p>
               </div>
-              <label>Escribe <strong>RESTAURAR BASE DE DATOS</strong> para confirmar<input id="restore-confirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RESTAURAR BASE DE DATOS"></label>
-              <label>Tu contraseña de administración<input id="restore-password" type="password" autocomplete="current-password"></label>
-              <div class="vk-actions"><button id="restore-submit-btn" class="vk-btn vk-btn--danger-outline" type="button">Restaurar base de datos</button></div>
-              <p id="restore-msg" class="vk-help" role="status"></p>
-            </div>
             </section>
           </section>
         </div>
