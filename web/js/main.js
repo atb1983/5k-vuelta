@@ -3,7 +3,7 @@ import { qrSvgDataUrl, qrPngDataUrl } from './qr.js';
 import { geojsonToLatLngs, parseGpxTrack, decodePolyline, cumulativeDistances, pointAtDistance, haversineMeters } from './course-track.js';
 import { buildSimulatedFinishers, SIMULATED_FINISHER_COUNT, SIMULATED_RUNNER_RANGE } from './simulate-event.js';
 import { parseTimeInput, arrivalSplitSeconds, linkArrivalToRunner } from './field-timing.js';
-export const WEB_VERSION = '1.3.2';
+export const WEB_VERSION = '1.3.3';
 const _nativeAppInfo = (typeof window !== 'undefined' && window.__FIVEK_APP_INFO__ && typeof window.__FIVEK_APP_INFO__ === 'object') ? window.__FIVEK_APP_INFO__ : null;
 // Native Android shell injects its real APK version; browsers use the web build version.
 export const APP_VERSION = String(_nativeAppInfo?.version || WEB_VERSION);
@@ -2266,6 +2266,20 @@ async function initGoogleAuthButtons() {
     { wrap: $('google-register'), button: $('google-register-btn'), sep: $('google-register-sep') },
   ].filter((t) => t.wrap && t.button);
   if (!targets.length) return;
+  // Google Identity Services (One Tap/popup) is blocked silently inside Android WebView.
+  // Show a clear message instead of a button that does nothing.
+  if (nativeAppPlatform()) {
+    try {
+      const data = await fetchJson('/api/5k-verde/config');
+      if (!String(data?.config?.googleClientId || '').trim()) return;
+      targets.forEach(({ wrap, button, sep }) => {
+        button.innerHTML = '<p class="vk-help vk-google-native-note">El acceso con Google no funciona dentro de la app. Entra con tu email y contraseña. Si creaste tu cuenta con Google, usa «He olvidado mi contraseña» para crear una contraseña, o abre la web en Chrome.</p>';
+        wrap.hidden = false;
+        if (sep) sep.hidden = false;
+      });
+    } catch {}
+    return;
+  }
   if (!_googleAuthInit) {
     _googleAuthInit = (async () => {
       try {
@@ -2323,7 +2337,37 @@ async function initGoogleAuthButtons() {
       btn.type = 'button';
       btn.className = 'vk-btn vk-btn--google';
       btn.innerHTML = '<svg class="vk-btn--google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continuar con Google</span>';
-      btn.addEventListener('click', () => { try { window.google.accounts.id.prompt(); } catch {} });
+      btn.addEventListener('click', () => {
+        const showGoogleMsg = (text) => showMsg(text);
+        try {
+          showGoogleMsg('Abriendo el inicio de sesión con Google…');
+          window.google.accounts.id.prompt((notification) => {
+            try {
+              const type = String(notification?.getMomentType?.() || '');
+              if (notification?.isNotDisplayed?.()) {
+                const reason = String(notification.getNotDisplayedReason?.() || '');
+                showGoogleMsg(reason === 'unregistered_origin'
+                  ? 'Google no acepta el dominio de esta web. Usa tu email y contraseña o abre la web oficial en Chrome.'
+                  : 'No se pudo abrir el inicio de sesión con Google en este navegador. Prueba en Chrome o entra con tu email y contraseña.');
+              } else if (type === 'skipped' || type === 'dismissed') {
+                showGoogleMsg('Inicio de sesión con Google cancelado. Puedes intentarlo de nuevo o entrar con tu email y contraseña.');
+              } else if (type === 'display') {
+                showGoogleMsg('Elige tu cuenta de Google para continuar.');
+              }
+            } catch {}
+          });
+          window.setTimeout(() => {
+            try {
+              const el = msgFor();
+              if (el && /Abriendo el inicio de sesión/.test(el.textContent || '')) {
+                showGoogleMsg('No se pudo abrir el inicio de sesión con Google en este navegador. Prueba en Chrome o entra con tu email y contraseña.');
+              }
+            } catch {}
+          }, 6000);
+        } catch {
+          showGoogleMsg('No se pudo abrir el inicio de sesión con Google. Entra con tu email y contraseña.');
+        }
+      });
       button.appendChild(btn);
       button.dataset.rendered = '1';
       wrap.hidden = false;
@@ -2954,14 +2998,21 @@ async function saveQrPng(pngDataUrl, filename) {
   const pngMatch = /^data:image\/png;base64,(.*)$/.exec(String(pngDataUrl || ''));
   const cap = window.Capacitor;
   const capPlugins = cap && cap.Plugins;
-  if (pngMatch && cap?.isNativePlatform?.() && capPlugins?.Filesystem && capPlugins?.Share) {
+  const isNativeApp = !!nativeAppPlatform() || !!cap?.isNativePlatform?.();
+  let fsPlugin = capPlugins?.Filesystem || null;
+  let sharePlugin = capPlugins?.Share || null;
+  try {
+    if (!fsPlugin && cap && typeof cap.registerPlugin === 'function') fsPlugin = cap.registerPlugin('Filesystem');
+    if (!sharePlugin && cap && typeof cap.registerPlugin === 'function') sharePlugin = cap.registerPlugin('Share');
+  } catch {}
+  if (pngMatch && isNativeApp && fsPlugin && sharePlugin) {
     try {
-      const res = await capPlugins.Filesystem.writeFile({
+      const res = await fsPlugin.writeFile({
         path: filename,
         data: pngMatch[1],
         directory: 'CACHE',
       });
-      await capPlugins.Share.share({ title: filename, files: [res.uri] });
+      await sharePlugin.share({ title: filename, files: [res.uri] });
       return true;
     } catch (err) {
       const msg = String(err?.message || '').toLowerCase();
@@ -2973,7 +3024,8 @@ async function saveQrPng(pngDataUrl, filename) {
   if (!blob) return false;
   try {
     const file = new File([blob], filename, { type: 'image/png' });
-    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+    const canShareFiles = typeof navigator.canShare === 'function' ? navigator.canShare({ files: [file] }) : true;
+    if (navigator.share && canShareFiles) {
       await navigator.share({ title: filename, files: [file] });
       return true;
     }
@@ -7364,16 +7416,13 @@ function renderAdminEventQr() {
     if (labelEl) labelEl.textContent = 'No se pudo generar el QR de la quedada.';
   }
 }
-function downloadEventQrPng() {
+async function downloadEventQrPng() {
   if (!lastEventQrCode) return;
   const png = qrPngDataUrl(lastEventQrCode, { scale: 8 });
   if (!png) { toast('No se pudo generar el PNG del QR.'); return; }
-  const a = document.createElement('a');
-  a.href = png;
-  a.download = `5k-verde-qr-evento-${lastEventQrCode.replace(/[^a-zA-Z0-9_-]/g, '-')}.png`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  const filename = `5k-verde-qr-evento-${lastEventQrCode.replace(/[^a-zA-Z0-9_-]/g, '-')}.png`;
+  const ok = await saveQrPng(png, filename);
+  if (!ok) toast('No se pudo descargar ni compartir el QR.');
 }
 function printEventQr() {
   if (!lastEventQrCode) return;

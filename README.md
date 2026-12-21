@@ -85,6 +85,8 @@ npm run apk           # compila el APK de depuración
 
 El APK firmado y la publicación en GitHub Releases se documentan en `docs/runbook.md`.
 
+El inicio de sesión con Google (Google Identity Services) no funciona dentro del WebView de Android; la app muestra un aviso y pide email/contraseña. Para habilitarlo hace falta Google Sign-In nativo (cliente OAuth de Android en Firebase/Google Cloud y plugin de Capacitor) o un flujo OAuth en navegador externo con deep link.
+
 Play Protect puede avisar al instalar el APK fuera de Play Store («App bloqueada para proteger tu dispositivo»). Es normal si la app no se publica en Play Store. En la página `/instalar` se indican los pasos: «Más detalles» → «Instalar de todos modos». Para quitar el aviso de forma definitiva, publica la app en Google Play (prueba interna/cerrada) con la misma firma y `applicationId`.
 
 Versiones de la app: usa incrementos de parche a partir de 1.3.1 (`1.3.1`, `1.3.2`, `1.3.3`…). En cada release sube `versionCode` en 1 y actualiza a la misma versión `versionName` (`android/app/build.gradle`), `WEB_VERSION` (`web/js/main.js`), `FIVEK_VERDE_MIN_CLIENT_VERSION` (`render.yaml` y `.env.example`). El script de release comprueba que coinciden.
