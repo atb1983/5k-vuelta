@@ -43,7 +43,9 @@ export function clearGoogleKeyCache() {
 }
 
 export function googleAuthClientId(env = {}) {
-  return String(env.FIVEK_VERDE_GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_ID || env.GOOGLE_AUTH_CLIENT_ID || '').trim();
+  let value = String(env.FIVEK_VERDE_GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_ID || env.GOOGLE_AUTH_CLIENT_ID || '').trim();
+  value = value.replace(/^['"]+|['"]+$/g, '').replace(/;+$/g, '').trim();
+  return value;
 }
 
 export async function verifyGoogleIdToken(credential, { clientId, fetchImpl = globalThis.fetch, now = Date.now() } = {}) {

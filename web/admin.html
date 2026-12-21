@@ -16,6 +16,12 @@
 </head>
 <body>
   <a class="vk-skip" href="#main">Saltar al contenido</a>
+  <div id="vk-page-loader" class="vk-page-loader" role="status" aria-live="polite" aria-label="Cargando panel">
+    <div class="vk-page-loader-inner">
+      <span class="vk-page-loader-spinner" aria-hidden="true"></span>
+      <span class="vk-page-loader-text">Cargando panel…</span>
+    </div>
+  </div>
   <header class="vk-header">
     <a class="vk-brand" href="/" aria-label="5K La Vuelta Verde"><img decoding="async" class="vk-brand-mark" src="/img/logo.svg" alt="" width="36" height="36" aria-hidden="true"><span>La Vuelta Verde</span></a>
     <nav class="vk-nav" aria-label="Principal">
@@ -205,11 +211,6 @@
                 </div>
               </div>
 
-              <div class="vk-actions vk-actions--tight" style="margin-top:.25rem;">
-                <button id="volunteer-add-toggle" class="vk-btn" type="button" aria-expanded="false" aria-controls="volunteer-add-form">+ Añadir voluntario</button>
-                <button id="publish-add-volunteer-qr" class="vk-btn vk-btn-primary" type="button">Escanear QR</button>
-                
-              </div>
               <div id="volunteer-add-form" class="vk-volunteer-add-row" style="margin-top:.65rem;" hidden>
                 <label class="vk-volunteer-add-field" for="volunteer-manual-id">
                   <span class="vk-help">ID o nombre</span>
@@ -229,6 +230,10 @@
               </div>
               <p id="publish-volunteers-msg" class="vk-help" role="status"></p>
               <div id="publish-volunteers-list" class="vk-publish-volunteers-list"></div>
+              <div class="vk-actions vk-actions--tight" style="margin-top:.25rem;">
+                <button id="volunteer-add-toggle" class="vk-btn" type="button" aria-expanded="false" aria-controls="volunteer-add-form">+ Añadir voluntario</button>
+                <button id="publish-add-volunteer-qr" class="vk-btn vk-btn-primary" type="button">Escanear QR</button>
+              </div>
 
             </section>
 
@@ -299,7 +304,7 @@
           </div>
           <div id="course-status-editor" class="vk-card vk-card--inset" hidden style="margin-top:.75rem;">
             <div class="vk-form vk-form--wide">
-              <label>Estado del recorrido<select id="news-status-state"><option value="normal">Normal (sin aviso)</option><option value="ongoing">En curso</option><option value="warning">En curso con avisos</option><option value="cancelled">Cancelada</option></select></label>
+              <label>Estado del recorrido<select id="news-status-state"><option value="normal">Normal (sin aviso)</option><option value="warning">Normal Con Avisos</option><option value="cancelled">Cancelada</option></select></label>
               <label>Mensaje (opcional)<input id="news-status-message" maxlength="500" placeholder="Ej. Cancelado por lluvia fuerte"></label>
               <div class="vk-actions">
                 <button id="news-status-save" class="vk-btn vk-btn-primary" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>Guardar estado</button>
@@ -506,14 +511,17 @@
                   <h3 style="margin:.15rem 0 0;">Quedadas y envíos</h3>
                 </div>
               </div>
-              <p class="vk-help" data-status-note="1" style="margin:.35rem 0 .7rem;">Pendientes de aprobación y quedadas publicadas. El informe/emails marcan lo realizado desde este dispositivo.</p>
-              <div class="vk-import-drop" id="admin-event-import">
-                <div>
-                  <strong>Importar envío recibido por email</strong>
-                  <p class="vk-help">Arrastra aquí el archivo JSON o selecciónalo. Se cargará como borrador local para revisar; no se publica.</p>
+              <p class="vk-help" data-status-note="1" style="margin:.35rem 0 .7rem;">Pendientes de aprobación y quedadas publicadas. Los resultados quedan en el servidor; el informe y los emails se marcan en este dispositivo.</p>
+              <details class="vk-import-drop-details">
+                <summary class="vk-btn vk-btn--sm" type="button">Importar envío recibido por email</summary>
+                <div class="vk-import-drop" id="admin-event-import" style="margin-top:.5rem;">
+                  <div>
+                    <strong>Importar envío recibido por email</strong>
+                    <p class="vk-help">Arrastra aquí el archivo JSON o selecciónalo. Se cargará como borrador local para revisar; no se publica.</p>
+                  </div>
+                  <button class="vk-btn vk-btn--sm" type="button" data-admin-import-pick="1">Seleccionar JSON</button>
                 </div>
-                <button class="vk-btn vk-btn--sm" type="button" data-admin-import-pick="1">Seleccionar JSON</button>
-              </div>
+              </details>
               <div class="vk-admin-list-filters">
                 <label>Buscar<input id="admin-published-search" type="search" placeholder="Edición o fecha (ej. #12, 2026-06)" autocomplete="off"></label>
                 <label>Estado<select id="admin-published-filter"><option value="">Todas</option><option value="pending">Pendientes</option><option value="discarded">Descartadas</option><option value="published">Publicadas</option></select></label>
@@ -543,6 +551,7 @@
                 <div id="admin-publish-review-box" class="vk-card vk-card--inset" hidden></div>
                 <p id="admin-publish-msg" class="vk-publish-status" role="status" aria-live="polite"></p>
                 <div class="vk-actions">
+                  <button id="admin-publish-review" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M8 12l3 3 5-6"></path></svg>Validar datos</button>
                   <button id="publish-upload" class="vk-btn vk-btn-primary" type="button" disabled><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9z"/></svg>Publicar</button>
                   <a id="publish-view-results" class="vk-btn" href="#" target="_blank" rel="noopener noreferrer" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg>Ver resultados</a>
                 </div>

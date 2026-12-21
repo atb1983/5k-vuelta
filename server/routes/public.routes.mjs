@@ -13,6 +13,7 @@ import { verifyTurnstileToken } from '../services/turnstile.service.mjs';
 import { courseConfigSchema } from '../schemas/course-config.schemas.mjs';
 import { nextMilestone, milestone, volunteerMilestone, nextVolunteerMilestone } from '../services/stats.service.mjs';
 import { buildRunnerStats } from '../services/runner-stats.service.mjs';
+import { googleAuthClientId } from '../services/google-auth.service.mjs';
 import { isValidCalendarDate } from '../schemas/sync.schemas.mjs';
 import { newsRepo } from '../repositories/news.repo.mjs';
 import { volunteerRosterRepo } from '../repositories/volunteer-roster.repo.mjs';
@@ -72,11 +73,28 @@ function loadCourseConfig(slug = '') {
   return courses.find((c) => String(c?.course?.slug || '').toLowerCase() === wanted) || null;
 }
 
-function eventDto(ev) {
+async function eventDto(ev) {
   if (!ev) return null;
   const finishers = Array.isArray(ev.finishers) ? ev.finishers : [];
   const male = finishers.find((f) => f.genderSnapshot === 'Male' && f.genderPosition === 1);
   const female = finishers.find((f) => f.genderSnapshot === 'Female' && f.genderPosition === 1);
+  const ids = [...new Set([male?.runnerIdSnapshot, female?.runnerIdSnapshot].map((r) => String(r || '').trim()).filter((r) => r && r !== 'Unknown'))];
+  const userMap = new Map();
+  if (ids.length) {
+    const users = await usersRepo.findByNormalizedRunnerIds(ids.map((r) => r.toLowerCase()), { runnerId: 1, firstName: 1, lastName: 1, showFullName: 1 }).catch(() => []);
+    for (const u of users || []) userMap.set(String(u.runnerId || '').toLowerCase(), u);
+  }
+  const resolveName = (f) => {
+    if (!f) return null;
+    const rid = String(f.runnerIdSnapshot || '').trim();
+    const u = rid ? userMap.get(rid.toLowerCase()) : null;
+    if (u) {
+      const full = [u.firstName, u.lastName].filter(Boolean).join(' ').trim();
+      if (u.showFullName && full) return full;
+      return `@${u.runnerId}`;
+    }
+    return f.displayNameSnapshot;
+  };
   return {
     editionNumber: ev.editionNumber,
     courseSlug: ev.courseSlug || 'ciudad-real-playa-park',
@@ -86,8 +104,8 @@ function eventDto(ev) {
     distanceKm: ev.distanceKm || 5,
     volunteersCount: ev.volunteersCount || 0,
     finishersCount: finishers.length,
-    maleFirstFinisher: male ? { name: male.displayNameSnapshot, timeSeconds: male.timeSeconds } : null,
-    femaleFirstFinisher: female ? { name: female.displayNameSnapshot, timeSeconds: female.timeSeconds } : null,
+    maleFirstFinisher: male ? { name: resolveName(male), timeSeconds: male.timeSeconds } : null,
+    femaleFirstFinisher: female ? { name: resolveName(female), timeSeconds: female.timeSeconds } : null,
     publicStatus: ev.publicStatus || 'normal',
     publicStatusMessage: ev.publicStatusMessage || '',
     simulated: !!ev.simulated,
@@ -99,10 +117,14 @@ async function eventDetailDto(ev) {
   const volList = (Array.isArray(ev.volunteers) ? ev.volunteers : [])
     .map((v) => ({ runnerId: String(v?.runnerId || '').trim(), name: String(v?.name || '').trim(), role: String(v?.role || 'Voluntario').trim() || 'Voluntario' }))
     .filter((v) => v.runnerId || v.name);
+  const finisherRunnerIds = (Array.isArray(ev.finishers) ? ev.finishers : [])
+    .map((f) => String(f?.runnerIdSnapshot || '').trim())
+    .filter((r) => r && r !== 'Unknown');
   const userMap = new Map();
-  const idList = volList.filter((v) => v.runnerId);
-  if (idList.length) {
-    const users = await usersRepo.findByNormalizedRunnerIds(idList.map((v) => v.runnerId.toLowerCase()), { runnerId: 1, firstName: 1, lastName: 1, showFullName: 1 }).catch(() => []);
+  const idList = [...volList.filter((v) => v.runnerId), ...finisherRunnerIds.map((r) => ({ runnerId: r }))];
+  const uniqueIds = [...new Set(idList.map((v) => String(v.runnerId || '').trim().toLowerCase()).filter(Boolean))];
+  if (uniqueIds.length) {
+    const users = await usersRepo.findByNormalizedRunnerIds(uniqueIds, { runnerId: 1, firstName: 1, lastName: 1, showFullName: 1 }).catch(() => []);
     for (const u of users || []) userMap.set(String(u.runnerId || '').toLowerCase(), u);
   }
   const volunteerCounts = new Map();
@@ -138,14 +160,23 @@ async function eventDetailDto(ev) {
     };
   });
   return {
-    ...eventDto(ev),
+    ...await eventDto(ev),
     notes: ev.notes || '',
     volunteers,
     finishers: (ev.finishers || []).map((f) => ({
       position: f.position,
       isUnknown: !!f.isUnknown,
       runnerId: f.runnerIdSnapshot === 'Unknown' ? null : f.runnerIdSnapshot,
-      displayName: f.displayNameSnapshot,
+      displayName: (() => {
+        const rid = String(f.runnerIdSnapshot || '').trim();
+        const u = rid ? userMap.get(rid.toLowerCase()) : null;
+        if (u) {
+          const full = [u.firstName, u.lastName].filter(Boolean).join(' ').trim();
+          if (u.showFullName && full) return full;
+          return `@${u.runnerId}`;
+        }
+        return f.displayNameSnapshot;
+      })(),
       gender: f.genderSnapshot || '',
       genderPosition: f.genderPosition,
       genderTotal: f.genderTotal,
@@ -232,7 +263,7 @@ export function createPublicRoutes(deps = {}) {
       ok: true,
       config: {
         turnstileSiteKey,
-        googleClientId: String(env.FIVEK_VERDE_GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_ID || env.GOOGLE_AUTH_CLIENT_ID || '').trim() || null,
+        googleClientId: googleAuthClientId(env) || null,
         eventName: '5K La Vuelta Verde',
       },
     });
@@ -248,7 +279,7 @@ export function createPublicRoutes(deps = {}) {
           usersRepo.countUsers(),
           eventsRepo.getSummaryStats(courseSlug),
         ]);
-        return { ok: true, latest: eventDto(latest), totals: { totalEvents, totalRunners, totalFinishes: stats.totalFinishes, recordSeconds: stats.recordSeconds } };
+                  return { ok: true, latest: await eventDto(latest), totals: { totalEvents, totalRunners, totalFinishes: stats.totalFinishes, recordSeconds: stats.recordSeconds } };
       });
       setPublicCache(res, 60, 300);
       res.json(payload);
@@ -362,7 +393,7 @@ export function createPublicRoutes(deps = {}) {
       const courseSlug = String(req.query?.courseSlug || '').trim().toLowerCase();
       const payload = await publicApiCache.wrap(`results:${courseSlug}`, 30_000, async () => {
         const events = await eventsRepo.listEventsLean(courseSlug);
-        return { ok: true, results: events.map(eventDto) };
+        return { ok: true, results: await Promise.all(events.map(eventDto)) };
       });
       setPublicCache(res, 60, 600);
       res.json(payload);

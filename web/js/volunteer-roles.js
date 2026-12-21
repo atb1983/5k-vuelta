@@ -8,7 +8,7 @@ export const VOLUNTEER_ROLES = Object.freeze([
   'Director de carrera',
   'Revisión del recorrido',
   'Logística',
-  'Pacer',
+  'Marcador de ritmo',
 ]);
 
 export const DEFAULT_VOLUNTEER_ROLE = VOLUNTEER_ROLES[0];
@@ -21,7 +21,7 @@ export const VOLUNTEER_ROLE_SHORT = Object.freeze({
   'Director de carrera': 'Director',
   'Revisión del recorrido': 'Recorrido',
   'Logística': 'Logística',
-  'Pacer': 'Pacer',
+  'Marcador de ritmo': 'Marcador',
 });
 
 // Legacy or display labels mapped to canonical role names.
@@ -37,8 +37,10 @@ const VOLUNTEER_ROLE_ALIASES = Object.freeze({
   'director': 'Director de carrera',
   'revision del recorrido': 'Revisión del recorrido',
   'logistica': 'Logística',
-  'liebre': 'Pacer',
-  'pacers': 'Pacer',
+  'liebre': 'Marcador de ritmo',
+  'pacers': 'Marcador de ritmo',
+  'pacer': 'Marcador de ritmo',
+  'Pacer': 'Marcador de ritmo',
 });
 
 const CANONICAL_BY_LOWER = new Map(VOLUNTEER_ROLES.map((r) => [r.toLowerCase(), r]));

@@ -111,7 +111,7 @@ function initMobileBottomNav() {
   if (document.querySelector('.vk-bottom-nav')) return;
   const path = location.pathname.replace(/\/+$/, '') || '/';
   const is = (href) => {
-    const h = href.replace(/\/+$/, '');
+    const h = href.replace(/\/+$/, '') || '/';
     return path === h || (h !== '/' && path.startsWith(h + '/'));
   };
   const mkIcon = (paths) => `<svg class="vk-bottom-nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
@@ -985,11 +985,20 @@ function courseStatusClass(state) {
   return state === 'cancelled' ? 'vk-status--cancelled' : state === 'warning' ? 'vk-status--warning' : state === 'ongoing' ? 'vk-status--ongoing' : '';
 }
 
+function readUpdateReadIds() {
+  try { return new Set(JSON.parse(localStorage.getItem('vk_read_updates') || '[]')); } catch { return new Set(); }
+}
+function writeUpdateReadIds(set) {
+  try { localStorage.setItem('vk_read_updates', JSON.stringify([...set])); } catch {}
+}
+function updatePostId(p) { return String(p?.id || p?._id || p?.publishedAt || p?.title || ''); }
 function renderHomeUpdates(host, posts, status, slug) {
   if (!host) return;
   const newsHref = `/news/`;
   const state = ['ongoing', 'cancelled', 'warning'].includes(status?.state) ? status.state : 'normal';
-  if (!posts.length && state === 'normal') { host.hidden = true; host.innerHTML = ''; return; }
+  const readIds = readUpdateReadIds();
+  const unreadPosts = (posts || []).filter((p) => !readIds.has(updatePostId(p)));
+  if (!unreadPosts.length && state === 'normal') { host.hidden = true; host.innerHTML = ''; return; }
   const label = courseStatusLabel(state);
   const stateClass = state === 'cancelled' ? ' is-cancelled' : state === 'ongoing' ? ' is-ongoing' : state === 'warning' ? ' is-warning' : ' is-normal';
   const stateText = state === 'cancelled'
@@ -1000,7 +1009,7 @@ function renderHomeUpdates(host, posts, status, slug) {
         ? (status?.message || 'La quedada está en curso con avisos activos.')
         : 'No hay avisos activos. El recorrido está en estado normal.';
   const statusUpdated = status?.updatedAt ? `Actualizado ${fmtDate(status.updatedAt)}` : '';
-  const latestPosts = posts.slice(0, 2);
+  const latestPosts = unreadPosts.slice(0, 2);
   const newsTabCount = latestPosts.length > 1 ? ` · ${latestPosts.length}` : '';
   const postsHtml = latestPosts.length ? latestPosts.map((p) => {
     const date = p.publishedAt ? fmtDate(p.publishedAt) : '';
@@ -1008,12 +1017,13 @@ function renderHomeUpdates(host, posts, status, slug) {
     const tag = isReport ? 'Informe' : 'Aviso';
     const excerpt = String(p.body || '').replace(/\s+/g, ' ').trim();
     const href = isReport && p.editionNumber ? `/events/${encodeURIComponent(p.editionNumber)}` : newsHref;
-    return `<article class="vk-home-update-item${isReport ? ' is-report' : ' is-notice'}">
+    return `<article class="vk-home-update-item${isReport ? ' is-report' : ' is-notice'}" data-update-id="${esc(updatePostId(p))}">
       <span class="vk-home-update-icon" aria-hidden="true">${isReport ? svgIcon('trophy') : svgIcon('info')}</span>
       <div class="vk-home-update-content">
         <div class="vk-home-update-meta">
           <span class="vk-badge">${esc(tag)}</span><span class="vk-help">${esc(date)}</span>
           <a class="vk-home-update-link" href="${href}">${isReport ? 'Ver resultado' : 'Ver noticia'} →</a>
+          <button type="button" class="vk-btn vk-btn--sm vk-home-update-read" data-mark-read="${esc(updatePostId(p))}" aria-label="Marcar como leído">Marcar como leído</button>
         </div>
         <h3>${esc(p.title)}</h3>
         ${excerpt ? `<p class="vk-help">${esc(excerpt)}</p>` : ''}
@@ -1048,6 +1058,22 @@ function renderHomeUpdates(host, posts, status, slug) {
       <div class="vk-home-updates-list">${postsHtml}</div>
     </div>
     </div>`;
+  host._homeUpdatePosts = posts;
+  host._homeUpdateStatus = status;
+  host._homeUpdateSlug = slug;
+  if (!host._markReadBound) {
+    host._markReadBound = true;
+    host.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-mark-read]') : null;
+      if (!btn) return;
+      const id = btn.getAttribute('data-mark-read');
+      if (!id) return;
+      const set = readUpdateReadIds();
+      set.add(id);
+      writeUpdateReadIds(set);
+      renderHomeUpdates(host, host._homeUpdatePosts, host._homeUpdateStatus, host._homeUpdateSlug);
+    });
+  }
   const updateTabs = Array.from(host.querySelectorAll('[data-home-updates-tab]'));
   const selectUpdateTab = (btn) => {
     const tab = btn.getAttribute('data-home-updates-tab');
@@ -1143,10 +1169,12 @@ async function loadHome() {
           const eyebrow = cancelled ? 'Aviso importante' : warning ? 'En curso' : 'Ahora mismo';
           const title = cancelled ? 'Quedada cancelada' : warning ? 'En curso con avisos' : 'Quedada en curso';
           const fallback = cancelled ? 'La próxima quedada está cancelada.' : warning ? 'La quedada está en curso con avisos activos.' : 'La quedada está en curso ahora mismo.';
+          const involved = cancelled && (readPlanner(slug).length > 0 || (window.__vkVolunteerAssignedDates && window.__vkVolunteerAssignedDates.size > 0) || (window.__vkVolunteerPendingDates && window.__vkVolunteerPendingDates.size > 0));
+          const extraWarn = involved ? `<p class="vk-help" style="margin:.35rem 0 0;color:var(--danger);font-weight:700;">Aviso: estabas apuntado como participante o voluntario en esta quedada. Revisa las noticias para más detalles.</p>` : '';
           homeStatus.hidden = false;
           homeStatus.setAttribute('role', 'status');
           homeStatus.className = `vk-card vk-status vk-home-status-banner ${courseStatusClass(st.state)}`;
-          homeStatus.innerHTML = `<span class="vk-icon-badge vk-home-status-banner-icon" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24">${icon}</svg></span><div class="vk-home-status-banner-copy"><p class="vk-eyebrow">${eyebrow}</p><h2>${title}</h2><p>${esc(st.message || fallback)}</p></div><div class="vk-home-status-banner-actions"><a class="vk-btn vk-btn--sm${cancelled ? '' : ' vk-btn-primary'}" href="${newsHref}">${cancelled ? 'Más información' : 'Ver noticias'}</a></div>`;
+          homeStatus.innerHTML = `<span class="vk-icon-badge vk-home-status-banner-icon" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24">${icon}</svg></span><div class="vk-home-status-banner-copy"><p class="vk-eyebrow">${eyebrow}</p><h2>${title}</h2><p>${esc(st.message || fallback)}</p>${extraWarn}</div><div class="vk-home-status-banner-actions"><a class="vk-btn vk-btn--sm${cancelled ? '' : ' vk-btn-primary'}" href="${newsHref}">${cancelled ? 'Más información' : 'Ver noticias'}</a></div>`;
         } else {
           homeStatus.hidden = true; homeStatus.innerHTML = '';
         }
@@ -1615,10 +1643,10 @@ async function loadRunner() {
       const pb = h.isPB ? '<span class="vk-badge vk-badge--pb">Mejor marca</span>' : (h.isFirstTimer ? '<span class="vk-badge vk-badge--first">Primera vez</span>' : '—');
       const paceFallback = Number(h.paceSecondsPerKm) > 0 ? Number(h.paceSecondsPerKm) : (Number(h.timeSeconds) > 0 ? Math.max(1, Math.round(Number(h.timeSeconds) / 5)) : null);
       const ageText = h.ageGrade ? `${Number(h.ageGrade).toFixed(2)}%` : (h.ageGroup ? formatAgeGroup(h.ageGroup) : '—');
-      const courseSlug = String(h.courseSlug || '').trim();
+      const courseSlug = String(h.courseSlug || '').trim().toLowerCase();
       const rawName = String(h.locationName || '').trim();
       const courseName = (rawName && rawName !== '5K La Vuelta Verde') ? rawName : (courseSlug === 'ciudad-real-playa-park' ? 'Ciudad Real - Playa Park' : (rawName || 'Recorrido'));
-      const courseHref = '/course';
+      const courseHref = courseSlug ? `/course/?courseSlug=${encodeURIComponent(courseSlug)}` : '/course/';
       const eventHref = `/events/${encodeURIComponent(h.editionNumber)}`;
       const eventPb = h.isEventPB ? '<span class="vk-badge vk-badge--pb">Mejor en recorrido</span>' : '—';
       return `<tr><td data-label="Fecha">${esc(fmtDate(h.date))}</td><td data-label="Evento"><a href="${eventHref}">#${h.editionNumber}</a></td><td data-label="Recorrido"><a href="${courseHref}">${esc(courseName)}</a></td><td data-label="Posición">${h.position ?? '—'}</td><td data-label="Tiempo">${fmtTime(h.timeSeconds)}</td><td data-label="Ritmo">${fmtPace(paceFallback)}</td><td data-label="Age Grade">${esc(ageText)}</td><td data-label="Mejor en recorrido">${eventPb}</td><td data-label="Mejor marca">${pb}</td></tr>`;
@@ -1629,11 +1657,13 @@ async function loadRunner() {
       const vols = Array.isArray(data.volunteerHistory) ? data.volunteerHistory : [];
       volSection.hidden = !vols.length;
       volHost.innerHTML = vols.map((v) => {
-        const slug = String(v.courseSlug || '').trim();
+        const slug = String(v.courseSlug || '').trim().toLowerCase();
+        const courseHref = slug ? `/course/?courseSlug=${encodeURIComponent(slug)}` : '/course/';
+        const courseName = String(v.locationName || '').trim() || 'Recorrido';
         return `<article class="vk-activity-card vk-activity-card--volunteer">
           <div class="vk-activity-head"><span class="vk-activity-date">${esc(fmtDateWithWeekday(v.date))}</span><a href="/events/${encodeURIComponent(v.editionNumber)}">Edición #${esc(v.editionNumber)}</a></div>
           <div class="vk-activity-grid">
-            <div><span>Recorrido</span><strong>${esc(v.locationName || 'Recorrido')}</strong></div>
+            <div><span>Recorrido</span><strong><a href="${courseHref}">${esc(courseName)}</a></strong></div>
             <div><span>Rol</span><strong>${esc(v.role || 'Voluntario')}</strong></div>
           </div>
         </article>`;
@@ -1948,6 +1978,10 @@ async function loadCourse() {
         nextCard.classList.toggle('is-warning', courseState === 'warning');
         nextCard.classList.toggle('is-ongoing', courseState === 'ongoing');
       }
+      const nextRun = $('course-next-run');
+      const nextVol = $('course-next-volunteer');
+      if (nextRun) nextRun.hidden = courseState === 'cancelled' ? true : nextRun.hidden;
+      if (nextVol) nextVol.hidden = courseState === 'cancelled' ? true : nextVol.hidden;
     }
     renderHeroRoutePreview(heroPreview, cfg);
     if (safetyList) safetyList.innerHTML = ((cfg.safety && cfg.safety.bullets) || []).map((b) => `<li>${esc(b)}</li>`).join('') || '<li>Pendiente de confirmar.</li>';
@@ -2136,7 +2170,7 @@ async function initGoogleAuthButtons() {
         shape: 'pill',
         text: 'continue_with',
         logo_alignment: 'left',
-        width: 280,
+        width: Math.max(240, Math.min(400, (window.innerWidth || 360) - 48)),
         locale: 'es',
       });
       button.dataset.rendered = '1';
@@ -2824,7 +2858,7 @@ async function loadProfile() {
           if (volLine) {
             if (vc > 0) {
               const roles = Array.isArray(r.volunteerRoles) ? r.volunteerRoles.filter(Boolean) : [];
-              volLine.textContent = `Voluntariado: ${vc} ${vc === 1 ? 'vez' : 'veces'}${roles.length ? ` · ${roles.join(', ')}` : ''}${r.volunteerNextMilestone ? ` · Próximo hito: ${r.volunteerNextMilestone} (${r.volunteerUntilNextMilestone} más)` : ''}`;
+              volLine.textContent = `Voluntariado: ${vc} ${vc === 1 ? 'vez' : 'veces'}${roles.length ? ` · ${roles.join(', ')}` : ''}`;
               volLine.hidden = false;
             } else {
               volLine.hidden = true;
@@ -3834,6 +3868,7 @@ async function loadEventStatusChoices() {
   const sel = $('event-status-pick');
   if (!sel) return;
   const course = adminCourseSlug();
+  const todayISO = new Date().toISOString().slice(0, 10);
   const map = new Map();
   upcomingSaturdays(8).forEach((d) => {
     const iso = isoDate(d);
@@ -3871,6 +3906,7 @@ async function loadEventStatusChoices() {
         edition: n || prev.edition || null,
         pending: prev.pending || !!isPending,
         participants,
+        completed: prev.completed || (!isPending && iso <= todayISO),
       });
     };
     pending.forEach((ev) => add(ev, true));
@@ -3917,7 +3953,8 @@ async function loadEventStatusChoices() {
     parts.push(`${Number(info.participants) || 0} apuntados`);
     parts.push(statusLabel(info.status));
     if (info.pending) parts.push('pendiente');
-    return `<option value="${esc(date)}" data-edition="${esc(info.edition || '')}">${esc(parts.join(' · '))}</option>`;
+    if (info.completed) parts.push('realizada');
+    return `<option value="${esc(date)}" data-edition="${esc(info.edition || '')}" ${info.completed ? 'disabled' : ''}>${esc(parts.join(' · '))}</option>`;
   }).join('');
   if (current && map.has(current)) sel.value = current;
   renderEventStatusDatePicker._entries = entries;
@@ -3937,8 +3974,9 @@ function renderEventStatusDatePicker(entries, selectedDate) {
     const isSelected = date === selectedDate;
     const volCount = Number(info.volunteers) || 0;
     const going = Number(info.participants) || 0;
-    const meta = `${statusPill(info.status)}<span class="vk-date-pill ${volCount ? 'is-ok' : ''}">${volCount} vol.</span><span class="vk-date-pill">${going} apuntados</span>`;
-    return `<button type="button" class="vk-date-pick ${isSelected ? 'is-selected' : ''} ${statusClass(info.status)}" data-event-pick-date="${esc(date)}">
+    const completed = !!info.completed;
+    const meta = `${completed ? '<span class="vk-date-pill is-done">Realizada</span>' : ''}${statusPill(info.status)}<span class="vk-date-pill ${volCount ? 'is-ok' : ''}">${volCount} vol.</span><span class="vk-date-pill">${going} apuntados</span>`;
+    return `<button type="button" class="vk-date-pick ${isSelected ? 'is-selected' : ''} ${statusClass(info.status)} ${completed ? 'is-done is-blocked' : ''}" data-event-pick-date="${esc(date)}" ${completed ? 'disabled' : ''} title="${completed ? 'Esta quedada ya se ha realizado' : ''}">
       <span class="vk-date-pick-main"><span class="vk-date-pick-date">${esc(fmtDateWithWeekday(date))}</span></span>
       <span class="vk-date-pick-meta">${meta}</span>
     </button>`;
@@ -4863,9 +4901,9 @@ async function renderDraftDatePicker() {
     else if (blocked) metaParts.push(`<span class="vk-date-pill is-warn">Ya existe</span>`);
     else if (date === nextSat) metaParts.push(`<span class="vk-date-pill is-ok">Próxima</span>`);
     if (statusLabel) metaParts.push(`<span class="vk-date-pill ${statusClass}">${esc(statusLabel)}</span>`);
-    if (!blocked) metaParts.push(`<span class="vk-date-pill ${volCount ? 'is-ok' : ''}">${volCount ? `${volCount} voluntario${volCount===1?'':'s'}` : 'Sin voluntarios'}</span>`);
+    if (!blocked && !isDone) metaParts.push(`<span class="vk-date-pill ${volCount ? 'is-ok' : ''}">${volCount ? `${volCount} voluntario${volCount===1?'':'s'}` : 'Sin voluntarios'}</span>`);
     const expected = attendanceByDate.get(date);
-    if (!blocked && typeof expected === 'number' && expected > 0) metaParts.push(`<span class="vk-date-pill is-ok">${expected} participante${expected===1?'':'s'} previsto${expected===1?'':'s'}</span>`);
+    if (!blocked && !isDone && typeof expected === 'number' && expected > 0) metaParts.push(`<span class="vk-date-pill is-ok">${expected} participante${expected===1?'':'s'} previsto${expected===1?'':'s'}</span>`);
     const detail = names ? `<span class="vk-date-picker-names">${names}${more}</span>` : '';
     const warning = (st.state === 'warning' || st.state === 'cancelled') && st.message ? `<span class="vk-date-picker-warning">${esc(st.message)}</span>` : '';
     return `<button type="button" class="vk-date-pick ${isSelected ? 'is-selected' : ''} ${statusClass} ${isDone ? 'is-done' : ''} ${blocked ? 'is-blocked' : ''}" data-pick-date="${esc(date)}" ${blocked ? 'disabled' : ''} title="${blocked ? 'Ya existe una quedada en esta fecha' : ''}">
@@ -5031,6 +5069,10 @@ function renderEventSetup(d) {
     saveDraft(nd);
     void refreshEditionWarning({ autoFix: autoFixEdition });
     void refreshDraftCourseStatus(nd.courseSlug || nd.courseId || currentCourseSlug());
+    const accept = $('event-accept');
+    if (accept && /^\d{4}-\d{2}-\d{2}$/.test(String(nd.date || ''))) {
+      accept.innerHTML = `<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>Guardar y continuar · ${esc(fmtDateWithWeekday(nd.date))} · 9:00`;
+    }
   };
   $('draft-course')?.addEventListener('change', () => { syncEventFields({ autoFixEdition: true }); void renderDraftDatePicker(); });
   ['draft-date', 'draft-notes'].forEach((id) => $(id)?.addEventListener('change', () => { syncEventFields(); if (id === 'draft-date') void renderDraftDatePicker(); }));
@@ -5042,12 +5084,29 @@ function renderEventSetup(d) {
   });
   void refreshEditionWarning({ autoFix: true });
   void refreshDraftCourseStatus(selectedCourse?.slug || selectedCourse?.id || d.courseSlug || currentCourseSlug());
+  syncEventFields();
   void renderDraftDatePicker();
 }
 
 async function acceptEventSetup() {
   const nd = loadDraft();
   const course = fieldCourseBySlug($('draft-course')?.value);
+  const courseSlug = nd.courseSlug || course?.slug || course?.id || currentCourseSlug();
+  if (draftCourseStatus.state === 'cancelled') {
+    await showDialog({ title: 'Recorrido cancelado', message: `Este recorrido está cancelado. No se puede iniciar la quedada.${draftCourseStatus.message ? ` Aviso: ${draftCourseStatus.message}` : ''}`, confirmText: 'Cerrar', showCancel: false, danger: true });
+    return;
+  }
+  const checkDate = String($('draft-date')?.value || nd.date || '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(checkDate)) {
+    try {
+      const data = await fetchJson(`/api/5k-verde/event-status?courseSlug=${encodeURIComponent(courseSlug)}&date=${encodeURIComponent(checkDate)}`);
+      const st = data?.status?.state || 'normal';
+      if (st === 'cancelled') {
+        await showDialog({ title: 'Quedada cancelada', message: `Esta quedada está cancelada. No se puede continuar.${data?.status?.message ? ` Aviso: ${data.status.message}` : ''}`, confirmText: 'Cerrar', showCancel: false, danger: true });
+        return;
+      }
+    } catch { /* ignore */ }
+  }
   if (course) {
     nd.courseSlug = course.slug || course.id;
     nd.courseId = course.id;
@@ -5237,7 +5296,7 @@ function invalidatePublishReview() {
   const download = $('publish-download');
   if (download) download.disabled = true;
   const upload = $('publish-upload');
-  if (upload) upload.disabled = true;
+  if (upload) upload.disabled = !!loadDraft().publishedAt;
   const go = $('admin-go-publish'); if (go) go.hidden = true;
   const msg = $('publish-msg');
   if (msg && !/(subidos correctamente|enviados para revisión)/.test(msg.textContent || '')) msg.textContent = 'Prepara la revisión antes de enviar.';
@@ -5271,6 +5330,9 @@ function buildPublishPackage() {
   const unknown = finishers.filter((f) => !!f.noQr || (!!f.isUnknown && !String(f.runnerId || '').trim())).length;
   if (pendingPositions.length > 0) {
     warnings.push(`${pendingPositions.length} llegada(s) pendiente(s) de asignar (${pendingPositions.map((p) => `#${p}`).join(', ')}).`);
+  }
+  if (unknown > 0) {
+    warnings.push(`${unknown} llegada(s) sin QR / desconocida(s).`);
   }
   const seenRunner = new Map();
   const seenPos = new Set();
@@ -5788,7 +5850,9 @@ function renderAdminVolunteers() {
   if (!Array.isArray(d.volunteersOriginal) && (d.lastSyncedAt || d.submittedForReviewAt || d.pendingSync || isAdminField())) {
     const nd = loadDraft();
     const snapVols = Array.isArray(nd.submittedSnapshot?.volunteers) ? nd.submittedSnapshot.volunteers : null;
-    const baseline = snapVols || mergeOperatorVolunteer(nd.volunteers);
+    const baseline = (Array.isArray(_pendingVolunteers) && _pendingVolunteers.length)
+      ? _pendingVolunteers
+      : (snapVols || mergeOperatorVolunteer(nd.volunteers));
     nd.volunteersOriginal = baseline.map((v) => ({ runnerId: String(v?.runnerId || '').trim(), name: String(v?.name || '').trim(), role: String(v?.role || 'Voluntario') }));
     saveDraft(nd);
   } else if (Array.isArray(d.volunteersOriginal) && d.volunteersOriginal.some((o) => o && !('name' in o))) {
@@ -5874,8 +5938,17 @@ function renderAdminVolunteers() {
     const nameVal = String(v.name || '').trim();
     const key = idVal ? idVal.toLowerCase() : (nameVal ? `name:${nameVal.toLowerCase()}` : '');
     const orig = idVal ? originalById.get(idVal.toLowerCase()) : (original || []).find((o) => !String(o.runnerId||'').trim() && String(o.name||'').trim().toLowerCase() === nameVal.toLowerCase());
-    const isNew = !!(original && !orig);
-    const modified = !!(original && (!orig || String(orig.role || '') !== String(v.role || '') || String(orig.runnerId || '').toLowerCase() !== idVal.toLowerCase() || String(orig.name || '').trim().toLowerCase() !== nameVal.toLowerCase()));
+    const inSubmission = (Array.isArray(_pendingVolunteers) && _pendingVolunteers.some((pv) => {
+      const pid = String(pv?.runnerId || '').trim().toLowerCase();
+      const pnm = String(pv?.name || '').trim().toLowerCase();
+      return (idVal && pid === idVal.toLowerCase()) || (!idVal && nameVal && pnm === nameVal.toLowerCase());
+    })) || (Array.isArray(d.submittedSnapshot?.volunteers) && d.submittedSnapshot.volunteers.some((pv) => {
+      const pid = String(pv?.runnerId || '').trim().toLowerCase();
+      const pnm = String(pv?.name || '').trim().toLowerCase();
+      return (idVal && pid === idVal.toLowerCase()) || (!idVal && nameVal && pnm === nameVal.toLowerCase());
+    }));
+    const isNew = !!(original && !orig) && !inSubmission;
+    const modified = !!(original && (!orig || String(orig.role || '') !== String(v.role || '') || String(orig.runnerId || '').toLowerCase() !== idVal.toLowerCase() || String(orig.name || '').trim().toLowerCase() !== nameVal.toLowerCase())) && !(inSubmission && !orig);
     const idKey = idVal.toLowerCase();
     const dup = idVal ? volDup.has(idKey) : (nameVal && vols.filter((x)=>!String(x.runnerId||'').trim() && String(x.name||'').trim().toLowerCase()===nameVal.toLowerCase()).length > 1);
     const warn = (!idVal && !nameVal) || (idVal && !/^[A-Za-z0-9_-]{2,20}$/.test(idVal)) || dup || !String(v.role || '').trim();
@@ -6242,6 +6315,7 @@ async function reviewDiscardedEvent(editionNumber, courseSlug) {
   else { setFieldSubTab('publish'); }
   invalidateAdminPendingFetch();
   void loadPendingServerEvents(true);
+  window.setTimeout(() => { try { if (window.validateAdminPublishData) window.validateAdminPublishData(); else $("admin-publish-review")?.click(); } catch {} }, 300);
   toast(`Quedada #${ed} restaurada para revisar. No se ha publicado.`);
   return true;
 }
@@ -6557,6 +6631,94 @@ async function importAdminDraftJsonFile(file) {
   }
 }
 
+async function reviewPublishedEvent(editionNumber, courseSlug) {
+  try {
+    const ev = await fetchPublishedEventForExport(editionNumber, courseSlug);
+    const src = (ev && typeof ev === 'object') ? ev : null;
+    if (!src) throw new Error('No se encontró la edición');
+    const en = Number(src.editionNumber || editionNumber);
+    const date = String(src.date || '').slice(0, 10);
+    const cs = String(src.courseSlug || courseSlug || currentCourseSlug() || '').trim().toLowerCase();
+    if (!Number.isInteger(en) || en < 1) throw new Error('Edición inválida');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Fecha inválida');
+    const rawFinishers = Array.isArray(src.finishers) ? src.finishers : [];
+    const rawVolunteers = Array.isArray(src.volunteers) ? src.volunteers : [];
+    const finishers = rawFinishers.map(normalizeImportedFinisher).filter(Boolean);
+    const volunteers = rawVolunteers.map(normalizeImportedVolunteer).filter(Boolean);
+    const loc = String(src.locationName || '5K La Vuelta Verde');
+    const existing = loadDraft();
+    const willReplace = !!(existing && (existing.editionNumber || existing.date || (Array.isArray(existing.finishers) && existing.finishers.length) || (Array.isArray(existing.volunteers) && existing.volunteers.length)));
+    const ok = await showDialog({
+      title: 'Revisar edición publicada',
+      message: `Edición #${en} · ${date} · ${loc}\nLlegadas: ${finishers.length} · Voluntarios: ${volunteers.length}${willReplace ? '\n\nEsto reemplazará el borrador/revisión actual en este dispositivo (no publica nada).' : ''}`,
+      confirmText: 'Cargar para revisar',
+      danger: willReplace,
+    });
+    if (!ok) return;
+    const nd = makeDefaultDraft();
+    nd.editionNumber = en;
+    nd.date = date;
+    nd.courseSlug = cs || currentCourseSlug() || '';
+    nd.courseId = nd.courseSlug;
+    nd.locationName = loc;
+    nd.distanceKm = Number(src.distanceKm) > 0 ? Number(src.distanceKm) : 5;
+    nd.timezone = String(src.timezone || 'Europe/Madrid');
+    nd.simulated = !!src.simulated;
+    nd.notes = String(src.notes || '');
+    nd.reviewerNotes = String(src.reviewerNotes || '');
+    nd.preStartChecklist = { ...(src.preStartChecklist && typeof src.preStartChecklist === 'object' ? src.preStartChecklist : {}) };
+    nd.finishers = finishers.sort((a, b) => a.position - b.position).map((f, i) => ({ ...f, position: i + 1 }));
+    nd.volunteers = volunteers;
+    nd.volunteersCount = volunteers.length;
+    nd.submittedByRunnerId = String(src.submittedByRunnerId || src.recordedByRunnerId || '');
+    nd.submittedByName = String(src.submittedByName || '');
+    nd.importedStatus = 'published';
+    nd.submittedForReviewAt = '';
+    nd.importedAt = new Date().toISOString();
+    nd.importedFileName = '';
+    nd.importedFrom = 'published';
+    nd.submittedSnapshot = {
+      capturedAt: nd.importedAt,
+      editionNumber: nd.editionNumber,
+      courseSlug: nd.courseSlug,
+      date: nd.date,
+      locationName: nd.locationName,
+      notes: nd.notes,
+      reviewerNotes: nd.reviewerNotes,
+      volunteersCount: nd.volunteersCount,
+      volunteers: nd.volunteers.map((v) => ({ ...v })),
+      finishers: nd.finishers.map((f) => ({ ...f })),
+      preStartChecklist: { ...(nd.preStartChecklist || {}) },
+      source: 'published-event',
+    };
+    nd.finishersOriginal = nd.finishers.map((f) => ({ ...f }));
+    nd.volunteersOriginal = nd.volunteers.map((v) => ({ ...v }));
+    nd.pendingSync = false;
+    nd.publishedAt = null;
+    nd.lastSyncedAt = null;
+    nd.pendingReview = false;
+    delete nd.draftId;
+    saveDraft(nd);
+    invalidatePublishReview();
+    renderDraft();
+    renderAdminPublishSummary();
+    document.querySelector('[data-admin-tab="publish"]')?.click();
+    setAdminPublishReviewMode(true);
+    window.setTimeout(() => { try { if (window.validateAdminPublishData) window.validateAdminPublishData(); else $("admin-publish-review")?.click(); } catch {} }, 300);
+    const detail = $('admin-publish-detail');
+    if (detail) detail.hidden = false;
+    const nav = $('admin-publish-nav');
+    if (nav) nav.hidden = false;
+    const publishedBlock = $('admin-published-block');
+    if (publishedBlock) publishedBlock.hidden = true;
+    setTimeout(() => detail?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    toast(`Edición #${en} cargada para revisión.`);
+  } catch (err) {
+    console.warn('[5k-verde] review published event failed', err);
+    void showDialog({ title: 'No se pudo revisar', message: `No se pudo cargar la edición: ${err?.message || 'error'}.`, confirmText: 'Aceptar', showCancel: false });
+  }
+}
+
 async function importAdminDraftJson() {
   const input = document.createElement('input');
   input.type = 'file';
@@ -6705,7 +6867,6 @@ function renderAdminPublishSummary() {
           <button type="button" class="vk-btn vk-btn--sm" data-admin-draft-action="import-json">Importar JSON</button>
           ${hasSnap ? '<button type="button" class="vk-btn vk-btn--sm vk-btn--danger-outline" data-admin-draft-action="restore-original">Revertir al original enviado</button>' : ''}
           ${canDiscard ? '<button type="button" class="vk-btn vk-btn--sm vk-btn--danger-outline" data-admin-draft-action="discard">Descartar envío</button>' : ''}
-          ${canDiscard ? '<button type="button" class="vk-btn vk-btn--sm vk-btn--danger-outline" data-admin-draft-action="delete-event">Eliminar envío</button>' : ''}
           ${d.submittedByRunnerId ? `<a class="vk-btn vk-btn--sm" href="/parkrunner/${encodeURIComponent(d.submittedByRunnerId)}/" target="_blank" rel="noopener noreferrer">Contactar voluntario (${esc(d.submittedByRunnerId)})</a>` : ''}
         </div>
       </details>`;
@@ -7089,7 +7250,9 @@ function renderPublishSummary() {
     view.hidden = !d.publishedAt;
   }
   const upload = $('publish-upload');
-  if (upload) { upload.hidden = !!d.publishedAt; upload.disabled = !reviewed || !!d.publishedAt; upload.textContent = d.publishedAt ? 'Publicado' : ((isAdminField() || isRaceDirectorField()) ? 'Publicar' : 'Enviar para revisión'); }
+  if (upload) { upload.hidden = !!d.publishedAt; upload.disabled = !!d.publishedAt; upload.textContent = d.publishedAt ? 'Publicado' : ((isAdminField() || isRaceDirectorField()) ? 'Publicar' : 'Enviar para revisión'); }
+  const adminReview = $('admin-publish-review');
+  if (adminReview) adminReview.hidden = !!d.publishedAt;
   const download = $('publish-download');
   if (download) download.disabled = !reviewed;
   const reviewBtn = $('publish-review');
@@ -8164,6 +8327,15 @@ async function refreshFieldSessionAccess({ silent = false } = {}) {
   }
 }
 
+function hidePageLoader() {
+  const loader = document.getElementById('vk-page-loader');
+  if (!loader || loader.classList.contains('is-hidden')) return;
+  loader.classList.add('is-hidden');
+  window.setTimeout(() => { try { loader.remove(); } catch {} }, 300);
+}
+// Avoid double loader on pages that ship their own #vk-page-loader overlay.
+if (document.getElementById('vk-page-loader')) { try { document.body.classList.add('vk-loaded'); } catch {} }
+
 function bindField() {
   // Never keep credentials in URL.
   try {
@@ -8174,7 +8346,7 @@ function bindField() {
       history.replaceState(null, '', u.pathname + (u.search || '') + (u.hash || ''));
     }
   } catch {}
-  void refreshFieldSessionAccess({ silent: true });
+  refreshFieldSessionAccess({ silent: true }).finally(() => { window.setTimeout(() => { try { document.body.classList.add('vk-loaded'); } catch {} hidePageLoader(); }, 300); });
   $('field-logout')?.addEventListener('click', async () => {
     stopQrScan();
     resetStopwatch();
@@ -8590,7 +8762,7 @@ function bindField() {
     $('publish-step-3')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     $('publish-upload')?.focus?.({ preventScroll: true });
   });
-  $('admin-publish-review')?.addEventListener('click', () => {
+  function validateAdminPublishData() {
     const msg = $('admin-publish-msg');
     const pkg = buildPublishPackage();
     lastPublishPackage = pkg;
@@ -8602,16 +8774,19 @@ function bindField() {
       renderPublishReview(null);
       renderPublishSummary();
       renderAdminPublishSummary();
-      const upload = $('publish-upload'); if (upload) upload.disabled = true;
+      const upload = $('publish-upload'); if (upload) upload.disabled = !!loadDraft().publishedAt;
       if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.innerHTML = `<span class="vk-recap-pill is-warn">${svgIcon('xCircle')} No se puede enviar</span> ${esc(blocking.join(' '))}`; }
       return;
     }
     renderPublishReview(pkg);
     const upload = $('publish-upload'); if (upload) upload.disabled = !!loadDraft().publishedAt;
+    const adminReview = $('admin-publish-review'); if (adminReview) adminReview.hidden = !!loadDraft().publishedAt;
     if (msg) { msg.hidden = false; msg.className = pkg.warnings.length ? 'vk-publish-status is-warn' : 'vk-publish-status is-ok'; msg.innerHTML = pkg.warnings.length
       ? `<span class="vk-recap-pill is-warn">${svgIcon('alert')} ${pkg.warnings.length} aviso(s)</span> Revisa antes de aprobar.`
       : `<span class="vk-recap-pill is-ok">${svgIcon('checkCircle')} Validado</span> Listo para aprobar.`; }
-  });
+  }
+  window.validateAdminPublishData = validateAdminPublishData;
+  $('admin-publish-review')?.addEventListener('click', validateAdminPublishData);
   $('publish-review')?.addEventListener('click', async () => {
     const msg = $('publish-msg');
     const btn = $('publish-review');
@@ -8825,7 +9000,7 @@ function bindField() {
       const title = wrap?.querySelector('h3'); if (title) title.textContent = 'Quedadas y envíos';
       if (wrap && !wrap.querySelector('[data-status-note]')) {
         const note = document.createElement('p'); note.className = 'vk-help'; note.dataset.statusNote = '1'; note.style.margin = '.35rem 0 0';
-        note.textContent = 'Pendientes de aprobación y quedadas publicadas. El informe/emails marcan lo realizado desde este dispositivo.';
+        note.textContent = 'Pendientes de aprobación y quedadas publicadas. Los resultados quedan en el servidor; el informe y los emails se marcan en este dispositivo.';
         const head = wrap.querySelector('.vk-actions') || wrap.firstChild;
         head?.after(note);
       }
@@ -8838,7 +9013,7 @@ function bindField() {
     wrap.className = 'vk-card vk-publish-block vk-card--inset';
     wrap.id = 'admin-published-block';
     wrap.style.marginTop = '.75rem';
-    wrap.innerHTML = `<div class="vk-actions vk-actions--between" style="align-items:center;gap:.75rem;"><div><p class="vk-kicker" style="margin:0;">Recorrido</p><h3 style="margin:.15rem 0 0;">Quedadas y envíos</h3></div></div><p class="vk-help" data-status-note="1" style="margin:.35rem 0 0;">Pendientes de aprobación y quedadas publicadas. El informe/emails marcan lo realizado desde este dispositivo.</p><div id="admin-published-list" class="vk-publish-results" style="margin-top:.75rem;"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line" style="width:88%"></span><span class="vk-skeleton vk-skeleton-line" style="width:70%"></span><span class="vk-skeleton vk-skeleton-line" style="width:80%"></span></div></div>`;
+    wrap.innerHTML = `<div class="vk-actions vk-actions--between" style="align-items:center;gap:.75rem;"><div><p class="vk-kicker" style="margin:0;">Recorrido</p><h3 style="margin:.15rem 0 0;">Quedadas y envíos</h3></div></div><p class="vk-help" data-status-note="1" style="margin:.35rem 0 0;">Pendientes de aprobación y quedadas publicadas. Los resultados quedan en el servidor; el informe y los emails se marcan en este dispositivo.</p><div id="admin-published-list" class="vk-publish-results" style="margin-top:.75rem;"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line" style="width:88%"></span><span class="vk-skeleton vk-skeleton-line" style="width:70%"></span><span class="vk-skeleton vk-skeleton-line" style="width:80%"></span></div></div>`;
     anchor.parentNode.insertBefore(wrap, anchor);
     return $('admin-published-list');
   }
@@ -8850,7 +9025,7 @@ function bindField() {
     host.innerHTML = '<p class="vk-help">Cargando…</p>';
     try {
       const course = adminCourseSlug() || '';
-      const pubData = await fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(course)}`);
+      const pubData = await fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(course)}&_t=${Date.now()}`);
       if (seq !== _adminPublishedListSeq) return;
       let pendingEvents = Array.isArray(pendingOverride) ? pendingOverride : (Array.isArray(_adminPendingEventsCache) ? _adminPendingEventsCache : []);
       const discardedEvents = Array.isArray(discardedOverride) ? discardedOverride : (Array.isArray(_adminDiscardedEventsCache) ? _adminDiscardedEventsCache : []);
@@ -8981,6 +9156,7 @@ function bindField() {
         const same = Number(d.editionNumber) === ed && String(d.courseSlug || '') === String(adminCourseSlug() || '');
         document.querySelector('[data-admin-tab="publish"]')?.click();
         setAdminPublishReviewMode(true);
+        window.setTimeout(() => { try { if (window.validateAdminPublishData) window.validateAdminPublishData(); else $('admin-publish-review')?.click(); } catch {} }, 300);
         if (!same) toast(`Revisando borrador local (#${d.editionNumber || '—'}). La quedada pendiente #${ed} se aprobó desde otro dispositivo; recarga la lista tras aprobarla.`);
         setTimeout(() => $('admin-publish-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
       };
@@ -9015,6 +9191,16 @@ function bindField() {
         btn.disabled = true;
         try { await reviewDiscardedEvent(editionNumber, courseSlug); }
         catch (err) { toast(`No se pudo reabrir la quedada #${editionNumber} (${err?.message || 'error'}).`); }
+        finally { btn.disabled = false; }
+      }));
+
+      host.querySelectorAll('[data-review-published]').forEach((btn) => btn.addEventListener('click', async () => {
+        const editionNumber = Number(btn.getAttribute('data-review-published'));
+        const courseSlug = btn.getAttribute('data-review-course') || adminCourseSlug() || '';
+        btn.closest('details')?.removeAttribute('open');
+        btn.disabled = true;
+        try { await reviewPublishedEvent(editionNumber, courseSlug); }
+        catch (err) { toast(`No se pudo revisar la edición #${editionNumber}: ${err?.message || 'error'}.`); }
         finally { btn.disabled = false; }
       }));
 
@@ -9129,6 +9315,7 @@ function bindField() {
     setTimeout(() => {
       if (isDraftSubmitted(draft) && !draft.publishedAt) {
         setAdminPublishReviewMode(true);
+        window.setTimeout(() => { try { if (window.validateAdminPublishData) window.validateAdminPublishData(); else $("admin-publish-review")?.click(); } catch {} }, 300);
         $('admin-publish-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
@@ -9549,6 +9736,7 @@ function bindField() {
         void loadAdminNews();
         void loadEventStatusHistory();
         void loadAdminCourseSummary(true);
+        void refreshHeaderCourseData();
         void loadAuditLogs();
       } catch {
         if (msg) msg.textContent = 'No se pudo guardar el estado.';
@@ -10596,6 +10784,7 @@ function initPlanner() {
     course: { name: 'Ciudad Real - Playa Park', location: 'Playa Park, Ciudad Real' },
     courseState: { state: 'normal', message: '' },
     statuses: {},
+    doneDates: new Set(),
     otherCourseDates: {},
   };
   const otherCourseInfo = (iso) => {
@@ -10645,19 +10834,22 @@ function initPlanner() {
       const flagged = st.state !== 'normal' && !otherInfo;
       const pendingVol = pendingVolunteerInfo(iso);
       const volunteerAssigned = isVolunteerAssignedDate(iso);
-      const on = (plannedSet.has(iso) || !!otherInfo) && !cancelled && !isVolunteerDate(iso);
+      const isDone = state.doneDates.has(iso);
+      const courseCancelled = state.courseState?.state === 'cancelled';
+      const on = (plannedSet.has(iso) || !!otherInfo) && !cancelled && !isVolunteerDate(iso) && !isDone && !courseCancelled;
+      const blockedChip = cancelled || isDone || courseCancelled;
       const flag = otherInfo ? '' : statusLabel(st);
       const volunteer = volunteerAssigned || !!pendingVol;
       const selected = iso === viewIso;
       const wd = d.toLocaleDateString('es-ES', { weekday: 'short' }).replace('.', '');
       const mon = d.toLocaleDateString('es-ES', { month: 'short' }).replace('.', '');
       const chipTitle = cancelled ? (flag || 'Cancelada') : pendingVol ? 'Voluntariado · Pendiente' : volunteer ? 'Voluntario' : otherInfo ? `En tu plan · ${otherInfo.courseName}` : (on ? (flag ? `${flag} · En tu plan` : 'En tu plan') : flagged ? flag : '');
-      return `<button type="button" class="vk-planner-chip${on ? ' is-active' : ''}${selected ? ' is-selected' : ''}${cancelled ? ' is-cancelled' : ''}${warning ? ' is-warning' : ''}${volunteer ? ' is-volunteer' : ''}${pendingVol ? ' is-volunteer-pending' : ''}" data-planner-date="${iso}" aria-pressed="${selected ? 'true' : 'false'}"${selected ? ' aria-current="date"' : ''}${chipTitle ? ` title="${esc(chipTitle)}"` : ''}>
+      return `<button type="button" class="vk-planner-chip${on ? ' is-active' : ''}${selected ? ' is-selected' : ''}${cancelled || courseCancelled ? ' is-cancelled' : ''}${warning ? ' is-warning' : ''}${volunteer ? ' is-volunteer' : ''}${pendingVol ? ' is-volunteer-pending' : ''}${isDone ? ' is-done is-blocked' : ''}" data-planner-date="${iso}" aria-pressed="${selected ? 'true' : 'false'}"${selected ? ' aria-current="date"' : ''}${blockedChip ? ' disabled aria-disabled="true"' : ''}${chipTitle ? ` title="${esc(isDone ? 'Esta quedada ya se ha realizado' : cancelled ? (flag || 'Cancelada') : courseCancelled ? 'Recorrido cancelado' : chipTitle)}"` : (isDone ? ' title="Esta quedada ya se ha realizado"' : cancelled ? ' title="Cancelada"' : courseCancelled ? ' title="Recorrido cancelado"' : '')}>
         <span class="vk-planner-day">${esc(wd)}</span>
         <span class="vk-planner-num">${d.getDate()}</span>
         <span class="vk-planner-mon">${esc(mon)}</span>
-        ${pendingVol ? `<span class="vk-planner-flag">Pendiente</span>` : volunteer ? `<span class="vk-planner-flag">Voluntario</span>` : (flag ? `<span class="vk-planner-flag">${esc(flag)}</span>` : '')}
-        ${volunteer ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--volunteer" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>` : (on ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--run" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg></span>` : '')}
+        ${courseCancelled ? `<span class="vk-planner-flag">Cancelada</span>` : isDone ? `<span class="vk-planner-flag">Realizada</span>` : pendingVol ? `<span class="vk-planner-flag">Pendiente</span>` : volunteer ? `<span class="vk-planner-flag">Voluntario</span>` : (flag ? `<span class="vk-planner-flag">${esc(flag)}</span>` : '')}
+        ${isDone ? (volunteer ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--volunteer" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>` : (plannedSet.has(iso) ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--run" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg></span>` : '')) : (volunteer ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--volunteer" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>` : (on ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--run" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg></span>` : ''))}
       </button>`;
     }).join('');
     // Volunteer dates show in the volunteer card, so leave them out of the running plan.
@@ -10701,9 +10893,9 @@ function initPlanner() {
       actionItems.push(`<a class="vk-btn vk-btn--sm" href="${esc(googleCalendarUrl(viewIso, calendarCourse))}" target="_blank" rel="noopener noreferrer">Google Calendar</a>`);
     }
     const actionsMenuHtml = actionItems.length
-      ? `<details class="vk-planner-plan-menu"><summary class="vk-btn vk-btn--sm vk-planner-plan-menu-btn" aria-label="Opciones">…</summary><div class="vk-planner-plan-menu-panel">${actionItems.join('')}</div></details>`
+      ? `<details class="vk-planner-plan-menu"><summary class="vk-btn vk-btn--sm vk-planner-plan-menu-btn" aria-label="Opciones"><span class="vk-planner-ellipsis">…</span></summary><div class="vk-planner-plan-menu-panel">${actionItems.join('')}</div></details>`
       : '';
-    const attendHtml = viewIso && !cancelled && !volunteer
+    const attendHtml = viewIso && !cancelled && !volunteer && !state.doneDates.has(viewIso) && state.courseState?.state !== 'cancelled'
       ? `<button type="button" class="vk-planner-attend${on ? ' is-checked' : ''}" role="checkbox" aria-checked="${on ? 'true' : 'false'}" data-planner-toggle="${viewIso}"${otherCourse ? ` title="Quitar de tu plan en ${esc(otherCourseName)}"` : ''}><span class="vk-planner-attend-box" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg></span><span>Me apunto a correr</span></button>`
       : '';
     const volunteerLinkHtml = viewIso && !cancelled && !volunteer && !on && !otherCourse
@@ -10798,6 +10990,10 @@ function initPlanner() {
         const st = data.status || {};
         state.courseState = { state: st.state || 'normal', message: String(st.message || '').trim() };
         state.newsPosts = Array.isArray(data.posts) ? data.posts : [];
+      }).catch(() => {}),
+      fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(courseSlug)}`).then((data) => {
+        const rows = Array.isArray(data?.results) ? data.results : [];
+        state.doneDates = new Set(rows.map((r) => String(r?.date || '').slice(0, 10)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)));
       }).catch(() => {}),
       ...need.map(async (iso) => {
         try {
@@ -11009,20 +11205,36 @@ async function loadPersonalHome() {
 
 let _myActivities = [];
 let _myVolunteerHistory = [];
+function combinedActivities() {
+  const runner = (_myActivities || []).map((h) => ({ ...h, _kind: 'runner' }));
+  const volunteer = (_myVolunteerHistory || []).map((v) => ({ ...v, _kind: 'volunteer' }));
+  return [...runner, ...volunteer];
+}
 function renderActivities() {
   const host = $('activities-list');
   if (!host) return;
   const q = String($('activities-search')?.value || '').trim().toLowerCase();
-  const rows = _myActivities.filter((h) => {
+  const all = combinedActivities();
+  const rows = all.filter((h) => {
     if (!q) return true;
-    return [h.locationName, fmtDate(h.date), String(h.editionNumber), h.courseSlug].some((v) => String(v || '').toLowerCase().includes(q));
-  });
+    const role = h._kind === 'volunteer' ? (h.role || 'Voluntario') : '';
+    return [h.locationName, fmtDate(h.date), String(h.editionNumber), h.courseSlug, role].some((v) => String(v || '').toLowerCase().includes(q));
+  }).sort((a, b) => String(b?.date || '').localeCompare(String(a?.date || '')));
   const count = $('activities-count');
-  if (count) count.textContent = `${rows.length} de ${_myActivities.length} elementos`;
+  if (count) count.textContent = `${rows.length} de ${all.length} elementos`;
   host.innerHTML = rows.length ? rows.map((h) => {
-    const slug = String(h.courseSlug || '').trim();
     const eventHref = `/events/${encodeURIComponent(h.editionNumber)}`;
-    const courseHref = '/course';
+    const slug = String(h.courseSlug || '').trim().toLowerCase();
+    const courseHref = slug ? `/course/?courseSlug=${encodeURIComponent(slug)}` : '/course/';
+    if (h._kind === 'volunteer') {
+      return `<article class="vk-activity-card vk-activity-card--volunteer">
+        <div class="vk-activity-head"><span class="vk-activity-date">${esc(fmtDateWithWeekday(h.date))}</span><a href="${eventHref}">Edición #${esc(h.editionNumber)}</a></div>
+        <div class="vk-activity-grid">
+          <div><span>Recorrido</span><strong><a href="${courseHref}">${esc(h.locationName || 'Recorrido')}</a></strong></div>
+          <div><span>Rol</span><strong>${esc(h.role || 'Voluntario')}</strong></div>
+        </div>
+      </article>`;
+    }
     return `<article class="vk-activity-card">
       <div class="vk-activity-head">
         <span class="vk-activity-date">${esc(fmtDateWithWeekday(h.date))}</span>
@@ -11059,23 +11271,8 @@ async function loadActivities() {
       activitiesSearch.dataset.vkBound = '1';
       activitiesSearch.addEventListener('input', debounce(renderActivities, 120));
     }
-    const volHost = $('activities-volunteer');
     const volSection = $('activities-volunteer-section');
-    if (volHost && volSection) {
-      if (_myVolunteerHistory.length) {
-        volSection.hidden = false;
-        volHost.innerHTML = _myVolunteerHistory.map((v) => {
-          const slug = String(v.courseSlug || '').trim();
-          return `<article class="vk-activity-card vk-activity-card--volunteer">
-            <div class="vk-activity-head"><span class="vk-activity-date">${esc(fmtDateWithWeekday(v.date))}</span><a href="/events/${encodeURIComponent(v.editionNumber)}">Edición #${esc(v.editionNumber)}</a></div>
-            <div class="vk-activity-grid">
-              <div><span>Recorrido</span><strong>${esc(v.locationName || 'Recorrido')}</strong></div>
-              <div><span>Rol</span><strong>${esc(v.role || 'Voluntario')}</strong></div>
-            </div>
-          </article>`;
-        }).join('');
-      } else volSection.hidden = true;
-    }
+    if (volSection) volSection.hidden = true;
     renderUpcomingActivities().catch(() => {});
   } catch (e) {
     if (e?.status === 401) {
@@ -11103,6 +11300,7 @@ async function renderUpcomingActivities() {
     }
   } catch {}
   const runDates = [...planned].sort();
+  const upcomingVolDates = new Set();
   const volItems = new Map();
   const myId = String(currentUser?.runnerId || '').trim().toLowerCase();
   try {
@@ -11123,26 +11321,26 @@ async function renderUpcomingActivities() {
     }
   } catch {}
   const volList = [...volItems.values()].sort((a, b) => a.date.localeCompare(b.date));
-  if (!runDates.length && !volList.length) { host.hidden = true; host.innerHTML = ''; return; }
-  const runHtml = runDates.length ? `<div class="vk-upcoming-group">
+  const allDates = [...new Set([...runDates, ...volList.map((v) => v.date)])].sort();
+  if (!allDates.length) { host.hidden = true; host.innerHTML = ''; return; }
+  const volByDate = new Map(volList.map((v) => [v.date, v]));
+  host.innerHTML = `<div class="vk-upcoming-group">
       <h3 class="vk-section-title">Próximas quedadas</h3>
-      <ul class="vk-planner-plan-list">${runDates.map((iso) => `<li class="vk-planner-plan-row">
+      <ul class="vk-planner-plan-list">${allDates.map((iso) => {
+        const v = volByDate.get(iso);
+        const isRunner = planned.has(iso);
+        const details = [];
+        if (isRunner) details.push('Corriendo');
+        if (v) details.push(`Voluntariado: ${v.role || 'Voluntario'} · ${v.status}`);
+        const warn = v && v.status === 'Pendiente' ? ' is-warning' : '';
+        return `<li class="vk-planner-plan-row${warn}">
         <div class="vk-planner-plan-info">
           <strong>${esc(fmtDateWithWeekday(iso))}</strong>
-          <span class="vk-help">9:00 · Apuntado en tu plan</span>
+          <span class="vk-help">9:00 · ${esc(details.join(' · ') || 'Quedada')}</span>
         </div>
-      </li>`).join('')}</ul>
-    </div>` : '';
-  const volHtml = volList.length ? `<div class="vk-upcoming-group">
-      <h3 class="vk-section-title">Próximos voluntariados</h3>
-      <ul class="vk-planner-plan-list">${volList.map((v) => `<li class="vk-planner-plan-row${v.status === 'Pendiente' ? ' is-warning' : ''}">
-        <div class="vk-planner-plan-info">
-          <strong>${esc(fmtDateWithWeekday(v.date))}</strong>
-          <span class="vk-help">${esc(v.role || 'Voluntario')} · ${esc(v.status)}</span>
-        </div>
-      </li>`).join('')}</ul>
-    </div>` : '';
-  host.innerHTML = runHtml + volHtml;
+      </li>`;
+      }).join('')}</ul>
+    </div>`;
   host.hidden = false;
 }
 
@@ -11547,7 +11745,7 @@ function initVolunteerRolePrefill() {
     'Meta': 'Puedo ayudar en meta',
     'Revisión del recorrido': 'Puedo ayudar con la revisión del recorrido',
     'Logística': 'Puedo ayudar con logística',
-    'Pacer': 'Puedo ayudar como pacer',
+         'Marcador de ritmo': 'Puedo ayudar como marcador de ritmo',
   };
   const applyRole = (card) => {
     const note = $('volunteer-request-note');
@@ -11694,7 +11892,7 @@ async function initVolunteerRequest() {
           : conflictVolunteerRequest
             ? 'Ese día ya tienes una solicitud de voluntariado en otro recorrido.'
             : '';
-      return `<button type="button" class="vk-planner-chip${isSelected ? ' is-active' : ''}${assigned ? ' is-confirmed' : ''}${removed ? ' is-warning' : ''}${isPending ? ' is-pending' : ''}${isDeclined ? ' is-warning' : ''}${blocked ? ' is-blocked' : ''}" data-vol-request-date="${esc(d)}" aria-pressed="${isSelected ? 'true' : 'false'}"${blocked ? ` disabled aria-disabled="true" title="${esc(conflictTitle)}"` : ''}>
+      return `<button type="button" class="vk-planner-chip${isSelected ? ' is-active' : ''}${assigned ? ' is-confirmed' : ''}${removed ? ' is-warning' : ''}${isPending ? ' is-pending' : ''}${isDeclined ? ' is-warning' : ''}${blocked ? ' is-blocked' : ''}" data-vol-request-date="${esc(d)}" aria-pressed="${isSelected ? 'true' : 'false'}"${blocked || cancelled ? ` disabled aria-disabled="true" title="${esc(cancelled ? (flag || 'Cancelada') : conflictTitle)}"` : ''}>
         <span class="vk-planner-day">${esc(wd)}</span>
         <span class="vk-planner-num">${dt.getDate()}</span>
         <span class="vk-planner-mon">${esc(mon)}</span>
@@ -12591,6 +12789,10 @@ populateStaticVolunteerRolePickers();
 initVolunteerRolePrefill();
 bindAuth();
 bindField();
+const markLoaded = () => { try { document.body.classList.add('vk-loaded'); } catch {} hidePageLoader(); };
+if (document.readyState === 'complete') window.setTimeout(markLoaded, 400);
+else window.addEventListener('load', () => window.setTimeout(markLoaded, 400), { once: true });
+window.setTimeout(() => { try { document.body.classList.add('vk-loaded'); } catch {} hidePageLoader(); }, 8000);
 loadHome();
 loadPersonalHome();
 initPlanner();

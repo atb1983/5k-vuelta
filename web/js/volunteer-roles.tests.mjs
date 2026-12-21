@@ -14,7 +14,7 @@ test('volunteer roles canonical list includes default and legacy names', () => {
   assert.ok(VOLUNTEER_ROLES.includes('Cronometrador'));
   assert.ok(VOLUNTEER_ROLES.includes('Escáner'));
   assert.ok(VOLUNTEER_ROLES.includes('Meta'));
-  assert.ok(VOLUNTEER_ROLES.includes('Pacer'));
+  assert.ok(VOLUNTEER_ROLES.includes('Marcador de ritmo'));
 });
 
 test('parseVolunteerRoles accepts arrays, comma and slash strings and aliases', () => {
@@ -30,6 +30,6 @@ test('formatVolunteerRoles and normalizeVolunteerRole', () => {
   assert.equal(normalizeVolunteerRole('logistica'), 'Logística');
   assert.equal(normalizeVolunteerRole('Director de carrera'), 'Director de carrera');
   assert.equal(volunteerRoleShort('Cronometrador / Escáner'), 'Crono · Escáner');
-  assert.equal(normalizeVolunteerRole('liebre'), 'Pacer');
-  assert.equal(formatVolunteerRoles(['Pacer', 'Meta']), 'Pacer / Meta');
+  assert.equal(normalizeVolunteerRole('liebre'), 'Marcador de ritmo');
+  assert.equal(formatVolunteerRoles(['Pacer', 'Meta']), 'Marcador de ritmo / Meta');
 });

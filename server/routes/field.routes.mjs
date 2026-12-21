@@ -1009,11 +1009,24 @@ export function createFieldRoutes(deps = {}) {
     const volsRaw = (Array.isArray(ev.volunteers) ? ev.volunteers : [])
       .map((v) => ({ runnerId: String(v?.runnerId || '').trim(), role: String(v?.role || 'Voluntario').trim() || 'Voluntario' }))
       .filter((v) => v.runnerId);
+    const finisherRunnerIds = (Array.isArray(ev.finishers) ? ev.finishers : [])
+      .map((f) => String(f?.runnerIdSnapshot || '').trim())
+      .filter((r) => r && r !== 'Unknown');
     let userMap = new Map();
-    if (volsRaw.length) {
-      const users = await usersRepo.findByNormalizedRunnerIds(volsRaw.map((v) => v.runnerId.toLowerCase()), { runnerId: 1, firstName: 1, lastName: 1, showFullName: 1 }).catch(() => []);
+    const allIds = [...new Set([...volsRaw.map((v) => v.runnerId), ...finisherRunnerIds])];
+    if (allIds.length) {
+      const users = await usersRepo.findByNormalizedRunnerIds(allIds.map((r) => r.toLowerCase()), { runnerId: 1, firstName: 1, lastName: 1, showFullName: 1 }).catch(() => []);
       for (const u of users || []) userMap.set(String(u.runnerId || '').toLowerCase(), u);
     }
+    const resolveName = (rid, fallback) => {
+      const u = rid ? userMap.get(String(rid).toLowerCase()) : null;
+      if (u) {
+        const full = [u.firstName, u.lastName].filter(Boolean).join(' ').trim();
+        if (u.showFullName && full) return full;
+        return `@${u.runnerId}`;
+      }
+      return fallback;
+    };
     const volunteers = volsRaw.map((v) => {
       const u = userMap.get(v.runnerId.toLowerCase());
       const full = [u?.firstName, u?.lastName].filter(Boolean).join(' ').trim();
@@ -1032,14 +1045,14 @@ export function createFieldRoutes(deps = {}) {
     const lines = [];
     lines.push(`Edición #${ev.editionNumber} de 5K La Vuelta Verde (${date}).`);
     lines.push('');
-    lines.push(`Finishers: ${finishers.length}. Voluntarios: ${volunteers.length || Number(ev.volunteersCount) || 0}.`);
-    if (male) lines.push(`Primer hombre: ${male.displayNameSnapshot || male.runnerIdSnapshot || '—'} (${fmt(male.timeSeconds)}).`);
-    if (female) lines.push(`Primera mujer: ${female.displayNameSnapshot || female.runnerIdSnapshot || '—'} (${fmt(female.timeSeconds)}).`);
+    lines.push(`Llegadas: ${finishers.length}. Voluntarios: ${volunteers.length || Number(ev.volunteersCount) || 0}.`);
+    if (male) lines.push(`Primer hombre: ${resolveName(male.runnerIdSnapshot, male.displayNameSnapshot || male.runnerIdSnapshot || '—')} (${fmt(male.timeSeconds)}).`);
+    if (female) lines.push(`Primera mujer: ${resolveName(female.runnerIdSnapshot, female.displayNameSnapshot || female.runnerIdSnapshot || '—')} (${fmt(female.timeSeconds)}).`);
     if (top.length) {
       lines.push('');
       lines.push('Top 10:');
       for (const f of top) {
-        lines.push(`${f.position}. ${f.displayNameSnapshot || f.runnerIdSnapshot || 'Unknown'} — ${fmt(f.timeSeconds)}`);
+        lines.push(`${f.position}. ${resolveName(f.runnerIdSnapshot, f.displayNameSnapshot || f.runnerIdSnapshot || 'Unknown')} — ${fmt(f.timeSeconds)}`);
       }
     }
     if (volunteers.length) {
