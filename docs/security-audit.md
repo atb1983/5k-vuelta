@@ -54,4 +54,4 @@ Date: 2026-12-20
 - Email verification tokens are generated and emailed on registration; `/api/5k-verde/auth/verify-email` verifies them. Login is blocked until verified for accounts with a pending token (legacy accounts treated as verified).
 - Per-account rate limits are active for password login, Google sign-in, and password reset.
 - CSP `script-src` no longer allows `'unsafe-inline'`; inline theme/init and print scripts were externalized.
-- CSP splits styles: `style-src-elem` is `'self'` only (no injected `<style>` tags); `style-src-attr 'unsafe-inline'` remains for inline `style=` attributes (widespread in the UI).
+- CSP splits styles: `style-src-elem` is `'self'` only (no injected `<style>` tags); `style-src-attr 'unsafe-inline'` remains for 7 dynamic inline styles.

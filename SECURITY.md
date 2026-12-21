@@ -40,11 +40,10 @@ Current controls (see `docs/security-audit.md` for details):
 - Turnstile required in production for register, forgot-password, and volunteer forms.
 - Backups encrypted in CI; admin export strips password/reset hashes.
 
-Known limitations:
-- Registration verifies email ownership via a token; login is blocked until verified (legacy accounts without a pending token are treated as verified).
-- CSP allows `'unsafe-inline'` for inline `style=` attributes (`style-src-attr`); injected `<style>` tags are blocked.
-- Rate limits are per-IP plus per-account for login/Google/reset; distributed abuse beyond those is possible.
-- Google account linking is by email plus stored `googleSub`.
+Known limitations (accepted):
+- CSP allows `'unsafe-inline'` for inline `style=` attributes (`style-src-attr`) because 7 dynamic width/margin values cannot be static classes. Injected `<style>` tags are blocked.
+- Per-account rate limits are in-memory (per instance); IP-based limits use the shared Mongo store.
+- Google account linking is by email plus stored `googleSub`; email verification is required before login.
 
 ## Scope
 
