@@ -2129,8 +2129,12 @@ body.vk-dialog-open { overflow: hidden; }
 .vk-timer-tap-hint { display: block; margin-top: .25rem; font-size: .8rem; color: var(--muted); font-weight: 600; }
 .vk-sw-count { text-align: center; margin: .25rem 0 .5rem; font-weight: 600; }
 .vk-sw-arrivals { margin-top: .5rem; }
-.vk-sw-arrivals-details { font-size: .78rem; }
-.vk-sw-arrivals-summary { cursor: pointer; color: var(--muted); font-weight: 600; user-select: none; }
+.vk-sw-arrivals-details { font-size: .78rem; border: 1px solid var(--line); border-radius: 10px; padding: .4rem .6rem; }
+.vk-sw-arrivals-summary { cursor: pointer; color: var(--muted); font-weight: 600; user-select: none; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.vk-sw-arrivals-summary::-webkit-details-marker { display: none; }
+.vk-sw-arrivals-summary::marker { content: ''; }
+.vk-sw-arrivals-summary::after { content: '▾'; transition: transform 0.15s ease; }
+.vk-sw-arrivals-details:not([open]) .vk-sw-arrivals-summary::after { transform: rotate(-90deg); }
 .vk-sw-arrivals-summary:hover { color: var(--text); }
 .vk-sw-arrivals-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
 .vk-sw-arrivals-table td { padding: .15rem .35rem; color: var(--muted); font-variant-numeric: tabular-nums; }
