@@ -3986,6 +3986,7 @@ tr.is-warning td { background: rgba(255, 247, 230, 0.7); }
 .vk-checklist-chips { display:flex; flex-wrap:wrap; gap:.35rem .6rem; margin-top:.35rem; }
 .vk-checklist-chip { font-size:.78rem; color:var(--muted); }
 .vk-checklist-chip.is-done { color:var(--brand, #2d6a4f); font-weight:600; }
+.vk-checklist-checkbox { width: .9rem; height: .9rem; margin: 0 .25rem 0 0; vertical-align: middle; accent-color: var(--brand, #2d6a4f); }
 .vk-checklist-list {
   list-style: none;
   margin: 0;

@@ -2995,7 +2995,7 @@ function checklistSummaryHtml(d = loadDraft()) {
   const rows = CHECKLIST_ITEMS.map(([key, label]) => {
     const at = c[key];
     const short = ({ 'Recorrido revisado': 'Recorrido', 'Voluntarios asignados': 'Voluntarios', 'Responsable del tiempo': 'Tiempo', 'Escáner/QR listo': 'QR' })[label] || label;
-    return `<span class="vk-checklist-chip${at ? ' is-done' : ''}" title="${esc(label)}${at ? ` · ${esc(fmtDateTime(at))}` : ' · Pendiente'}">${at ? '✓ ' : ''}${esc(short)}</span>`;
+    return `<span class="vk-checklist-chip${at ? ' is-done' : ''}" title="${esc(label)}${at ? ` · ${esc(fmtDateTime(at))}` : ' · Pendiente'}"><input type="checkbox" class="vk-checklist-checkbox" ${at ? 'checked' : ''} disabled aria-label="${esc(label)}"> ${esc(short)}</span>`;
   }).join('');
   return `<div class="vk-checklist-summary is-compact">
     <div class="vk-checklist-summary-head"><strong>Antes de empezar</strong><span class="vk-badge ${done === CHECKLIST_ITEMS.length ? 'is-ok' : 'is-warn'}">${done}/${CHECKLIST_ITEMS.length}</span></div>
