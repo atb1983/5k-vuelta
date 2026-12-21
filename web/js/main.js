@@ -967,6 +967,7 @@ async function fetchJson(url, opts) {
   const req = (async () => {
     const res = await fetch(url, { ...opts, headers: { 'Accept': 'application/json', 'X-App-Version': APP_VERSION, ...(opts?.headers || {}) } });
     const data = await res.json().catch(() => ({}));
+    if (res.status === 426) { try { showClientUpdateRequired(); } catch {} }
     if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status, data });
     if (ttl > 0) _fetchJsonCache.set(key, { exp: Date.now() + ttl, data });
     return data;
@@ -8329,6 +8330,15 @@ function hidePageLoader() {
   if (!loader || loader.classList.contains('is-hidden')) return;
   loader.classList.add('is-hidden');
   window.setTimeout(() => { try { loader.remove(); } catch {} }, 300);
+}
+
+function showClientUpdateRequired() {
+  if (document.getElementById('vk-update-banner')) return;
+  const bar = document.createElement('div');
+  bar.id = 'vk-update-banner';
+  bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:10001;padding:.75rem 1rem;background:#b42318;color:#fff;font-size:.9rem;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.2);';
+  bar.innerHTML = 'Hay una nueva versión de la app. <a href="https://github.com/atb1983/5k-vuelta/releases/latest" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline;font-weight:600;">Descargar actualización</a>';
+  document.body.appendChild(bar);
 }
 // Avoid double loader on pages that ship their own #vk-page-loader overlay.
 if (document.getElementById('vk-page-loader')) { try { document.body.classList.add('vk-loaded'); } catch {} }
