@@ -4430,7 +4430,8 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
   place-items: center;
   flex: 0 0 auto;
 }
-#volunteer-request-answer-banner.vk-profile-banner { border-color: var(--line); background: var(--surface); }
+#volunteer-request-answer-banner.vk-profile-banner { border-color: var(--line); background: var(--surface); width: 100%; }
+.vk-volunteer-answer-item { align-items: center; }
 .vk-volunteer-answer-head { font-size: .85rem; margin-bottom: .25rem; }
 .vk-volunteer-answer-item { border: 1px solid var(--line); }
 .vk-volunteer-answer-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; width: 100%; }
