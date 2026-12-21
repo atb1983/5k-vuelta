@@ -3185,13 +3185,13 @@ html[data-auth="user"] .vk-nav-more-panel a[aria-current="page"] { box-shadow: n
 :root[data-theme="dark"] .vk-planner-chip.is-warning.is-active { color: #ffffff; }
 
 /* Home status banner */
-.vk-home-status-banner { display: flex; align-items: center; gap: .85rem; flex-wrap: wrap; border-left-width: 6px; }
+.vk-home-status-banner { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; border-left-width: 6px; padding: .6rem .8rem; }
 .vk-home-status-banner-icon { flex: 0 0 auto; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; background: var(--surface); }
 .vk-status--cancelled .vk-home-status-banner-icon { color: var(--danger); background: var(--danger-soft); }
 .vk-status--ongoing .vk-home-status-banner-icon { color: var(--brand); background: var(--brand-soft); }
 .vk-home-status-banner-copy { flex: 1 1 220px; min-width: 0; }
 .vk-home-status-banner-copy .vk-eyebrow { margin: 0 0 .15rem; }
-.vk-home-status-banner-copy h2 { margin: 0 0 .2rem; font-size: 1.2rem; }
+.vk-home-status-banner-copy h2 { margin: 0 0 .1rem; font-size: 1.05rem; }
 .vk-home-status-banner-copy p { margin: 0; }
 .vk-home-status-banner-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
 .vk-home-status-banner.vk-status--ongoing .vk-home-status-banner-copy h2 { color: var(--brand); }
