@@ -25,6 +25,9 @@ export function createAttendanceRepo(Model = FiveKVerdeAttendanceIntent) {
     deleteMine(courseSlug, date, normalizedRunnerId) {
       return Model.deleteOne({ courseSlug, date, normalizedRunnerId });
     },
+    listByDate(courseSlug, date) {
+      return Model.find({ courseSlug, date }).lean();
+    },
     async countByDates(courseSlug, dates) {
       if (!Array.isArray(dates) || !dates.length) return new Map();
       const rows = await Model.aggregate([

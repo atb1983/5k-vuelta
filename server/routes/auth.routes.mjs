@@ -21,6 +21,7 @@ import {
   resetPasswordWithToken,
 } from '../services/auth.service.mjs';
 import { usersRepo } from '../repositories/users.repo.mjs';
+import { pushTokensRepo } from '../repositories/push-tokens.repo.mjs';
 import { eventsRepo } from '../repositories/events.repo.mjs';
 import { buildRunnerStats } from '../services/runner-stats.service.mjs';
 import { loadCourses } from '../services/courses.service.mjs';
@@ -368,6 +369,31 @@ export function createAuthRoutes(deps = {}) {
       return res.json({ ok: true, user: publicUser(user) });
     } catch {
       return res.status(500).json({ ok: false, error: 'PROFILE_UPDATE_FAILED' });
+    }
+  });
+
+  router.post('/me/push-token', requireUser, authLimit, async (req, res) => {
+    const token = String(req.body?.token || '').trim();
+    const platform = String(req.body?.platform || 'android').trim().toLowerCase().slice(0, 20) || 'android';
+    if (!token || token.length > 4096) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const user = await usersRepo.findByNormalizedRunnerId(String(req.fivekUser.sub).toLowerCase());
+      if (!user) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      await pushTokensRepo.upsert({ token, normalizedRunnerId: user.normalizedRunnerId, runnerId: user.runnerId, platform });
+      return res.json({ ok: true });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'PUSH_TOKEN_SAVE_FAILED' });
+    }
+  });
+
+  router.delete('/me/push-token', requireUser, authLimit, async (req, res) => {
+    const token = String(req.body?.token || '').trim();
+    if (!token) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      await pushTokensRepo.deleteByToken(token, String(req.fivekUser.sub).toLowerCase());
+      return res.json({ ok: true });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'PUSH_TOKEN_DELETE_FAILED' });
     }
   });
 

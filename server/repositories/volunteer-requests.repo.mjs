@@ -40,6 +40,9 @@ export function createVolunteerRequestsRepo(Model = FiveKVerdeVolunteerRequest) 
         { new: true }
       );
     },
+    listActiveByDate(courseSlug, date) {
+      return Model.find({ courseSlug, date, status: { $in: ['pending', 'accepted'] } }).lean();
+    },
     findMineOne(courseSlug, date, normalizedRunnerId) {
       return Model.findOne({ courseSlug, date, normalizedRunnerId }).lean();
     },

@@ -193,6 +193,23 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+
+/* Mobile/Android UX hardening applied to every page */
+button, .vk-btn, a.vk-btn, summary, [role="button"] { touch-action: manipulation; }
+img, video, canvas { max-width: 100%; height: auto; }
+.vk-main { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  html, body { max-width: 100%; overflow-x: hidden; }
+  .vk-main { padding-left: max(0px, env(safe-area-inset-left, 0px)); padding-right: max(0px, env(safe-area-inset-right, 0px)); }
+  a:not(.vk-btn):not(.vk-bottom-nav-item):not(.vk-tab) { touch-action: manipulation; }
+  input, select, textarea { font-size: 16px; }
+  .vk-main [id] { scroll-margin-top: max(88px, calc(64px + env(safe-area-inset-top, 0px))); }
+  .vk-btn, button, [role="button"] { -webkit-tap-highlight-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+}
 body {
   margin: 0;
   min-height: 100vh;

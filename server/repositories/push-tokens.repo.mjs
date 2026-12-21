@@ -1,0 +1,26 @@
+import { FiveKVerdePushToken } from '../models/FiveKVerdePushToken.mjs';
+
+export function createPushTokensRepo(Model = FiveKVerdePushToken) {
+  return {
+    upsert({ token, normalizedRunnerId, runnerId, platform }) {
+      return Model.findOneAndUpdate(
+        { token },
+        { $set: { normalizedRunnerId, runnerId, platform } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      ).lean();
+    },
+    deleteByToken(token, normalizedRunnerId) {
+      return Model.deleteOne({ token, normalizedRunnerId });
+    },
+    deleteByTokens(tokens) {
+      if (!Array.isArray(tokens) || !tokens.length) return Promise.resolve({ deletedCount: 0 });
+      return Model.deleteMany({ token: { $in: tokens } });
+    },
+    listByRunnerIds(normalizedRunnerIds) {
+      if (!Array.isArray(normalizedRunnerIds) || !normalizedRunnerIds.length) return Promise.resolve([]);
+      return Model.find({ normalizedRunnerId: { $in: normalizedRunnerIds } }).lean();
+    },
+  };
+}
+
+export const pushTokensRepo = createPushTokensRepo();

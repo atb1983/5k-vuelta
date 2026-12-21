@@ -10884,6 +10884,41 @@ function initAppInstall() {
   }
 }
 
+async function initNativePushNotifications() {
+  const platform = nativeAppPlatform();
+  if (!platform) return;
+  const cap = window.Capacitor;
+  let plugin = cap?.Plugins?.PushNotifications || null;
+  try {
+    if (!plugin && cap && typeof cap.registerPlugin === 'function') plugin = cap.registerPlugin('PushNotifications');
+  } catch {}
+  if (!plugin || typeof plugin.register !== 'function') return;
+  const sendToken = async (token) => {
+    if (!token) return;
+    try {
+      const csrf = await getCsrf().catch(() => '');
+      await fetch('/api/5k-verde/me/push-token', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+        body: JSON.stringify({ token, platform }),
+      });
+    } catch { /* best effort */ }
+  };
+  try {
+    await plugin.addListener?.('registration', (tok) => { void sendToken(String(tok?.value || '')); });
+    await plugin.addListener?.('registrationError', () => {});
+    await plugin.addListener?.('pushNotificationActionPerformed', (ev) => {
+      const url = String(ev?.notification?.data?.url || '');
+      if (url && url.startsWith('/')) location.href = url;
+    });
+    const perm = await plugin.requestPermissions?.();
+    if (perm && perm.receive !== 'granted') return;
+    await plugin.register?.();
+  } catch { /* push is optional */ }
+}
+try { void initNativePushNotifications(); } catch {}
+
 if ('serviceWorker' in navigator && location.pathname.startsWith('/')) {
   window.addEventListener('load', () => {
     // Remove the old service worker registered under the legacy /5k-verde/ scope.

@@ -19,6 +19,8 @@ import { volunteerRosterRepo } from '../repositories/volunteer-roster.repo.mjs';
 import { volunteerRepo } from '../repositories/volunteer.repo.mjs';
 import { volunteerRequestsRepo } from '../repositories/volunteer-requests.repo.mjs';
 import { attendanceRepo } from '../repositories/attendance.repo.mjs';
+import { pushTokensRepo } from '../repositories/push-tokens.repo.mjs';
+import { sendPush } from '../services/push.service.mjs';
 import { buildRosterDates } from '../services/volunteer-roster.service.mjs';
 import { buildResultsReadyEmail } from '../services/email.service.mjs';
 import { DEFAULT_VOLUNTEER_ROLE, formatVolunteerRoles } from '../../web/js/volunteer-roles.js';
@@ -104,6 +106,31 @@ function maskEmail(email) {
   const at = e.indexOf('@');
   if (at <= 1) return e ? '***' : '';
   return `${e.slice(0, 1)}***${e.slice(at - 1)}`;
+}
+
+async function notifyDateCancellationPush({ courseSlug, eventDate, message = '', deps = {} } = {}) {
+  const env = deps.env || process.env;
+  try {
+    const [intents, requests, roster] = await Promise.all([
+      attendanceRepo.listByDate(courseSlug, eventDate).catch(() => []),
+      volunteerRequestsRepo.listActiveByDate(courseSlug, eventDate).catch(() => []),
+      volunteerRosterRepo.listByDate(courseSlug, eventDate).catch(() => []),
+    ]);
+    const ids = new Set();
+    for (const row of [...(intents || []), ...(requests || []), ...(roster || [])]) {
+      const id = String(row?.normalizedRunnerId || '').trim().toLowerCase();
+      if (id) ids.add(id);
+    }
+    if (!ids.size) return;
+    const tokens = await pushTokensRepo.listByRunnerIds([...ids]);
+    const list = (tokens || []).map((t) => t.token).filter(Boolean);
+    if (!list.length) return;
+    const [yyyy, mm, dd] = String(eventDate).split('-');
+    const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : eventDate;
+    const body = String(message || '').trim() || `La quedada del ${dateLabel} está cancelada.`;
+    const result = await sendPush(list, { title: `Quedada del ${dateLabel} cancelada`, body, data: { url: '/', type: 'event_cancelled', courseSlug, date: eventDate } }, env);
+    if (result?.invalidTokens?.length) await pushTokensRepo.deleteByTokens(result.invalidTokens).catch(() => {});
+  } catch { /* push is best-effort */ }
 }
 
 async function isValidCourseSlug(value) {
@@ -511,6 +538,9 @@ export function createFieldRoutes(deps = {}) {
         await ev.save();
       }
 
+      if (parsed.data.state === 'cancelled' && statusChanged) {
+        void notifyDateCancellationPush({ courseSlug, eventDate, message: nextMessage, deps }).catch(() => {});
+      }
       try {
         await auditRepo.createLog({
           actorType: 'admin',
@@ -1716,6 +1746,8 @@ export function createFieldRoutes(deps = {}) {
             delete d.passwordHash;
             delete d.resetPasswordTokenHash;
             delete d.resetPasswordExpiresAt;
+            delete d.emailVerificationTokenHash;
+            delete d.emailVerificationExpiresAt;
           }
           return d;
         });

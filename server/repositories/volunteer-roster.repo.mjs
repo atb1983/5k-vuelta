@@ -11,6 +11,9 @@ export function createVolunteerRosterRepo(Model = FiveKVerdeVolunteerRoster) {
     listMineFrom(normalizedRunnerId, fromDate) {
       return Model.find({ normalizedRunnerId, date: { $gte: fromDate } }).sort({ date: 1 }).lean();
     },
+    listByDate(courseSlug, date) {
+      return Model.find({ courseSlug, date }).lean();
+    },
     findMineOnDate(normalizedRunnerId, date) {
       return Model.findOne({ normalizedRunnerId, date }).lean();
     },

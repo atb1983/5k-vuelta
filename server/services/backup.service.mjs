@@ -3,6 +3,18 @@ import { EJSON } from 'bson';
 
 export const RESTORE_CONFIRMATION_PHRASE = 'RESTAURAR BASE DE DATOS';
 const COLLECTION_NAME = /^fivek_verde_[a-z_]+$/;
+const RESTORE_COLLECTIONS = new Set([
+  'fivek_verde_users',
+  'fivek_verde_events',
+  'fivek_verde_event_statuses',
+  'fivek_verde_news_posts',
+  'fivek_verde_site_status',
+  'fivek_verde_volunteers',
+  'fivek_verde_volunteer_roster',
+  'fivek_verde_volunteer_requests',
+  'fivek_verde_attendance_intents',
+  'fivek_verde_audit_logs',
+]);
 const MAX_RESTORE_BYTES = 50 * 1024 * 1024;
 const MAX_RESTORE_DOCS = 500000;
 
@@ -47,13 +59,16 @@ export function parseFiveKBackup(buffer) {
   let total = 0;
   for (const name of names) {
     const docs = parsed.collections[name];
-    if (!COLLECTION_NAME.test(name) || !Array.isArray(docs)) throw backupError('RESTORE_INVALID_BACKUP');
+    if (!COLLECTION_NAME.test(name) || !RESTORE_COLLECTIONS.has(name) || !Array.isArray(docs)) throw backupError('RESTORE_INVALID_BACKUP');
     total += docs.length;
     if (total > MAX_RESTORE_DOCS) throw backupError('RESTORE_INVALID_BACKUP');
   }
   const users = parsed.collections.fivek_verde_users;
-  if (Array.isArray(users) && users.length && users.some((doc) => !doc || typeof doc !== 'object' || typeof doc.passwordHash !== 'string' || !doc.passwordHash)) {
-    throw backupError('RESTORE_INCOMPLETE_BACKUP');
+  if (Array.isArray(users)) {
+    if (!users.length) throw backupError('RESTORE_INCOMPLETE_BACKUP');
+    if (users.some((doc) => !doc || typeof doc !== 'object' || typeof doc.passwordHash !== 'string' || !doc.passwordHash)) {
+      throw backupError('RESTORE_INCOMPLETE_BACKUP');
+    }
   }
   return parsed;
 }
