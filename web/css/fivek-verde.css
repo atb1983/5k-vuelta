@@ -5740,6 +5740,18 @@ html:not([data-theme]) .vk-card, html:not([data-theme]) .vk-auth-card { backgrou
   to { transform: rotate(360deg); }
 }
 
+/* Post-login web push prompt */
+.vk-push-prompt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem 1rem; margin-bottom: 1rem; padding: .85rem 1rem; }
+.vk-push-prompt-text { min-width: 0; }
+.vk-push-prompt-text strong { display: block; font-size: .95rem; color: var(--ink); }
+.vk-push-prompt-text .vk-help { margin: 0; }
+.vk-push-prompt .vk-actions { margin: 0; flex: 0 0 auto; }
+@media (max-width: 560px) {
+  .vk-push-prompt { align-items: stretch; }
+  .vk-push-prompt .vk-actions { width: 100%; }
+  .vk-push-prompt .vk-actions .vk-btn { flex: 1 1 auto; }
+}
+
 /* Global page loader (all pages) */
 /* Pages with their own #vk-page-loader overlay (admin) must not show the global pseudo loader. */
 body:has(#vk-page-loader)::before,

@@ -2790,6 +2790,7 @@ async function updateAccountNav() {
     _spaAuthed = true;
     applyAuthUi(true);
     if (document.getElementById('field-auth-card')) updateFieldTools?.();
+    try { void initNativePushNotifications(); void maybeShowWebPushPrompt(); } catch {}
   } catch (err) {
     const expired = err?.status === 401 || err?.status === 403;
     if (expired || !currentUser) {
@@ -11063,9 +11064,16 @@ function initAppInstall() {
   }
 }
 
+let nativePushStarted = false;
 async function initNativePushNotifications() {
   const platform = nativeAppPlatform();
   if (!platform) return;
+  if (nativePushStarted) return;
+  let user = currentUser;
+  if (!user) { try { await fetchCurrentUser(); } catch {} user = currentUser; }
+  if (!user) return;
+  if (user.pushNotificationsDisabled) return;
+  nativePushStarted = true;
   const cap = window.Capacitor;
   let plugin = cap?.Plugins?.PushNotifications || null;
   try {
@@ -11097,66 +11105,115 @@ async function initNativePushNotifications() {
     await plugin.register?.();
   } catch { /* push is optional */ }
 }
-try { void initNativePushNotifications(); } catch {}
 
 // Web Push for browsers (Firebase Web Push VAPID). Only active when the server
 // exposes a public key. The user must grant the notification permission.
+async function getWebPushPublicKey() {
+  try {
+    const cfg = await fetchJson('/api/5k-verde/config', { credentials: 'same-origin' }).catch(() => null);
+    return cfg?.config?.webPushPublicKey || null;
+  } catch {
+    return null;
+  }
+}
+
+async function subscribeWebPush(publicKey, setStatus = () => {}) {
+  if (!('Notification' in window)) return false;
+  if (Notification.permission !== 'granted') {
+    setStatus('Activa el permiso de notificaciones en el navegador para recibir avisos.');
+    return false;
+  }
+  try {
+    const padding = '='.repeat((4 - (publicKey.length % 4)) % 4);
+    const base64 = (publicKey + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const raw = atob(base64);
+    const applicationServerKey = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) applicationServerKey[i] = raw.charCodeAt(i);
+    const reg = await navigator.serviceWorker.ready;
+    const existing = await reg.pushManager.getSubscription();
+    const sub = existing || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+    const csrf = await getCsrf().catch(() => '');
+    const body = sub.toJSON ? sub.toJSON() : { endpoint: sub.endpoint, keys: { p256dh: '', auth: '' } };
+    const res = await fetch('/api/5k-verde/me/web-push-subscription', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+      body: JSON.stringify({ subscription: body }),
+    });
+    if (!res.ok) { setStatus('No se pudo guardar la suscripción.'); return false; }
+    setStatus('Notificaciones activadas en este navegador.');
+    try { localStorage.setItem('fkv_web_push_sub', sub.endpoint || ''); } catch {}
+    return true;
+  } catch {
+    setStatus('No se pudieron activar las notificaciones en este navegador.');
+    return false;
+  }
+}
+
 async function initWebPush() {
   if (nativeAppPlatform()) return;
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
-  let publicKey = null;
-  try {
-    const cfg = await fetchJson('/api/5k-verde/config', { credentials: 'same-origin' }).catch(() => null);
-    publicKey = cfg?.config?.webPushPublicKey || null;
-  } catch { return; }
+  const publicKey = await getWebPushPublicKey();
   if (!publicKey) return;
   const statusEl = $('web-push-status');
   const btn = $('web-push-enable');
   const setStatus = (text) => { if (statusEl) statusEl.textContent = text || ''; };
-  const urlBase64ToUint8Array = (base64String) => {
-    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-    const raw = atob(base64);
-    const arr = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
-    return arr;
-  };
-  const subscribe = async () => {
-    if (Notification.permission !== 'granted') {
-      setStatus('Activa el permiso de notificaciones en el navegador para recibir avisos.');
-      return false;
-    }
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      const existing = await reg.pushManager.getSubscription();
-      const sub = existing || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
-      const csrf = await getCsrf().catch(() => '');
-      const body = sub.toJSON ? sub.toJSON() : { endpoint: sub.endpoint, keys: { p256dh: '', auth: '' } };
-      const res = await fetch('/api/5k-verde/me/web-push-subscription', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
-        body: JSON.stringify({ subscription: body }),
-      });
-      if (!res.ok) { setStatus('No se pudo guardar la suscripción.'); return false; }
-      setStatus('Notificaciones activadas en este navegador.');
-      try { localStorage.setItem('fkv_web_push_sub', sub.endpoint || ''); } catch {}
-      return true;
-    } catch {
-      setStatus('No se pudieron activar las notificaciones en este navegador.');
-      return false;
-    }
-  };
   if (btn) btn.addEventListener('click', async () => {
     if (!('Notification' in window)) return;
     if (Notification.permission === 'default') {
       try { await Notification.requestPermission(); } catch {}
     }
-    await subscribe();
+    await subscribeWebPush(publicKey, setStatus);
   });
-  if (Notification.permission === 'granted') void subscribe();
+  if (Notification.permission === 'granted') void subscribeWebPush(publicKey, setStatus);
 }
 try { void initWebPush(); } catch {}
+
+const PUSH_PROMPT_DISMISS_KEY = 'fkv_push_prompt_dismissed';
+async function maybeShowWebPushPrompt() {
+  if (nativeAppPlatform()) return;
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+  if (Notification.permission !== 'default') return;
+  if (document.getElementById('vk-push-prompt')) return;
+  try { if (localStorage.getItem(PUSH_PROMPT_DISMISS_KEY) === '1') return; } catch {}
+  let user = currentUser;
+  if (!user) { try { await fetchCurrentUser(); } catch {} user = currentUser; }
+  if (!user || user.pushNotificationsDisabled) return;
+  const publicKey = await getWebPushPublicKey();
+  if (!publicKey) return;
+  const main = document.querySelector('main.vk-main') || document.body;
+  const el = document.createElement('section');
+  el.id = 'vk-push-prompt';
+  el.className = 'vk-card vk-push-prompt';
+  el.setAttribute('role', 'region');
+  el.setAttribute('aria-label', 'Activar notificaciones');
+  el.innerHTML = '<div class="vk-push-prompt-text"><strong>Recibe avisos de quedadas</strong><p class="vk-help">Cambios de estado, voluntariado e hitos. Puedes desactivarlo cuando quieras.</p></div><div class="vk-actions"><button type="button" class="vk-btn vk-btn-primary vk-btn--sm" data-push-prompt-enable>Activar avisos</button><button type="button" class="vk-btn vk-btn--sm" data-push-prompt-dismiss>Ahora no</button></div>';
+  const dismiss = () => {
+    try { localStorage.setItem(PUSH_PROMPT_DISMISS_KEY, '1'); } catch {}
+    try { el.remove(); } catch {}
+  };
+  el.querySelector('[data-push-prompt-dismiss]')?.addEventListener('click', dismiss);
+  el.querySelector('[data-push-prompt-enable]')?.addEventListener('click', async (ev) => {
+    const b = ev.currentTarget;
+    if (b) b.disabled = true;
+    try {
+      if (Notification.permission === 'default') {
+        try { await Notification.requestPermission(); } catch {}
+      }
+      if (Notification.permission === 'granted') {
+        const ok = await subscribeWebPush(publicKey);
+        toast(ok ? 'Notificaciones activadas.' : 'No se pudieron activar las notificaciones.');
+        if (ok) { dismiss(); return; }
+      } else {
+        toast('Puedes activarlas cuando quieras en Mi perfil.');
+        dismiss();
+        return;
+      }
+    } catch { /* ignore */ }
+    if (b) b.disabled = false;
+  });
+  main.prepend(el);
+}
 
 async function initPushPreferences() {
   const toggle = $('push-pref-toggle');
