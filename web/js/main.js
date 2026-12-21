@@ -3,7 +3,7 @@ import { qrSvgDataUrl, qrPngDataUrl } from './qr.js';
 import { geojsonToLatLngs, parseGpxTrack, decodePolyline, cumulativeDistances, pointAtDistance, haversineMeters } from './course-track.js';
 import { buildSimulatedFinishers, SIMULATED_FINISHER_COUNT, SIMULATED_RUNNER_RANGE } from './simulate-event.js';
 import { parseTimeInput, arrivalSplitSeconds, linkArrivalToRunner } from './field-timing.js';
-export const WEB_VERSION = '1.3.6';
+export const WEB_VERSION = '1.3.7';
 const _nativeAppInfo = (typeof window !== 'undefined' && window.__FIVEK_APP_INFO__ && typeof window.__FIVEK_APP_INFO__ === 'object') ? window.__FIVEK_APP_INFO__ : null;
 // Native Android shell injects its real APK version; browsers use the web build version.
 export const APP_VERSION = String(_nativeAppInfo?.version || WEB_VERSION);
@@ -5467,8 +5467,20 @@ function renderEventSetup(d) {
       input.classList.toggle('is-invalid', !!text);
       input.setAttribute('aria-invalid', text ? 'true' : 'false');
     }
-    if (accept) accept.disabled = !!text;
-    if (msg && (text || msg.textContent.startsWith('La edición'))) msg.textContent = '';
+    if (accept) {
+      accept.disabled = !!text;
+      if (text) {
+        accept.title = text;
+        accept.setAttribute('aria-describedby', 'event-setup-msg');
+      } else {
+        accept.removeAttribute('title');
+        accept.removeAttribute('aria-describedby');
+      }
+    }
+    if (msg) {
+      if (text) msg.textContent = `No se puede guardar: ${text}`;
+      else if (msg.textContent.startsWith('No se puede guardar:')) msg.textContent = '';
+    }
   };
   const setEditionDisplay = (edition, existing = []) => {
     const display = $('draft-edition-display');
