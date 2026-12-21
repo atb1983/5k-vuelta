@@ -6613,7 +6613,7 @@ function renderAdminPublishSummary() {
       const hasOriginalData = !!(d.submittedSnapshot || Array.isArray(d.finishersOriginal) || Array.isArray(d.volunteersOriginal));
       const isSavedVersion = !!(d.submittedSnapshot || d.publishedAt || d.lastSyncedAt || d.submittedForReviewAt || d.importedFrom);
       const hasSnap = hasOriginalData && isSavedVersion;
-      const canDiscard = !d.publishedAt && !d.importedFrom && !!(d.lastSyncedAt || d.submittedForReviewAt || d.pendingReview);
+      const canDiscard = !d.publishedAt && !!(d.lastSyncedAt || d.submittedForReviewAt || d.pendingReview || d.importedFrom);
       const menu = `<details class="vk-draft-menu" id="admin-draft-actions-menu">
         <summary class="vk-btn vk-btn--sm" aria-label="Más acciones" title="Más acciones">⋯</summary>
         <div class="vk-draft-menu-popover">
