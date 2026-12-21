@@ -5514,7 +5514,7 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-page-home .vk-planner-chip:hover { transform: none; }
 .vk-planner-detail { display: grid; gap: .35rem; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
 .vk-planner-chip.is-selected { background: var(--surface); border-color: var(--text); }
-.vk-planner-legend { display: flex; flex-wrap: wrap; gap: .75rem; margin: .25rem 0 0; font-size: .75rem; color: var(--muted); }
+.vk-planner-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: .25rem 0 0; font-size: .75rem; color: var(--muted); }
 .vk-planner-legend-item::before { content: ''; display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .35rem; vertical-align: middle; }
 .vk-planner-legend-item--plan::before { background: var(--brand); }
 .vk-planner-legend-item--volunteer::before { background: var(--sky, #2563eb); }
