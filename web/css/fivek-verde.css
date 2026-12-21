@@ -5484,6 +5484,11 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 }
 .vk-page-home .vk-planner-detail { border-radius: 14px; }
 
+/* Fallback: dark theme if theme-init.js fails to load */
+html:not([data-theme]) { color-scheme: dark; }
+html:not([data-theme]) body { background: #0f1713; color: #e7f1ea; }
+html:not([data-theme]) .vk-card, html:not([data-theme]) .vk-auth-card { background: #16211b; border-color: #294136; color: #e7f1ea; }
+
 /* Page loader (admin) */
 .vk-page-loader {
   position: fixed;
