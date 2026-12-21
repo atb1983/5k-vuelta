@@ -1731,6 +1731,41 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  const adminPushSchema = z.object({
+    title: z.string().trim().min(1).max(120),
+    body: z.string().trim().min(1).max(500),
+    url: z.string().trim().max(300).optional().default('/'),
+  });
+  router.post('/admin/notify-push', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = adminPushSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const tokens = await pushTokensRepo.listAll();
+      const list = (tokens || []).map((t) => t.token).filter(Boolean);
+      if (!list.length) return res.json({ ok: true, sent: 0, failed: 0, devices: 0 });
+      const url = String(parsed.data.url || '/').trim() || '/';
+      const result = await sendPush(list, { title: parsed.data.title, body: parsed.data.body, data: { url, type: 'admin' } }, { env: deps.env || process.env });
+      if (result?.invalidTokens?.length) await pushTokensRepo.deleteByTokens(result.invalidTokens).catch(() => {});
+      if (result?.error === 'FCM_TOKEN_FAILED' || (result?.skipped && list.length)) {
+        return res.status(503).json({ ok: false, error: 'PUSH_NOT_CONFIGURED' });
+      }
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'admin.notify_push',
+          targetType: 'push',
+          summary: `Admin sent push notification to ${result?.sent ?? 0} device(s)`,
+          metadata: { sent: result?.sent ?? 0, failed: result?.failed ?? 0, devices: list.length },
+        });
+      } catch { /* ignore */ }
+      return res.json({ ok: true, sent: result?.sent ?? 0, failed: result?.failed ?? 0, devices: list.length });
+    } catch {
+      logFiveKEvent('admin.notify_push_failed', { code: 'PUSH_SEND_FAILED' });
+      return res.status(500).json({ ok: false, error: 'PUSH_SEND_FAILED' });
+    }
+  });
+
   router.get('/admin/backup', requireAdminFieldAuth, adminReadLimit, async (_req, res) => {
     try {
       const db = getFiveKDb();

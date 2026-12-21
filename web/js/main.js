@@ -10328,6 +10328,50 @@ function bindField() {
   $('field-access-role')?.addEventListener('change', () => { void refreshFieldAccessStatus(); });
   void refreshFieldAccessStatus();
 
+  const pushSendBtn = $('admin-push-send');
+  if (pushSendBtn) {
+    pushSendBtn.addEventListener('click', async () => {
+      const msg = $('admin-push-msg');
+      const title = String($('admin-push-title')?.value || '').trim();
+      const body = String($('admin-push-body')?.value || '').trim();
+      const url = String($('admin-push-url')?.value || '/').trim() || '/';
+      if (!title || !body) { if (msg) msg.textContent = 'Escribe un título y un mensaje.'; return; }
+      const ok = await showDialog({
+        title: 'Enviar notificación push',
+        message: 'Se enviará a todos los dispositivos suscritos. ¿Continuar?',
+        details: [`Título: ${title}`, `Mensaje: ${body}`],
+        confirmText: 'Enviar',
+        cancelText: 'Cancelar',
+      });
+      if (!ok) return;
+      try {
+        pushSendBtn.disabled = true;
+        if (msg) msg.textContent = 'Enviando…';
+        const csrf = await getCsrf();
+        const res = await fetch('/api/5k-verde/admin/notify-push', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+          body: JSON.stringify({ title, body, url }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401 || data.error === 'UNAUTHORIZED') { setFieldToken('', ''); if (msg) msg.textContent = 'Sesión caducada.'; return; }
+        if (!res.ok) {
+          if (msg) msg.textContent = data.error === 'PUSH_NOT_CONFIGURED'
+            ? 'Las notificaciones push no están configuradas en el servidor.'
+            : 'No se pudo enviar la notificación.';
+          return;
+        }
+        if (msg) msg.textContent = data.devices ? `Enviada: ${data.sent ?? 0} de ${data.devices} dispositivo(s).` : 'No hay dispositivos suscritos.';
+        toast('Notificación enviada.');
+      } catch {
+        if (msg) msg.textContent = 'No se pudo enviar la notificación.';
+      } finally {
+        pushSendBtn.disabled = false;
+      }
+    });
+  }
+
   const backupBtn = $('backup-download-btn');
   if (backupBtn) {
     backupBtn.addEventListener('click', async () => {
