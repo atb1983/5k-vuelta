@@ -3,7 +3,7 @@ import { qrSvgDataUrl, qrPngDataUrl } from './qr.js';
 import { geojsonToLatLngs, parseGpxTrack, decodePolyline, cumulativeDistances, pointAtDistance, haversineMeters } from './course-track.js';
 import { buildSimulatedFinishers, SIMULATED_FINISHER_COUNT, SIMULATED_RUNNER_RANGE } from './simulate-event.js';
 import { parseTimeInput, arrivalSplitSeconds, linkArrivalToRunner } from './field-timing.js';
-export const WEB_VERSION = '1.3.3';
+export const WEB_VERSION = '1.3.4';
 const _nativeAppInfo = (typeof window !== 'undefined' && window.__FIVEK_APP_INFO__ && typeof window.__FIVEK_APP_INFO__ === 'object') ? window.__FIVEK_APP_INFO__ : null;
 // Native Android shell injects its real APK version; browsers use the web build version.
 export const APP_VERSION = String(_nativeAppInfo?.version || WEB_VERSION);
@@ -5023,11 +5023,14 @@ function setFieldSubTab(tab, { persist = true } = {}) {
   if (setupCard && setupToggle) {
     const dNow = loadDraft();
     const submittedNow = isDraftSubmitted(dNow) && !dNow.publishedAt;
-    let collapsed = !submittedNow && (active === 'timer' || active === 'arrivals' || active === 'volunteers' || active === 'publish');
-    try {
-      const saved = localStorage.getItem('fkv_event_setup_collapsed');
-      if (saved === '1' || saved === '0') collapsed = saved === '1';
-    } catch {}
+    const publishedNow = !!dNow.publishedAt && !dNow.pendingReview;
+    let collapsed = !submittedNow && !publishedNow && (active === 'timer' || active === 'arrivals' || active === 'volunteers' || active === 'publish');
+    if (!publishedNow) {
+      try {
+        const saved = localStorage.getItem('fkv_event_setup_collapsed');
+        if (saved === '1' || saved === '0') collapsed = saved === '1';
+      } catch {}
+    }
     setupCard.classList.toggle('is-collapsed', collapsed);
     setupToggle.hidden = submittedNow;
     setupToggle.setAttribute('aria-expanded', String(!collapsed));
@@ -5115,10 +5118,12 @@ function applyEventMode(d) {
     const activeSub = (() => { try { return localStorage.getItem(FIELD_SUBTAB_KEY) || 'timer'; } catch { return 'timer'; } })();
     const autoCollapsed = !published && !submittedPending && !!d.eventConfirmed && (activeSub === 'timer' || activeSub === 'arrivals' || activeSub === 'volunteers' || activeSub === 'publish');
     let collapsed = autoCollapsed;
-    try {
-      const saved = localStorage.getItem('fkv_event_setup_collapsed');
-      if (saved === '1' || saved === '0') collapsed = saved === '1';
-    } catch {}
+    if (!published) {
+      try {
+        const saved = localStorage.getItem('fkv_event_setup_collapsed');
+        if (saved === '1' || saved === '0') collapsed = saved === '1';
+      } catch {}
+    }
     toggle.hidden = submittedPending;
     const h2 = summaryWrap.querySelector('h2.vk-section-title');
     if (h2) h2.hidden = !submittedPending;
