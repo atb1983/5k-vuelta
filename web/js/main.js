@@ -1192,6 +1192,9 @@ async function showHomeEventCancelledBanner(slug) {
       if (data?.status?.state === 'cancelled') { cancelledDate = d; cancelledMsg = String(data.status.message || '').trim(); break; }
     } catch {}
   }
+  if (cancelledDate && readHomeStatusDismissed().has(`event:${slug}:${cancelledDate}`)) {
+    homeStatus.hidden = true; homeStatus.innerHTML = ''; return;
+  }
   if (cancelledDate) {
     const catalog = await loadCourseCatalog().catch(() => []);
     const courseName = catalog.find((c) => c.slug === slug)?.name || slug;
@@ -1209,11 +1212,27 @@ async function showHomeEventCancelledBanner(slug) {
     homeStatus.hidden = false;
     homeStatus.setAttribute('role', 'status');
     homeStatus.className = `vk-card vk-status vk-home-status-banner ${courseStatusClass('cancelled')}`;
-    homeStatus.innerHTML = `<span class="vk-icon-badge vk-home-status-banner-icon" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/><path d="M15 9l-6 6"/><path d="M9 9l6 6"/></svg></span><div class="vk-home-status-banner-copy"><p class="vk-eyebrow">Aviso importante</p><h2>Quedada cancelada</h2><p>${esc(cancelledMsg || fallback)}</p><p class="vk-help vk-u-53">${esc(`Curso: ${courseName} · Fecha: ${dateLabel}${roleText ? ' · Rol: ' + roleText : ''}`)}. Revisa las noticias para más detalles.</p></div><div class="vk-home-status-banner-actions"><a class="vk-btn vk-btn--sm" href="/news/">Más información</a></div>`;
+    homeStatus.innerHTML = `<span class="vk-icon-badge vk-home-status-banner-icon" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/><path d="M15 9l-6 6"/><path d="M9 9l6 6"/></svg></span><div class="vk-home-status-banner-copy"><p class="vk-eyebrow">Aviso importante</p><h2>Quedada cancelada</h2><p>${esc(cancelledMsg || fallback)}</p><p class="vk-help vk-u-53">${esc(`Curso: ${courseName} · Fecha: ${dateLabel}${roleText ? ' · Rol: ' + roleText : ''}`)}. Revisa las noticias para más detalles.</p></div><div class="vk-home-status-banner-actions"><a class="vk-btn vk-btn--sm" href="/news/">Más información</a><button type="button" class="vk-btn vk-btn--sm vk-home-status-dismiss" data-dismiss-key="event:${slug}:${cancelledDate}" aria-label="Cerrar aviso">Entendido</button></div>`;
   } else {
     homeStatus.hidden = true; homeStatus.innerHTML = '';
   }
 }
+
+const HOME_STATUS_DISMISS_KEY = 'vk_home_status_dismissed';
+function readHomeStatusDismissed() { try { return new Set(JSON.parse(localStorage.getItem(HOME_STATUS_DISMISS_KEY) || '[]')); } catch { return new Set(); } }
+function writeHomeStatusDismissed(set) { try { localStorage.setItem(HOME_STATUS_DISMISS_KEY, JSON.stringify([...set])); } catch {} }
+
+document.addEventListener('click', (e) => {
+  const btn = e.target && e.target.closest ? e.target.closest('.vk-home-status-dismiss') : null;
+  if (!btn) return;
+  const key = btn.getAttribute('data-dismiss-key');
+  if (!key) return;
+  const set = readHomeStatusDismissed();
+  set.add(key);
+  writeHomeStatusDismissed(set);
+  const banner = document.getElementById('home-status');
+  if (banner) { banner.hidden = true; banner.innerHTML = ''; }
+});
 
 async function loadHome() {
   const summaryEl = $('summary-counters');
@@ -1233,7 +1252,10 @@ async function loadHome() {
       renderHomeUpdates(updatesEl, homeNews, st, slug);
       if (homeStatus) {
         const newsHref = `/news/`;
-        if (['cancelled', 'warning', 'ongoing'].includes(st.state)) {
+        const courseDismissKey = `course:${slug}:${st.state}:${st.message || ''}`;
+        if (readHomeStatusDismissed().has(courseDismissKey)) {
+          homeStatus.hidden = true; homeStatus.innerHTML = '';
+        } else if (['cancelled', 'warning', 'ongoing'].includes(st.state)) {
           const cancelled = st.state === 'cancelled';
           const warning = st.state === 'warning';
           const icon = cancelled
@@ -1249,7 +1271,7 @@ async function loadHome() {
           homeStatus.hidden = false;
           homeStatus.setAttribute('role', 'status');
           homeStatus.className = `vk-card vk-status vk-home-status-banner ${courseStatusClass(st.state)}`;
-          homeStatus.innerHTML = `<span class="vk-icon-badge vk-home-status-banner-icon" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24">${icon}</svg></span><div class="vk-home-status-banner-copy"><p class="vk-eyebrow">${eyebrow}</p><h2>${title}</h2><p>${esc(st.message || fallback)}</p>${extraWarn}</div><div class="vk-home-status-banner-actions"><a class="vk-btn vk-btn--sm${cancelled ? '' : ' vk-btn-primary'}" href="${newsHref}">${cancelled ? 'Más información' : 'Ver noticias'}</a></div>`;
+          homeStatus.innerHTML = `<span class="vk-icon-badge vk-home-status-banner-icon" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24">${icon}</svg></span><div class="vk-home-status-banner-copy"><p class="vk-eyebrow">${eyebrow}</p><h2>${title}</h2><p>${esc(st.message || fallback)}</p>${extraWarn}</div><div class="vk-home-status-banner-actions"><a class="vk-btn vk-btn--sm${cancelled ? '' : ' vk-btn-primary'}" href="${newsHref}">${cancelled ? 'Más información' : 'Ver noticias'}</a><button type="button" class="vk-btn vk-btn--sm vk-home-status-dismiss" data-dismiss-key="${esc(courseDismissKey)}" aria-label="Cerrar aviso">Entendido</button></div>`;
           } else {
     await showHomeEventCancelledBanner(slug);
   }
