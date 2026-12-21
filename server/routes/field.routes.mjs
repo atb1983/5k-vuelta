@@ -1819,12 +1819,11 @@ export function createFieldRoutes(deps = {}) {
       const env = deps.env || process.env;
       let sent = 0;
       let failed = 0;
+      let androidError = '';
       if (list.length) {
         const result = await sendPush(list, { title: parsed.data.title, body: parsed.data.body, data: { url, type: 'admin' } }, { env });
         if (result?.invalidTokens?.length) await pushTokensRepo.deleteByTokens(result.invalidTokens).catch(() => {});
-        if (result?.error === 'FCM_TOKEN_FAILED' || (result?.skipped && list.length)) {
-          return res.status(503).json({ ok: false, error: 'PUSH_NOT_CONFIGURED' });
-        }
+        if (result?.error === 'FCM_TOKEN_FAILED' || (result?.skipped && list.length)) androidError = 'PUSH_NOT_CONFIGURED';
         sent += result?.sent ?? 0;
         failed += result?.failed ?? 0;
       }
@@ -1833,6 +1832,9 @@ export function createFieldRoutes(deps = {}) {
         if (wresult?.invalidEndpoints?.length) await webPushSubsRepo.deleteByEndpoints(wresult.invalidEndpoints).catch(() => {});
         sent += wresult?.sent ?? 0;
         failed += wresult?.failed ?? 0;
+      }
+      if (androidError === 'PUSH_NOT_CONFIGURED' && sent === 0) {
+        return res.status(503).json({ ok: false, error: 'PUSH_NOT_CONFIGURED' });
       }
       const devices = list.length + webSubs.length;
       const audienceLabel = parsed.data.audience === 'user' ? `user ${parsed.data.user.includes('@') ? maskEmail(parsed.data.user) : parsed.data.user}`
