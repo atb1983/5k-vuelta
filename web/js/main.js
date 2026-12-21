@@ -3635,6 +3635,7 @@ async function loadAdminCourseSummary(force = false) {
 
     const status = String(statusData?.status?.state || 'normal');
     const statusText = status === 'cancelled' ? 'Cancelada' : status === 'warning' ? 'Aviso' : status === 'ongoing' ? 'En curso' : 'Normal';
+    const nextStatusClass = status === 'cancelled' ? ' is-danger' : (status === 'warning' || status === 'ongoing' ? ' is-warn' : '');
 
     const events = Array.isArray(pubData?.results) ? pubData.results : [];
     const pendingEvents = (pendingRes?.status >= 200 && pendingRes?.status < 300 && Array.isArray(pendingRes?.data?.events)) ? pendingRes.data.events : [];
@@ -3658,7 +3659,7 @@ async function loadAdminCourseSummary(force = false) {
     const goingCount = plannedCount;
     const goingClass = goingCount === 0 ? (urgent ? ' is-danger' : ' is-warn') : '';
     host.innerHTML = `
-      <div class="vk-admin-course-summary-item">
+      <div class="vk-admin-course-summary-item${nextStatusClass}">
         <span class="vk-admin-course-summary-label">Próxima quedada</span>
         <span class="vk-admin-course-summary-value">${esc(fmtDateWithWeekday(nextDate))}</span>
         <span class="vk-admin-course-summary-sub">Estado: ${esc(statusText)}</span>
@@ -10998,13 +10999,13 @@ function initPlanner() {
         <span class="vk-planner-day">${esc(wd)}</span>
         <span class="vk-planner-num">${d.getDate()}</span>
         <span class="vk-planner-mon">${esc(mon)}</span>
-        ${(() => { const base = courseCancelled ? 'Cancelada' : isDone ? 'Realizada' : pendingVol ? `Pendiente${flag ? ` · ${flag}` : ''}` : volunteer ? `Voluntario${flag ? ` · ${flag}` : ''}` : (on || plannedSet.has(iso) || otherPlannedKeys.includes(iso) ? `Correr${flag ? ` · ${flag}` : ''}` : flag); const text = base ? (selected ? `${base} · Seleccionado` : base) : (selected ? 'Seleccionado' : ''); return text ? `<span class="vk-planner-flag${selected ? ' vk-planner-flag--selected' : ''}">${esc(text)}</span>` : ''; })()}
+        ${(() => { const eventCancelled = st.state === 'cancelled'; const base = courseCancelled ? 'Cancelada' : eventCancelled ? (isDone ? 'Cancelada · Realizada' : 'Cancelada') : isDone ? 'Realizada' : pendingVol ? `Pendiente${flag ? ` · ${flag}` : ''}` : volunteer ? `Voluntario${flag ? ` · ${flag}` : ''}` : (on || plannedSet.has(iso) || otherPlannedKeys.includes(iso) ? `Correr${flag ? ` · ${flag}` : ''}` : flag); const text = base ? (selected ? `${base} · Seleccionado` : base) : (selected ? 'Seleccionado' : ''); return text ? `<span class="vk-planner-flag${selected ? ' vk-planner-flag--selected' : ''}">${esc(text)}</span>` : ''; })()}
         ${isDone ? (volunteer ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--volunteer" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>` : (plannedSet.has(iso) ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--run" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg></span>` : '')) : (volunteer ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--volunteer" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>` : (on ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--run" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg></span>` : ''))}
       </button>`;
     }).join('');
     // Volunteer dates show in the volunteer card, so leave them out of the running plan.
-    const plannedFuture = [...new Set([...planned, ...otherPlannedKeys])].filter((iso) => iso >= todayIso && !isVolunteerDate(iso) && !state.doneDates.has(iso)).sort();
-    const volunteerFuture = dates.filter((iso) => iso >= todayIso && isVolunteerDate(iso) && !state.doneDates.has(iso));
+    const plannedFuture = [...new Set([...planned, ...otherPlannedKeys])].filter((iso) => iso >= todayIso && !isVolunteerDate(iso) && !state.doneDates.has(iso) && effectiveStatus(iso).state !== 'cancelled' && state.courseState?.state !== 'cancelled').sort();
+    const volunteerFuture = dates.filter((iso) => iso >= todayIso && isVolunteerDate(iso) && !state.doneDates.has(iso) && effectiveStatus(iso).state !== 'cancelled' && state.courseState?.state !== 'cancelled');
     const courseSlot = $('home-agenda-course');
     if (courseSlot && (state.catalog.length || !state.loading)) {
       renderAgendaCourseControl({ catalog: state.catalog, courseSlug: state.courseSlug, courseName: state.course.name });
@@ -11146,7 +11147,7 @@ function initPlanner() {
     renderAgendaCourseControl({ catalog: state.catalog, courseSlug, courseName: state.course.name });
     const chipIsos = upcomingSaturdays(shownCount).map(isoDate);
     const plannedIsos = readPlanner().filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso));
-    const need = [...new Set([...chipIsos, ...plannedIsos])].filter((iso) => !state.statuses[iso]);
+    const need = [...new Set([...chipIsos, ...plannedIsos])];
     await Promise.all([
       fetchJson(`/api/5k-verde/course/${encodeURIComponent(courseSlug)}`).then((data) => {
         const cfg = data.course || {};
@@ -12090,8 +12091,9 @@ async function initVolunteerRequest() {
       const isDone = doneDates.has(d);
       const isSelected = selected.has(d) && !blocked && !cancelled && !isDone;
       const flags = [];
+      if (cancelled) flags.push('Cancelada');
       if (isDone) flags.push('Realizada');
-      else {
+      if (!cancelled && !isDone) {
         if (running) flags.push('Corriendo');
         else if (assigned) flags.push('Asignado');
         else if (conflictVolunteer) flags.push('Voluntario');
