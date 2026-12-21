@@ -12057,9 +12057,10 @@ async function initVolunteerRequest() {
             <ul class="vk-volunteer-status-list">${items.map((r) => {
               const label = r.assigned ? 'Asignado' : (r.mine === 'accepted' ? 'Eliminada por el equipo' : r.mine === 'declined' ? 'Rechazada' : 'Pendiente');
               const badgeClass = r.assigned ? '' : (r.mine === 'accepted' ? ' vk-badge--warning' : r.mine === 'declined' ? ' vk-badge--danger' : r.mine === 'pending' ? ' vk-badge--pending' : '');
-              const canCancel = !!r.mine && r.mine !== 'accepted' && !r.assigned;
+              const canCancel = !!r.mine && r.mine === 'pending' && !r.assigned;
               const isRemoved = !r.assigned && r.mine === 'accepted';
-              const needsContact = !!r.assigned || isRemoved;
+              const isDeclined = !r.assigned && r.mine === 'declined';
+              const needsContact = !!r.assigned || isRemoved || isDeclined;
               const contactEmail = String(window.__vkContactEmail || '').trim();
               const contactHref = contactEmail ? `mailto:${encodeURIComponent(contactEmail)}` : '/contact';
               const contact = needsContact ? `<span class="vk-help">${isRemoved ? '¿Tienes dudas?' : '¿No puedes venir?'}</span> <a class="vk-btn vk-btn--sm" data-contact-mailto="1" href="${esc(contactHref)}">Contactar con la organización</a>` : '';
