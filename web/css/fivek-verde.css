@@ -3230,8 +3230,8 @@ html[data-auth="user"] .vk-nav-more-panel a[aria-current="page"] { box-shadow: n
       "counters counters";
   }
 }
-.vk-home-personal .vk-home-stats { gap: 0; margin: .7rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: .4rem 0; }
-.vk-home-personal .vk-home-stat { border: 0; border-radius: 0; background: transparent; padding: .15rem .55rem; border-right: 1px solid var(--line); }
+.vk-home-personal .vk-home-stats { gap: 0; margin: .4rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: .2rem 0; }
+.vk-home-personal .vk-home-stat { border: 0; border-radius: 0; background: transparent; padding: .1rem .45rem; border-right: 1px solid var(--line); }
 .vk-home-personal .vk-home-stat:last-child { border-right: 0; }
 .vk-home-personal .vk-home-stat:hover { transform: none; background: var(--surface-2); border-radius: 8px; }
 .vk-home-personal .vk-latest-card { border-color: var(--line); box-shadow: none; }
