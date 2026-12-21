@@ -1918,7 +1918,7 @@ export function createFieldRoutes(deps = {}) {
   });
   async function adminPushRecipientIds(data) {
     if (data.audience === 'user') {
-      const raw = String(data.user || '').trim().toLowerCase();
+      const raw = String(data.user || '').trim().toLowerCase().replace(/^@+/, '');
       if (!raw) return [];
       const user = raw.includes('@') ? await usersRepo.findByEmail(raw) : await usersRepo.findByNormalizedRunnerId(raw);
       return user?.normalizedRunnerId ? [user.normalizedRunnerId] : [];
