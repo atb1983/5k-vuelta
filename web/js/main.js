@@ -4732,11 +4732,16 @@ async function renderDraftDatePicker() {
   let rosterByDate = new Map();
   let statusByDate = new Map();
   let doneDates = new Set();
+  let attendanceByDate = new Map();
   try {
-    const [rosterData, resultsData] = await Promise.all([
+    const reqs = [
       fetchJson(`/api/5k-verde/volunteer-roster?courseSlug=${encodeURIComponent(course)}`),
       fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(course)}`),
-    ]);
+    ];
+    if (isAdminField() || isRaceDirectorField()) {
+      reqs.push(fetchJson(`/api/5k-verde/admin/attendance/counts?courseSlug=${encodeURIComponent(course)}&dates=${encodeURIComponent(uniqDates.join(','))}`, { credentials: 'same-origin' }).catch(() => ({})));
+    }
+    const [rosterData, resultsData, attendanceData] = await Promise.all(reqs);
     if (req !== _draftDatePickerReq) return;
     const rd = Array.isArray(rosterData?.dates) ? rosterData.dates : [];
     for (const item of rd) {
@@ -4749,6 +4754,8 @@ async function renderDraftDatePicker() {
       const key = String(ev?.date || '').slice(0, 10);
       if (key) doneDates.add(key);
     }
+    const counts = (attendanceData && typeof attendanceData.counts === 'object' && attendanceData.counts) ? attendanceData.counts : {};
+    for (const [k, v] of Object.entries(counts)) attendanceByDate.set(String(k).slice(0, 10), Number(v) || 0);
   } catch {
     // fallback: at least try roster
     try {
@@ -4808,6 +4815,8 @@ async function renderDraftDatePicker() {
     else if (date === nextSat) metaParts.push(`<span class="vk-date-pill is-ok">Próxima</span>`);
     if (statusLabel) metaParts.push(`<span class="vk-date-pill ${statusClass}">${esc(statusLabel)}</span>`);
     metaParts.push(`<span class="vk-date-pill ${volCount ? 'is-ok' : ''}">${volCount ? `${volCount} voluntario${volCount===1?'':'s'}` : 'Sin voluntarios'}</span>`);
+    const expected = attendanceByDate.get(date);
+    if (typeof expected === 'number' && expected > 0) metaParts.push(`<span class="vk-date-pill is-ok">${expected} participante${expected===1?'':'s'} previsto${expected===1?'':'s'}</span>`);
     const detail = names ? `<span class="vk-date-picker-names">${names}${more}</span>` : '';
     const warning = (st.state === 'warning' || st.state === 'cancelled') && st.message ? `<span class="vk-date-picker-warning">${esc(st.message)}</span>` : '';
     return `<button type="button" class="vk-date-pick ${isSelected ? 'is-selected' : ''} ${statusClass} ${isDone ? 'is-done' : ''}" data-pick-date="${esc(date)}">
