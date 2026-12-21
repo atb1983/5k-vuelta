@@ -2667,7 +2667,7 @@ function renderVolunteerRequestAnswerBanner(requests) {
     const removed = accepted && !isAssigned;
     const note = r.reviewNote ? ` ${esc(r.reviewNote)}` : '';
     const label = removed ? 'Eliminada por el equipo' : accepted ? 'Aceptada' : 'Rechazada';
-    const badgeClass = removed ? ' vk-badge--warning' : accepted ? '' : ' vk-badge--danger';
+    const badgeClass = removed ? ' vk-badge--danger' : accepted ? '' : ' vk-badge--danger';
     return `<li class="vk-volunteer-answer-item"><span class="vk-volunteer-answer-date">${esc(dateLabel)}</span><span class="vk-volunteer-answer-badges"><span class="vk-badge${badgeClass}">${esc(label)}</span>${note}</span><button type="button" class="vk-btn vk-profile-banner-close" data-dismiss-id="${esc(String(r.id))}" data-dismiss-status="${esc(String(r.status))}" aria-label="Cerrar aviso" title="Cerrar aviso"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></li>`;
   }).join('');
   el.innerHTML = `<div class="vk-volunteer-answer-head"><strong>Solicitudes de voluntariado respondidas</strong></div><ul class="vk-volunteer-answer-list">${items}</ul>`;
@@ -12130,7 +12130,7 @@ async function initVolunteerRequest() {
             <p class="vk-volunteer-status-title"><strong>Tu estado por quedada</strong></p>
             <ul class="vk-volunteer-status-list">${items.map((r) => {
               const label = r.assigned ? 'Asignado' : (r.mine === 'accepted' ? 'Eliminada por el equipo' : r.mine === 'declined' ? 'Rechazada' : 'Pendiente');
-              const badgeClass = r.assigned ? '' : (r.mine === 'accepted' ? ' vk-badge--warning' : r.mine === 'declined' ? ' vk-badge--danger' : r.mine === 'pending' ? ' vk-badge--pending' : '');
+              const badgeClass = r.assigned ? '' : (r.mine === 'accepted' ? ' vk-badge--danger' : r.mine === 'declined' ? ' vk-badge--danger' : r.mine === 'pending' ? ' vk-badge--pending' : '');
               const canCancel = !!r.mine && r.mine === 'pending' && !r.assigned;
               const isRemoved = !r.assigned && r.mine === 'accepted';
               const isDeclined = !r.assigned && r.mine === 'declined';
