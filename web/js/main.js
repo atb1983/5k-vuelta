@@ -10964,6 +10964,10 @@ function initPlanner() {
       courseSlot.innerHTML = '';
     }
     const planCount = plannedFuture.length + volunteerFuture.length;
+    const planParts = [];
+    if (plannedFuture.length) planParts.push(`${plannedFuture.length} corriendo`);
+    if (volunteerFuture.length) planParts.push(`${volunteerFuture.length} voluntario${volunteerFuture.length === 1 ? '' : 's'}`);
+    const planBadgeText = planParts.length ? planParts.join(' · ') : '';
     const st = viewIso ? effectiveStatus(viewIso) : { state: 'normal', message: '' };
     const pendingVol = viewIso ? pendingVolunteerInfo(viewIso) : null;
     const volunteerAssigned = viewIso ? isVolunteerAssignedDate(viewIso) : false;
@@ -11043,7 +11047,7 @@ function initPlanner() {
           <p class="vk-eyebrow">¿Te animas?</p>
           <h3 id="planner-title" class="vk-section-title">¿Te vienes a la próxima?</h3>
         </div>
-        ${planCount ? `<div class="vk-planner-head-actions"><span class="vk-badge vk-planner-count">${planCount} en tu agenda</span></div>` : ''}
+        ${planBadgeText ? `<div class="vk-planner-head-actions"><span class="vk-badge vk-planner-count">${planBadgeText}</span></div>` : ''}
       </div>
       <p class="vk-help vk-planner-hint">Toca un sábado para ver los detalles. Desde ahí puedes apuntarte o quitar la fecha de tu agenda.</p>
       <div class="vk-planner-legend" aria-hidden="true"><span class="vk-planner-legend-item vk-planner-legend-item--plan">En tu plan</span><span class="vk-planner-legend-item vk-planner-legend-item--volunteer">Voluntario</span></div>
