@@ -4656,7 +4656,8 @@ function applyEventMode(d) {
       const statusPill = (d.pendingReview || d.lastSyncedAt)
         ? `<span class="vk-recap-pill is-warn">${esc(d.pendingReview ? 'Pendiente de revisión' : 'Enviado')}</span>`
         : '';
-      text.innerHTML = `<span class="vk-event-main">${esc(d.locationName || '5K La Vuelta Verde')}${esc(distance)} · Edición #${esc(d.editionNumber || 1)} · ${esc(fmtDateWithWeekday(d.date))}</span>${statusPill}${renderEventRecapHtml(d)}${notesHtml}`;
+      const recapInner = renderEventRecapHtml(d).replace(/^<span class="vk-event-recap">/, '').replace(/<\/span>$/, '');
+      text.innerHTML = `<span class="vk-event-main">${esc(d.locationName || '5K La Vuelta Verde')}${esc(distance)} · Edición #${esc(d.editionNumber || 1)} · ${esc(fmtDateWithWeekday(d.date))}</span><span class="vk-event-recap">${statusPill}${recapInner}</span>${notesHtml}`;
     }
   }
   const summaryWrap = $('event-setup-summary');

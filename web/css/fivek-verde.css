@@ -2612,7 +2612,8 @@ html[data-auth="user"] .vk-nav-account.vk-user-only { display: inline-flex !impo
 }
 
 /* Submitted for approval: Quedada stays expanded, rest of field steps lock */
-.vk-card.is-submitted { border-color: var(--line); }
+.vk-card.is-submitted { border-color: var(--warning-line, #efcf98); }
+.vk-card.is-submitted #event-summary-text .vk-event-recap { gap: .35rem; }
 .vk-card.is-submitted .vk-event-summary-toggle { display: none !important; }
 .vk-card.is-submitted:not(.is-collapsed) #event-setup-summary > h2 { display: flex; }
 
