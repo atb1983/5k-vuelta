@@ -11176,7 +11176,6 @@ function initPlanner() {
         ${planBadgeText ? `<div class="vk-planner-head-actions"><span class="vk-badge vk-planner-count">${planBadgeText}</span></div>` : ''}
       </div>
       <p class="vk-help vk-planner-hint">Toca un sábado para ver los detalles. Desde ahí puedes apuntarte o quitar la fecha de tu agenda.</p>
-      <div class="vk-planner-legend" aria-hidden="true"><span class="vk-planner-legend-item vk-planner-legend-item--plan">Corriendo</span><span class="vk-planner-legend-item vk-planner-legend-item--volunteer">Voluntario</span><span class="vk-planner-legend-item vk-planner-legend-item--selected">Seleccionado</span></div>
       <div class="vk-planner-strip" role="group" aria-label="Próximos sábados">${chips}</div>
       ${detailHtml}`;
     host.querySelectorAll('.vk-vol-contact-slot').forEach((slot) => {

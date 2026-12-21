@@ -5506,7 +5506,7 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 /* Planner: one selected-day detail panel; chips select the day */
 .vk-planner-chip.is-cancelled, .vk-planner-chip.is-volunteer { cursor: pointer; }
 .vk-planner-chip.is-selected,
-.vk-page-home .vk-planner-chip.is-selected { outline: none; box-shadow: inset 0 0 0 2px var(--text); }
+.vk-page-home .vk-planner-chip.is-selected { outline: none; box-shadow: none; }
 .vk-planner-chip.is-warning.is-selected,
 .vk-page-home .vk-planner-chip.is-warning.is-selected { outline: none; box-shadow: inset 0 0 0 2px var(--warning); }
 .vk-planner-chip.is-cancelled.is-selected,
