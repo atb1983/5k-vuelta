@@ -2651,7 +2651,10 @@ function renderVolunteerRequestAnswerBanner(requests) {
   if (!answered.length) return;
   let dismissed = [];
   try { dismissed = JSON.parse(localStorage.getItem(VOLUNTEER_REQUEST_ANSWER_DISMISS_KEY) || '[]'); } catch { dismissed = []; }
-  const pendingToShow = answered.filter((r) => !dismissed.includes(String(r.id)));
+  const pendingToShow = answered.filter((r) => {
+    const key = `${r.id}:${r.status}`;
+    return !dismissed.includes(key) && !dismissed.includes(String(r.id));
+  });
   if (!pendingToShow.length) return;
   const el = document.createElement('section');
   el.id = 'volunteer-request-answer-banner';
@@ -2665,15 +2668,17 @@ function renderVolunteerRequestAnswerBanner(requests) {
     const note = r.reviewNote ? ` ${esc(r.reviewNote)}` : '';
     const label = removed ? 'Eliminada por el equipo' : accepted ? 'Aceptada' : 'Rechazada';
     const badgeClass = removed ? ' vk-badge--warning' : accepted ? '' : ' vk-badge--danger';
-    return `<li class="vk-volunteer-answer-item"><span class="vk-volunteer-answer-date">${esc(dateLabel)}</span><span class="vk-volunteer-answer-badges"><span class="vk-badge${badgeClass}">${esc(label)}</span>${note}</span><button type="button" class="vk-btn vk-profile-banner-close" data-dismiss-id="${esc(String(r.id))}" aria-label="Cerrar aviso" title="Cerrar aviso"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></li>`;
+    return `<li class="vk-volunteer-answer-item"><span class="vk-volunteer-answer-date">${esc(dateLabel)}</span><span class="vk-volunteer-answer-badges"><span class="vk-badge${badgeClass}">${esc(label)}</span>${note}</span><button type="button" class="vk-btn vk-profile-banner-close" data-dismiss-id="${esc(String(r.id))}" data-dismiss-status="${esc(String(r.status))}" aria-label="Cerrar aviso" title="Cerrar aviso"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></li>`;
   }).join('');
   el.innerHTML = `<div class="vk-volunteer-answer-head"><strong>Solicitudes de voluntariado respondidas</strong></div><ul class="vk-volunteer-answer-list">${items}</ul>`;
   el.querySelectorAll('[data-dismiss-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-dismiss-id');
+      const status = btn.getAttribute('data-dismiss-status') || '';
       try {
         const cur = JSON.parse(localStorage.getItem(VOLUNTEER_REQUEST_ANSWER_DISMISS_KEY) || '[]');
-        if (!cur.includes(id)) cur.push(id);
+        const key = `${id}:${status}`;
+        if (!cur.includes(key)) cur.push(key);
         localStorage.setItem(VOLUNTEER_REQUEST_ANSWER_DISMISS_KEY, JSON.stringify(cur));
       } catch {}
       const item = btn.closest('.vk-volunteer-answer-item');
@@ -11765,6 +11770,7 @@ async function loadHomeVolunteerCard() {
   const slug = currentCourseSlug();
   try {
     clearFetchJsonCache('/api/5k-verde/volunteer-requests/mine');
+    clearFetchJsonCache('/api/5k-verde/volunteer-roster');
     const [data, reqData, catalog] = await Promise.all([
       fetchJson(`/api/5k-verde/volunteer-roster?courseSlug=${encodeURIComponent(slug)}`).catch(() => null),
       fetchJson(`/api/5k-verde/volunteer-requests/mine?courseSlug=${encodeURIComponent(slug)}`, { credentials: 'same-origin' }).catch(() => null),
