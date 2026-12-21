@@ -45,16 +45,6 @@ jobs:
           if [ -z "$SDKMANAGER" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"; fi
           if [ -n "$SDKMANAGER" ]; then yes | "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null || true; fi
 
-      - name: Write google-services.json (optional, from repository secret)
-        env:
-          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
-        run: |
-          if [ -n "$GOOGLE_SERVICES_JSON_B64" ]; then
-            echo "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > android/app/google-services.json
-          else
-            echo "::warning::GOOGLE_SERVICES_JSON_B64 secret is not set; APK will not include Firebase push config."
-          fi
-
       - name: Sync web assets to Android project
         run: npx cap sync android
 
