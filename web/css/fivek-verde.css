@@ -1326,13 +1326,16 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
   padding: 1.25rem 1rem;
   border: 1px solid var(--line);
   border-radius: 20px;
-  background: radial-gradient(circle at top, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 55%), var(--timer-display);
+  background: var(--timer-display);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  transition: padding 0.2s ease;
 }
 :root[data-theme="dark"] .vk-timer-display {
-  background: radial-gradient(circle at top, rgba(87, 199, 134, 0.14), transparent 55%), var(--timer-display);
+  background: var(--timer-display);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
+.vk-timer-card.is-running .vk-timer-display { padding: .75rem 1rem; }
+.vk-timer-card.is-running .vk-timer-tap-hint { display: none; }
 #stopwatch {
   margin: 0;
   padding: 0;

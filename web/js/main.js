@@ -7362,6 +7362,7 @@ function syncStopwatchUi() {
   const simScanBtn = document.querySelector('[data-sim-scan="runner"]'); if (simScanBtn) { simScanBtn.disabled = pending === 0; }
   const miniLap = $('mini-sw-lap'); if (miniLap) miniLap.disabled = !canLap;
   const tap = $('sw-tap'); if (tap) tap.classList.toggle('is-idle', !canLap);
+  const card = document.querySelector('.vk-timer-card'); if (card) card.classList.toggle('is-running', !!swStart);
 }
 function swTick() {
   const ms = swElapsed + (swStart ? Date.now() - swStart : 0);
