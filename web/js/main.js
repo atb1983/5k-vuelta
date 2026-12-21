@@ -11963,6 +11963,21 @@ async function initVolunteerRequest() {
   const msg = $('volunteer-request-msg');
   const contactSection = $('volunteer-contact-section');
   if (!section || !form || !datesHost) return;
+  if (mineHost && !mineHost.dataset.bound) {
+    mineHost.dataset.bound = '1';
+    mineHost.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-vol-status-dismiss]');
+      if (!btn) return;
+      const date = btn.getAttribute('data-vol-status-dismiss');
+      if (!date) return;
+      try {
+        const cur = JSON.parse(localStorage.getItem('fkv_volunteer_status_dismissed') || '[]');
+        if (!cur.includes(date)) cur.push(date);
+        localStorage.setItem('fkv_volunteer_status_dismissed', JSON.stringify(cur));
+      } catch {}
+      btn.closest('.vk-volunteer-status-row')?.remove();
+    });
+  }
   if (!currentUser?.isVolunteer) { section.hidden = true; if (contactSection) contactSection.hidden = false; return; }
   section.hidden = false;
   if (contactSection) contactSection.hidden = true;
@@ -12099,8 +12114,11 @@ async function initVolunteerRequest() {
 
     if (mineHost) {
       const allDates = [...new Set([...dates, ...mineByDate.keys(), ...assignedDates])].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+      let dismissedStatus = [];
+      try { dismissedStatus = JSON.parse(localStorage.getItem('fkv_volunteer_status_dismissed') || '[]'); } catch { dismissedStatus = []; }
       const items = allDates.map((d) => ({ date: d, mine: mineByDate.get(d) || '', reviewNote: mineNoteByDate.get(d) || '', assigned: assignedDates.has(d) }))
-        .filter((x) => x.mine || x.assigned);
+        .filter((x) => x.mine || x.assigned)
+        .filter((x) => !((!x.assigned && (x.mine === 'accepted' || x.mine === 'declined')) && dismissedStatus.includes(x.date)));
       mineHost.innerHTML = items.length
         ? `<div class="vk-volunteer-status">
             <p class="vk-volunteer-status-title"><strong>Tu estado por quedada</strong></p>
@@ -12114,6 +12132,7 @@ async function initVolunteerRequest() {
               const contactEmail = String(window.__vkContactEmail || '').trim();
               const contactHref = contactEmail ? `mailto:${encodeURIComponent(contactEmail)}` : '/contact';
               const contact = needsContact ? `<span class="vk-help">${isRemoved ? '¿Tienes dudas?' : '¿No puedes venir?'}</span> <a class="vk-btn vk-btn--sm" data-contact-mailto="1" href="${esc(contactHref)}">Contactar con la organización</a>` : '';
+              const dismiss = (isRemoved || isDeclined) ? `<button type="button" class="vk-btn vk-btn--sm" data-vol-status-dismiss="${esc(r.date)}" aria-label="Cerrar" title="Cerrar">✕</button>` : '';
               const note = r.reviewNote ? `<span class="vk-volunteer-status-note">— ${esc(r.reviewNote)}</span>` : '';
               const rowState = r.assigned ? ' is-assigned' : (r.mine === 'accepted' ? ' is-removed' : r.mine === 'declined' ? ' is-declined' : r.mine === 'pending' ? ' is-pending' : '');
               if (r.assigned) {
@@ -12123,7 +12142,7 @@ async function initVolunteerRequest() {
                 <span class="vk-volunteer-status-badges"><span class="vk-badge${badgeClass}">${esc(label)}</span>${note}</span>`;
               return `<li class="vk-volunteer-status-row${rowState}">
                 ${toggleContent}
-                <span class="vk-volunteer-status-actions">${canCancel ? `<button type="button" class="vk-btn vk-btn--sm" data-vol-request-cancel="${esc(r.date)}">Cancelar</button>` : ''}${contact}</span>
+                <span class="vk-volunteer-status-actions">${canCancel ? `<button type="button" class="vk-btn vk-btn--sm" data-vol-request-cancel="${esc(r.date)}">Cancelar</button>` : ''}${contact}${dismiss}</span>
               </li>`;
             }).join('')}</ul>
           </div>`
