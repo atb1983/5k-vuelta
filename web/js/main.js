@@ -10521,10 +10521,12 @@ function bindField() {
               : 'No se pudo enviar la notificación.';
           return;
         }
+        const errDetail = Array.isArray(data.errors) && data.errors.length ? ` (${data.errors.slice(0, 3).join(', ')})` : '';
         if (msg) msg.textContent = data.devices
-          ? `Enviada: ${data.sent ?? 0} de ${data.devices} dispositivo(s).${Number(data.failed) > 0 ? ` Fallos: ${data.failed}.` : ''}`
+          ? `Enviada: ${data.sent ?? 0} de ${data.devices} dispositivo(s) (Android ${data.androidSent ?? 0}/${data.androidDevices ?? 0} · Web ${data.webSent ?? 0}/${data.webDevices ?? 0}).${Number(data.failed) > 0 ? ` Fallos: ${data.failed}.${errDetail}` : ''}`
           : 'No hay dispositivos suscritos para ese destino.';
         toast(Number(data.sent) > 0 ? 'Notificación enviada.' : 'No se pudo enviar la notificación.');
+        void loadAuditLogs();
       } catch {
         if (msg) msg.textContent = 'No se pudo enviar la notificación.';
       } finally {

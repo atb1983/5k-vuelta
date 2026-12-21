@@ -78,6 +78,7 @@ export async function sendPush(tokens, { title, body, data = {} } = {}, env = pr
   let sent = 0;
   let failed = 0;
   const invalidTokens = [];
+  const errors = [];
   for (const token of list) {
     const message = {
       message: {
@@ -99,12 +100,14 @@ export async function sendPush(tokens, { title, body, data = {} } = {}, env = pr
       if (res.status === 404 || status === 'NOT_FOUND' || code === 'UNREGISTERED' || code === 'INVALID_ARGUMENT') {
         invalidTokens.push(token);
       }
+      errors.push([`HTTP_${res.status}`, status, code].filter(Boolean).join('/'));
       failed += 1;
     } catch {
+      errors.push('NETWORK_ERROR');
       failed += 1;
     }
   }
-  return { sent, failed, invalidTokens };
+  return { sent, failed, invalidTokens, errors };
 }
 
 // Web Push (browser) using the Firebase Web Push VAPID key pair.
@@ -144,16 +147,18 @@ export async function sendWebPush(subscriptions, { title, body, url = '/' } = {}
   let sent = 0;
   let failed = 0;
   const invalidEndpoints = [];
+  const errors = [];
   for (const sub of subs) {
-    if (!sub?.endpoint || !sub?.p256dh || !sub?.auth) { failed += 1; continue; }
+    if (!sub?.endpoint || !sub?.p256dh || !sub?.auth) { errors.push('SUBSCRIPTION_INVALID'); failed += 1; continue; }
     try {
       await lib.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload);
       sent += 1;
     } catch (err) {
       const code = Number(err?.statusCode || 0);
       if (code === 404 || code === 410) invalidEndpoints.push(sub.endpoint);
+      errors.push(code ? `HTTP_${code}` : 'SEND_ERROR');
       failed += 1;
     }
   }
-  return { sent, failed, invalidEndpoints };
+  return { sent, failed, invalidEndpoints, errors };
 }

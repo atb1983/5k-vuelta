@@ -2006,39 +2006,56 @@ export function createFieldRoutes(deps = {}) {
       const env = deps.env || process.env;
       let sent = 0;
       let failed = 0;
+      let androidSent = 0;
+      let webSent = 0;
       let androidError = '';
+      const errors = [];
       if (list.length) {
         const result = await sendPush(list, { title: parsed.data.title, body: parsed.data.body, data: { url, type: 'admin' } }, env);
         if (result?.invalidTokens?.length) await pushTokensRepo.deleteByTokens(result.invalidTokens).catch(() => {});
         if (result?.error === 'FCM_TOKEN_FAILED' || (result?.skipped && list.length)) androidError = 'PUSH_NOT_CONFIGURED';
-        sent += result?.sent ?? 0;
+        androidSent = result?.sent ?? 0;
+        sent += androidSent;
         failed += result?.failed ?? 0;
+        if (result?.error) errors.push(`Android:${result.error}`);
+        if (Array.isArray(result?.errors)) errors.push(...result.errors.map((e) => `Android:${e}`));
       }
       if (webSubs.length) {
         const wresult = await sendWebPush(webSubs, { title: parsed.data.title, body: parsed.data.body, url }, env);
         if (wresult?.invalidEndpoints?.length) await webPushSubsRepo.deleteByEndpoints(wresult.invalidEndpoints).catch(() => {});
-        sent += wresult?.sent ?? 0;
+        webSent = wresult?.sent ?? 0;
+        sent += webSent;
         failed += wresult?.failed ?? 0;
-      }
-      if (androidError === 'PUSH_NOT_CONFIGURED' && sent === 0) {
-        return res.status(503).json({ ok: false, error: 'PUSH_NOT_CONFIGURED' });
+        if (wresult?.error) errors.push(`Web:${wresult.error}`);
+        if (Array.isArray(wresult?.errors)) errors.push(...wresult.errors.map((e) => `Web:${e}`));
       }
       const devices = list.length + webSubs.length;
       const audienceLabel = parsed.data.audience === 'user' ? `user ${parsed.data.user.includes('@') ? maskEmail(parsed.data.user) : parsed.data.user}`
         : parsed.data.audience === 'volunteers' ? 'volunteers'
         : parsed.data.audience === 'date' ? `date ${parsed.data.date} (${parsed.data.courseSlug || 'ciudad-real-playa-park'})`
         : 'all devices';
+      const resultSummary = `Push: ${sent} de ${devices} dispositivo(s) enviados (Android ${androidSent}/${list.length}, Web ${webSent}/${webSubs.length})${failed ? `, ${failed} fallo(s)` : ''}${errors.length ? ` · ${errors.slice(0, 3).join(', ')}` : ''} · ${audienceLabel}`;
+      if (androidError === 'PUSH_NOT_CONFIGURED' && sent === 0) {
+        try {
+          await auditRepo.createLog({
+            actorType: 'admin', actorRunnerId: req.fivekField?.runnerId || '', action: 'admin.notify_push', targetType: 'push',
+            summary: resultSummary + ' (push not configured)',
+            metadata: { sent, failed, devices, androidDevices: list.length, webDevices: webSubs.length, androidSent, webSent, errors, audience: parsed.data.audience, recipients: recipientIds?.length ?? null },
+          });
+        } catch { /* ignore */ }
+        return res.status(503).json({ ok: false, error: 'PUSH_NOT_CONFIGURED' });
+      }
       try {
         await auditRepo.createLog({
           actorType: 'admin',
           actorRunnerId: req.fivekField?.runnerId || '',
           action: 'admin.notify_push',
           targetType: 'push',
-          summary: `Admin sent push notification to ${sent} device(s) (${audienceLabel})`,
-          metadata: { sent, failed, devices, androidDevices: list.length, webDevices: webSubs.length, audience: parsed.data.audience, recipients: recipientIds?.length ?? null },
+          summary: resultSummary,
+          metadata: { sent, failed, devices, androidDevices: list.length, webDevices: webSubs.length, androidSent, webSent, errors, audience: parsed.data.audience, recipients: recipientIds?.length ?? null },
         });
       } catch { /* ignore */ }
-      return res.json({ ok: true, sent, failed, devices, androidDevices: list.length, webDevices: webSubs.length, recipients: recipientIds?.length ?? null });
+      return res.json({ ok: true, sent, failed, devices, androidDevices: list.length, webDevices: webSubs.length, androidSent, webSent, errors, recipients: recipientIds?.length ?? null });
     } catch {
       logFiveKEvent('admin.notify_push_failed', { code: 'PUSH_SEND_FAILED' });
       return res.status(500).json({ ok: false, error: 'PUSH_SEND_FAILED' });
