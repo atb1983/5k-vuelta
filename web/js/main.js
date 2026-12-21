@@ -4256,6 +4256,26 @@ async function loadAuditLogs() {
 }
 $('audit-search')?.addEventListener('input', debounce(() => renderAuditLogsList(_auditLogsCache), 150));
 $('audit-action-filter')?.addEventListener('change', () => renderAuditLogsList(_auditLogsCache));
+function exportAuditLogsJson() {
+  const logs = Array.isArray(_auditLogsCache) ? _auditLogsCache : [];
+  const query = String($('audit-search')?.value || '').trim().toLowerCase();
+  const actionFilter = String($('audit-action-filter')?.value || '');
+  const filtered = logs.filter((log) => {
+    if (actionFilter && log.action !== actionFilter) return false;
+    if (!query) return true;
+    return [fmtDateTime(log.createdAt), AUDIT_ACTION_LABELS[log.action] || log.action || '', log.summary || '', log.targetId || ''].join(' ').toLowerCase().includes(query);
+  });
+  const blob = new Blob([JSON.stringify(filtered, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `audit-logs-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+$('audit-export-btn')?.addEventListener('click', exportAuditLogsJson);
 
 const FIELD_MODE_KEY = 'fkv_field_mode';
 function applyAdminRoleUi() {

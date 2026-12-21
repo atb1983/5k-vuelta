@@ -714,7 +714,10 @@
             <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h6"/></svg></span>Auditoría reciente</h2>
             <div class="vk-actions vk-actions--between vk-audit-toolbar">
               <span id="audit-count" class="vk-badge">—</span>
-              <button id="audit-refresh-btn" class="vk-btn vk-btn--sm" type="button">Actualizar</button>
+              <div class="vk-actions vk-u-4">
+                <button id="audit-export-btn" class="vk-btn vk-btn--sm" type="button">Exportar JSON</button>
+                <button id="audit-refresh-btn" class="vk-btn vk-btn--sm" type="button">Actualizar</button>
+              </div>
             </div>
             <div class="vk-admin-list-filters">
               <label>Buscar<input id="audit-search" type="search" placeholder="Resumen, fecha o acción" autocomplete="off"></label>
