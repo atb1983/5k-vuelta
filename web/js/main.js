@@ -1449,6 +1449,7 @@ async function loadEvents() {
 }
 
 let _eventFinishers = [];
+let _eventDetailEvent = null;
 const RESULTS_SORT_KEY = 'fkv_results_sort';
 function readResultsSort() {
   try {
@@ -1649,6 +1650,7 @@ async function loadEventDetail() {
     }
     const courseLink = $('event-course-link');
     if (courseLink) courseLink.setAttribute('href', '/course');
+    _eventDetailEvent = ev;
     _eventFinishers = ev.finishers || [];
     renderEventStats(ev, _eventFinishers);
     renderEventVolunteers(ev.volunteers);
@@ -6760,35 +6762,76 @@ function exportPublishedEventJson(ev, courseSlug) {
   toast(`JSON exportado: Edición #${payload.editionNumber ?? '—'}.`);
 }
 
-function exportPublishedEventPdf(ev, courseSlug) {
-  const escH = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function buildEventResultsPrintHtml(ev, finishers = []) {
   const edition = ev?.editionNumber ?? '—';
-  const date = String(ev?.date || '').slice(0, 10);
-  const title = `5K La Vuelta Verde — Resultados Edición #${edition} (${date || 'sin fecha'})`;
-  const finishers = Array.isArray(ev?.finishers) ? ev.finishers.slice().sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0)) : [];
+  const isoDate = String(ev?.date || '').slice(0, 10);
+  const dateLabel = isoDate ? fmtDateWithWeekday(isoDate) : 'Sin fecha';
+  const courseLabel = String(ev?.locationName || '5K La Vuelta Verde');
+  const distance = Number(ev?.distanceKm) > 0 ? `${Number(ev.distanceKm)} km` : '';
+  const list = Array.isArray(finishers) ? finishers : [];
   const vols = Array.isArray(ev?.volunteers) ? ev.volunteers : [];
-  const finsRows = finishers.map((f) => {
+  const volCount = vols.length || (Number(ev?.volunteersCount) || 0);
+  const genderLabels = { Male: 'Hombre', Female: 'Mujer', Other: 'Otro' };
+  const rows = list.map((f) => {
     const id = String(f.runnerId || '').trim();
-    const name = String(f.displayName || '').trim();
-    const who = id && name && name.toLowerCase() !== `@${id}`.toLowerCase() ? `${name} (${id})` : (name || id || 'Desconocido');
-    const time = typeof fmtTime === 'function' ? fmtTime(Number(f.timeSeconds) || 0) : String(f.timeSeconds ?? '');
-    return `<tr><td>${escH(f.position ?? '')}</td><td>${escH(time)}</td><td>${escH(who)}</td><td>${escH(f.gender || '')}</td><td>${escH(f.ageGroup || '')}</td><td>${escH(f.club || '')}</td></tr>`;
-  }).join('') || '<tr><td colspan="6">Sin llegadas</td></tr>';
-  const volRows = vols.map((v) => `<tr><td>${escH(v.runnerId || '')}</td><td>${escH(v.displayName || v.name || '')}</td><td>${escH(v.role || '')}</td></tr>`).join('') || '<tr><td colspan="3">Sin voluntarios</td></tr>';
-  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escH(title)}</title>
-  <link rel="stylesheet" href="/css/print-table.css">
+    const name = String(f.displayName || (id ? `@${id}` : 'Desconocido')).trim();
+    const runs = Number(f.userTotalRunsAtEvent || 0);
+    const subParts = [];
+    if (id && name.toLowerCase() !== `@${id}`.toLowerCase()) subParts.push(id);
+    if (runs > 0) subParts.push(`${runs} ${runs === 1 ? 'quedada' : 'quedadas'}`);
+    if (runs > 0 && MILESTONE_COUNTS.has(runs)) subParts.push(`Hito ${runs}`);
+    const g = genderLabels[f.gender] || f.gender || '';
+    const gender = g ? `${g}${f.genderPosition ? ` (${f.genderPosition}/${f.genderTotal || '?'})` : ''}` : '—';
+    const age = f.ageGroup ? `${formatAgeGroup(f.ageGroup)}${f.ageGrade ? ` · ${Number(f.ageGrade).toFixed(2)}%` : ''}` : (f.ageGrade ? `${Number(f.ageGrade).toFixed(2)}%` : '—');
+    const badges = [f.isPB ? 'Mejor marca' : '', f.isFirstTimer ? 'Primera vez' : ''].filter(Boolean);
+    const time = fmtTime(Number(f.timeSeconds) || 0);
+    return `<tr><td>${esc(f.position ?? '')}</td><td><span class="runner-name">${esc(name)}</span>${subParts.length ? `<span class="runner-sub">${esc(subParts.join(' · '))}</span>` : ''}</td><td>${esc(gender)}</td><td>${esc(age)}</td><td>${esc(f.club || '—')}</td><td><span class="time">${esc(time)}</span>${badges.length ? `<span class="runner-sub">${esc(badges.join(' · '))}</span>` : ''}</td></tr>`;
+  }).join('') || '<tr><td colspan="6">Sin resultados.</td></tr>';
+  const volRows = vols.length ? vols.map((v) => {
+    const id = String(v.runnerId || '').trim();
+    const name = String(v.displayName || v.name || (id ? `@${id}` : 'Voluntario')).trim();
+    const who = id && name.toLowerCase() !== `@${id}`.toLowerCase() ? `${name} (${id})` : name;
+    return `<tr><td>${esc(who)}</td><td class="role-text">${esc(formatVolunteerRoles(v.role || 'Voluntario'))}</td></tr>`;
+  }).join('') : '';
+  const meta = [dateLabel, distance, `${list.length} participantes`, volCount ? `${volCount} voluntarios` : ''].filter(Boolean);
+  const title = `5K La Vuelta Verde - Edicion ${edition} - ${isoDate || 'sin fecha'}`;
+  const sourceUrl = typeof location !== 'undefined' ? `${location.origin}${location.pathname}` : '';
+  const exported = new Date().toLocaleString('es-ES');
+  const notes = String(ev?.notes || '').trim();
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(title)}</title>
+  <link rel="stylesheet" href="/css/print-event-results.css">
   </head><body>
-  <h1>${escH(title)}</h1>
-  <p class="muted">${escH(String(ev?.locationName || courseSlug || '5K La Vuelta Verde'))} · Publicada</p>
-  <p class="muted">Llegadas: ${finishers.length} · Voluntarios: ${vols.length}</p>
-  ${String(ev?.notes || '').trim() ? `<p><strong>Notas:</strong> ${escH(ev.notes)}</p>` : ''}
-  <h2 class="vk-u-18">Llegadas</h2>
-  <table><thead><tr><th>Pos</th><th>Tiempo</th><th>Participante</th><th>Género</th><th>Categoría</th><th>Club</th></tr></thead><tbody>${finsRows}</tbody></table>
-  <h2 class="vk-u-18">Voluntarios</h2>
-  <table><thead><tr><th>ID</th><th>Nombre</th><th>Rol</th></tr></thead><tbody>${volRows}</tbody></table>
-  <p class="muted">Exportado: ${escH(new Date().toLocaleString('es-ES'))}</p>
-  <script src="/js/print-auto.js"></script>
+  <header class="doc-header">
+    <div class="doc-brand"><img src="/img/logo.svg" alt=""><div><span class="doc-brand-name">5K La Vuelta Verde</span><span class="doc-brand-sub">Resultados de la quedada</span></div></div>
+    <div class="doc-edition">Edición #${esc(edition)}</div>
+  </header>
+  <section class="doc-title">
+    <h1>${esc(courseLabel)}</h1>
+    <p class="doc-meta">${meta.map((m) => `<span>${esc(m)}</span>`).join('')}</p>
+    ${notes ? `<p class="doc-meta"><span>Notas: ${esc(notes)}</span></p>` : ''}
+  </section>
+  <table class="results-print">
+    <thead><tr><th>Posición</th><th>Corredor</th><th>Género</th><th>Grado de edad</th><th>Club</th><th>Tiempo</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>
+  ${volRows ? `<h2 class="section-title">Equipo voluntario</h2><table class="vol-print"><thead><tr><th>Voluntario</th><th>Rol</th></tr></thead><tbody>${volRows}</tbody></table>` : ''}
+  <footer class="doc-footer"><span>${esc(sourceUrl || '5K La Vuelta Verde')}</span><span>Exportado: ${esc(exported)}</span></footer>
+  <script src="/js/print-auto.js"><\/script>
   </body></html>`;
+}
+
+function exportEventResultsPdf() {
+  if (!_eventDetailEvent) { window.print(); return; }
+  const { sort, dir } = readResultsSort();
+  const query = $('results-search')?.value || '';
+  const finishers = filterAndSortFinishers(_eventFinishers, { query, sort, dir });
+  const html = buildEventResultsPrintHtml(_eventDetailEvent, finishers);
+  if (!openPrintDocument(html)) toast('No se pudo abrir la vista de impresión/PDF. Permite ventanas emergentes.');
+}
+
+function exportPublishedEventPdf(ev, courseSlug) {
+  const finishers = Array.isArray(ev?.finishers) ? ev.finishers.slice().sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0)) : [];
+  const html = buildEventResultsPrintHtml(ev, finishers);
   if (!openPrintDocument(html)) toast('No se pudo abrir la vista de impresión/PDF. Permite ventanas emergentes.');
 }
 
@@ -9496,13 +9539,13 @@ function bindField() {
           : kind === 'discarded'
           ? `<div class="vk-actions vk-u-23"><button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-review-discarded="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}">Revisar de nuevo</button></div>`
           : `<div class="vk-actions vk-u-23">
-              <button class="vk-btn vk-btn--sm" type="button" data-generate-report="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">${reportDone ? 'Editar informe' : 'Crear informe'}</button>
               ${isAdminField() ? `<button class="vk-btn vk-btn--sm" type="button" data-send-emails="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">Emails</button>` : ''}
               ${isAdminField() ? `<button class="vk-btn vk-btn--sm" type="button" data-send-push="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">Push</button>` : ''}
               <a class="vk-btn vk-btn--sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ver</a>
               <details class="vk-draft-menu vk-row-menu">
                 <summary class="vk-btn vk-btn--sm" aria-label="Más acciones edición #${esc(ev.editionNumber)}" title="Más acciones">⋯</summary>
                 <div class="vk-draft-menu-popover">
+                  <button type="button" class="vk-btn vk-btn--sm" data-generate-report="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">${reportDone ? 'Editar informe' : 'Crear informe'}</button>
                   <button type="button" class="vk-btn vk-btn--sm" data-export-published="pdf" data-edition="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}" title="Exportar resultados en PDF" aria-label="Exportar edición #${esc(ev.editionNumber)} en PDF">Exportar PDF</button>
                   <button type="button" class="vk-btn vk-btn--sm" data-export-published="json" data-edition="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}" title="Exportar resultados en JSON" aria-label="Exportar edición #${esc(ev.editionNumber)} en JSON">Exportar JSON</button>
                 </div>
@@ -9541,6 +9584,7 @@ function bindField() {
       host.querySelectorAll('[data-generate-report]').forEach((btn) => btn.addEventListener('click', async () => {
         const editionNumber = Number(btn.getAttribute('data-generate-report'));
         const courseSlug = btn.getAttribute('data-course') || adminCourseSlug() || '';
+        btn.closest('details')?.removeAttribute('open');
         btn.disabled = true;
         try { await openReportDialog(editionNumber, courseSlug); }
         catch (err) { toast(`No se pudo generar el informe (${err?.message || 'error'}).`); }
@@ -14126,4 +14170,4 @@ function initOfflineIndicator() {
 initOfflineIndicator();
 
 // Export PDF button on event detail page
-document.getElementById("export-pdf-btn")?.addEventListener("click", () => window.print());
+document.getElementById("export-pdf-btn")?.addEventListener("click", () => exportEventResultsPdf());

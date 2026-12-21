@@ -1,4 +1,4 @@
-const CACHE = '5k-verde-shell-v703';
+const CACHE = '5k-verde-shell-v704';
 const SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -6,6 +6,7 @@ const SHELL = [
   '/img/icon-192.png',
   '/css/fivek-verde.css',
   '/css/print-table.css',
+  '/css/print-event-results.css',
   '/css/print-qr.css',
   '/css/offline.css',
   '/js/main.js',
