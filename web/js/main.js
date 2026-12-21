@@ -2107,6 +2107,8 @@ function loadGoogleGis() {
   });
 }
 async function initGoogleAuthButtons() {
+  if (window.__googleAuthButtonsInit) return;
+  window.__googleAuthButtonsInit = true;
   const targets = [
     { wrap: $('google-login'), button: $('google-login-btn'), sep: $('google-login-sep') },
     { wrap: $('google-register'), button: $('google-register-btn'), sep: $('google-register-sep') },
@@ -2163,6 +2165,7 @@ async function initGoogleAuthButtons() {
   if (!clientId || !window.google?.accounts?.id) return;
   targets.forEach(({ wrap, button, sep }) => {
     if (button.dataset.rendered === '1') return;
+    button.innerHTML = '';
     try {
       window.google.accounts.id.renderButton(button, {
         type: 'standard',
@@ -2171,7 +2174,7 @@ async function initGoogleAuthButtons() {
         shape: 'pill',
         text: 'continue_with',
         logo_alignment: 'left',
-        width: Math.max(240, Math.min(400, (window.innerWidth || 360) - 48)),
+        width: Math.max(220, Math.min(360, (button.parentElement?.clientWidth || window.innerWidth || 360) - 16)),
         locale: 'es',
       });
       button.dataset.rendered = '1';
