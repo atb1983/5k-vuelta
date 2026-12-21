@@ -697,9 +697,11 @@
                   <input id="restore-file" type="file" accept=".gz,.json,application/gzip,application/json" autocomplete="off" hidden>
                   <span id="restore-file-name" class="vk-maint-file-name vk-help">Ningún archivo seleccionado</span>
                 </div>
-                <label>Escribe <strong>RESTAURAR BASE DE DATOS</strong> para confirmar<input id="restore-confirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RESTAURAR BASE DE DATOS"></label>
-                <label>Tu contraseña de administración<input id="restore-password" type="password" autocomplete="current-password"></label>
-                <div class="vk-actions"><button id="restore-submit-btn" class="vk-btn vk-btn--danger-outline" type="button">Restaurar base de datos</button></div>
+                <div id="restore-details" hidden>
+                  <label>Escribe <strong>RESTAURAR BASE DE DATOS</strong> para confirmar<input id="restore-confirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RESTAURAR BASE DE DATOS"></label>
+                  <label>Tu contraseña de administración<input id="restore-password" type="password" autocomplete="current-password"></label>
+                  <div class="vk-actions"><button id="restore-submit-btn" class="vk-btn vk-btn--danger-outline" type="button">Restaurar base de datos</button></div>
+                </div>
                 <p id="restore-msg" class="vk-help" role="status"></p>
               </div>
             </section>

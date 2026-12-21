@@ -10088,10 +10088,18 @@ function bindField() {
 
   const restoreFileInput = $('restore-file');
   const restoreFileName = $('restore-file-name');
+  const restoreDetails = $('restore-details');
   if (restoreFileInput && restoreFileName) {
     restoreFileInput.addEventListener('change', () => {
       const f = restoreFileInput.files?.[0];
       restoreFileName.textContent = f ? `${f.name} · ${Math.max(1, Math.round(f.size / 1024))} KB` : 'Ningún archivo seleccionado';
+      if (restoreDetails) restoreDetails.hidden = !f;
+      if (!f) {
+        const confirmInput = $('restore-confirm');
+        const passInput = $('restore-password');
+        if (confirmInput) confirmInput.value = '';
+        if (passInput) passInput.value = '';
+      }
     });
   }
 
