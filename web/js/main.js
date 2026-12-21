@@ -10005,11 +10005,51 @@ function bindField() {
     });
   }
 
+  async function refreshFieldAccessStatus() {
+    const status = $('field-access-status');
+    const msg = $('field-access-msg');
+    const runnerId = String($('field-access-runner-id')?.value || '').trim();
+    const role = String($('field-access-role')?.value || 'volunteer');
+    const revokeBtn = $('field-access-revoke');
+    if (!runnerId) {
+      if (status) status.textContent = '';
+      if (revokeBtn) revokeBtn.disabled = true;
+      return;
+    }
+    if (!/^[A-Za-z]{1,4}\d{3,}$/i.test(runnerId)) {
+      if (status) status.textContent = 'ID de corredor no válido.';
+      if (revokeBtn) revokeBtn.disabled = true;
+      return;
+    }
+    try {
+      const res = await fetch(`/api/5k-verde/admin/users/${encodeURIComponent(runnerId)}/access`, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (status) status.textContent = res.status === 404 ? 'Usuario no encontrado.' : 'No se pudo consultar el acceso.';
+        if (revokeBtn) revokeBtn.disabled = true;
+        return;
+      }
+      const u = data.user || {};
+      const hasAccess = role === 'race_director' ? !!u.isRaceDirector : !!u.isVolunteer;
+      if (status) status.textContent = hasAccess
+        ? `Acceso de ${role === 'race_director' ? 'director de carrera' : 'modo campo'} activo.`
+        : 'Sin acceso activo.';
+      if (revokeBtn) revokeBtn.disabled = !hasAccess;
+    } catch {
+      if (status) status.textContent = 'No se pudo consultar el acceso.';
+      if (revokeBtn) revokeBtn.disabled = true;
+    }
+  }
+
   async function setUserAccess(grant) {
     const msg = $('field-access-msg');
     const runnerId = String($('field-access-runner-id')?.value || '').trim();
     const role = String($('field-access-role')?.value || 'volunteer');
     if (!runnerId) { if (msg) msg.textContent = 'Indica el ID de corredor.'; return; }
+    if (!/^[A-Za-z]{1,4}\d{3,}$/i.test(runnerId)) { if (msg) msg.textContent = 'ID de corredor no válido.'; return; }
     const isRaceDirector = role === 'race_director';
     const endpoint = isRaceDirector ? 'race-director-access' : 'volunteer-access';
     const body = isRaceDirector ? { isRaceDirector: !!grant } : { isVolunteer: !!grant };
@@ -10040,6 +10080,7 @@ function bindField() {
       if (msg) msg.textContent = grant
         ? `Acceso de ${roleLabel} activado para ${data.user?.runnerId || runnerId}.`
         : `Acceso de ${roleLabel} quitado para ${data.user?.runnerId || runnerId}.`;
+      void refreshFieldAccessStatus();
       toast(grant ? 'Acceso activado.' : 'Acceso quitado.');
     } catch (err) {
       if (msg) msg.textContent = err?.message === 'NOT_FOUND' ? 'Usuario no encontrado.' : 'No se pudo actualizar el acceso.';
@@ -10050,10 +10091,24 @@ function bindField() {
   }
   $('field-access-grant')?.addEventListener('click', () => { void setUserAccess(true); });
   $('field-access-revoke')?.addEventListener('click', () => { void setUserAccess(false); });
+  const accessRunnerInput = $('field-access-runner-id');
   $('field-access-volunteer')?.addEventListener('change', () => {
     const rid = String($('field-access-volunteer')?.value || '').trim();
-    if (rid && $('field-access-runner-id')) $('field-access-runner-id').value = rid;
+    if (rid && accessRunnerInput) {
+      accessRunnerInput.value = rid;
+      accessRunnerInput.readOnly = true;
+    } else if (accessRunnerInput) {
+      accessRunnerInput.readOnly = false;
+    }
+    void refreshFieldAccessStatus();
   });
+  accessRunnerInput?.addEventListener('input', () => {
+    accessRunnerInput.readOnly = false;
+    void refreshFieldAccessStatus();
+  });
+  accessRunnerInput?.addEventListener('blur', () => { void refreshFieldAccessStatus(); });
+  $('field-access-role')?.addEventListener('change', () => { void refreshFieldAccessStatus(); });
+  void refreshFieldAccessStatus();
 
   const backupBtn = $('backup-download-btn');
   if (backupBtn) {

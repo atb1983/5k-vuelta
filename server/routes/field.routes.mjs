@@ -1937,6 +1937,18 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  router.get('/admin/users/:runnerId/access', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const runnerId = String(req.params.runnerId || '').trim().toLowerCase();
+      if (!runnerId) return res.status(400).json({ ok: false, error: 'INVALID_RUNNER_ID' });
+      const user = await usersRepo.findByNormalizedRunnerId(runnerId, { runnerId: 1, isVolunteer: 1, isRaceDirector: 1, isAdmin: 1 });
+      if (!user) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      return res.json({ ok: true, user: { runnerId: user.runnerId, isVolunteer: !!user.isVolunteer, isRaceDirector: !!user.isRaceDirector, isAdmin: !!user.isAdmin } });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'ACCESS_LOOKUP_FAILED' });
+    }
+  });
+
   router.put('/admin/users/:runnerId/volunteer-access', requireAdminFieldAuth, adminLimit, async (req, res) => {
     try {
       const runnerId = String(req.params.runnerId || '').trim().toLowerCase();
