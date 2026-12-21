@@ -1161,6 +1161,48 @@ function skeletonTilesHtml(count = 4) {
   return `<div class="vk-skeleton-tiles" aria-hidden="true">${Array.from({ length: count }, () => '<span class="vk-skeleton vk-skeleton-tile"></span>').join('')}</div>`;
 }
 
+async function showHomeEventCancelledBanner(slug) {
+  const homeStatus = $('home-status');
+  if (!homeStatus) return;
+  // Don't override a course-level banner.
+  if (!homeStatus.hidden && homeStatus.innerHTML) return;
+  const todayIso = isoDate(new Date());
+  const involvedDates = new Set(readPlanner(slug));
+  if (window.__vkVolunteerAssignedDates) for (const d of window.__vkVolunteerAssignedDates) involvedDates.add(d);
+  if (window.__vkVolunteerPendingDates && typeof window.__vkVolunteerPendingDates.keys === 'function') for (const d of window.__vkVolunteerPendingDates.keys()) involvedDates.add(d);
+  // Fetch volunteer roster if globals not populated yet.
+  if (currentUser && (!window.__vkVolunteerAssignedDates || window.__vkVolunteerAssignedDates.size === 0)) {
+    try {
+      const vr = await fetchJson(`/api/5k-verde/volunteer-roster?courseSlug=${encodeURIComponent(slug)}`);
+      const myId = String(currentUser?.runnerId || '').trim().toLowerCase();
+      for (const item of (Array.isArray(vr?.dates) ? vr.dates : [])) {
+        const d = String(item?.date || '').slice(0, 10);
+        if (!d || d < todayIso) continue;
+        const vols = Array.isArray(item?.volunteers) ? item.volunteers : [];
+        if (myId && vols.some((v) => String(v?.runnerId || '').trim().toLowerCase() === myId)) involvedDates.add(d);
+      }
+    } catch {}
+  }
+  const upcomingInvolved = [...involvedDates].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= todayIso);
+  let cancelledDate = null;
+  let cancelledMsg = '';
+  for (const d of upcomingInvolved) {
+    try {
+      const data = await fetchJson(`/api/5k-verde/event-status?courseSlug=${encodeURIComponent(slug)}&date=${encodeURIComponent(d)}`);
+      if (data?.status?.state === 'cancelled') { cancelledDate = d; cancelledMsg = String(data.status.message || '').trim(); break; }
+    } catch {}
+  }
+  if (cancelledDate) {
+    const dateLabel = fmtDate(cancelledDate);
+    homeStatus.hidden = false;
+    homeStatus.setAttribute('role', 'status');
+    homeStatus.className = `vk-card vk-status vk-home-status-banner ${courseStatusClass('cancelled')}`;
+    homeStatus.innerHTML = `<span class="vk-icon-badge vk-home-status-banner-icon" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/><path d="M15 9l-6 6"/><path d="M9 9l6 6"/></svg></span><div class="vk-home-status-banner-copy"><p class="vk-eyebrow">Aviso importante</p><h2>Quedada cancelada</h2><p>${esc(cancelledMsg || `La quedada del ${dateLabel} a la que te habías apuntado está cancelada.`)}</p><p class="vk-help vk-u-53">Aviso: te habías apuntado a esta quedada como participante o voluntario. Revisa las noticias para más detalles.</p></div><div class="vk-home-status-banner-actions"><a class="vk-btn vk-btn--sm" href="/news/">Más información</a></div>`;
+  } else {
+    homeStatus.hidden = true; homeStatus.innerHTML = '';
+  }
+}
+
 async function loadHome() {
   const summaryEl = $('summary-counters');
   const nextEl = $('next-event');
@@ -1196,9 +1238,9 @@ async function loadHome() {
           homeStatus.setAttribute('role', 'status');
           homeStatus.className = `vk-card vk-status vk-home-status-banner ${courseStatusClass(st.state)}`;
           homeStatus.innerHTML = `<span class="vk-icon-badge vk-home-status-banner-icon" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24">${icon}</svg></span><div class="vk-home-status-banner-copy"><p class="vk-eyebrow">${eyebrow}</p><h2>${title}</h2><p>${esc(st.message || fallback)}</p>${extraWarn}</div><div class="vk-home-status-banner-actions"><a class="vk-btn vk-btn--sm${cancelled ? '' : ' vk-btn-primary'}" href="${newsHref}">${cancelled ? 'Más información' : 'Ver noticias'}</a></div>`;
-        } else {
-          homeStatus.hidden = true; homeStatus.innerHTML = '';
-        }
+          } else {
+    await showHomeEventCancelledBanner(slug);
+  }
       }
     } catch { /* optional */ }
     const data = await fetchJson(`/api/5k-verde/summary?courseSlug=${encodeURIComponent(slug)}`);
@@ -11838,6 +11880,7 @@ async function loadHomeVolunteerCard() {
         host.innerHTML = '';
       }
     }
+    try { await showHomeEventCancelledBanner(currentCourseSlug()); } catch {}
     try { window.__vkPlannerRefresh?.(); } catch {}
   } catch {
     _homeVolData = null;
