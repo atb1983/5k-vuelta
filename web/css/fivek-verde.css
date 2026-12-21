@@ -5660,6 +5660,13 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-planner-chip.is-volunteer.is-volunteer-pending .vk-planner-chip-icon {
   color: var(--warning); background: transparent; box-shadow: none;
 }
+:root[data-theme="dark"] .vk-planner-chip.is-volunteer.is-volunteer-pending,
+:root[data-theme="dark"] .vk-page-home .vk-planner-chip.is-volunteer.is-volunteer-pending { color: #fff; }
+:root[data-theme="dark"] .vk-planner-chip.is-volunteer.is-volunteer-pending .vk-planner-day,
+:root[data-theme="dark"] .vk-planner-chip.is-volunteer.is-volunteer-pending .vk-planner-num,
+:root[data-theme="dark"] .vk-planner-chip.is-volunteer.is-volunteer-pending .vk-planner-mon,
+:root[data-theme="dark"] .vk-planner-chip.is-volunteer.is-volunteer-pending .vk-planner-flag,
+:root[data-theme="dark"] .vk-planner-chip.is-volunteer.is-volunteer-pending .vk-planner-chip-icon { color: #fff; }
 .vk-planner-chip.is-volunteer.is-volunteer-pending.is-selected,
 .vk-page-home .vk-planner-chip.is-volunteer.is-volunteer-pending.is-selected {
   box-shadow: inset 0 0 0 2px var(--warning);
