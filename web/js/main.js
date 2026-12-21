@@ -6990,7 +6990,7 @@ function printEventQr() {
   const w = window.open('', '_blank', 'width=520,height=680');
   if (!w) { toast('El navegador bloqueó la ventana de impresión.'); return; }
   const title = document.title || '5K La Vuelta Verde';
-  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>QR de la quedada</title><link rel="stylesheet" href="/css/print-qr.css"></head><body><h1>5K La Vuelta Verde · QR de la quedada</h1><p>El equipo de campo lo escanea en “Revisar y enviar”.</p><img src="${png}" alt="QR de la quedada"><p><code>${lastEventQrCode}</code></p><script src="/js/print-auto-close.js"></script></body></html>`);
+  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>QR de la quedada</title><link rel="stylesheet" href="/css/print-qr.css"></head><body><h1>5K La Vuelta Verde · QR de la quedada</h1><p>El equipo de campo lo escanea en “Revisar y enviar”.</p><img src="${png}" alt="QR de la quedada"><p><code>${esc(lastEventQrCode)}</code></p><script src="/js/print-auto-close.js"></script></body></html>`);
   w.document.close();
 }
 
