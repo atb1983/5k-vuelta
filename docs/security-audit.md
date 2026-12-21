@@ -39,8 +39,18 @@ Date: 2026-12-20
 
 - Full backups include password hashes to allow complete restores; files are written with mode `600`. The GitHub Actions workflow encrypts them with `openssl enc -aes-256-cbc -pbkdf2 -iter 200000` using the `BACKUP_ENCRYPTION_KEY` secret, then uploads the encrypted file as a workflow artifact (kept 90 days, visible to repository collaborators). The admin backup export removes `passwordHash`, `resetPasswordTokenHash` and `resetPasswordExpiresAt`. HEADS UP: never commit backup files or share them unencrypted.
 
+## Recent hardening (2026-12-21)
+
+- Google sign-in now stores and matches `googleSub` first; mismatched subjects are rejected (409).
+- Password login has a per-account brute-force guard (10 failures / 15 min).
+- Google client ID is cleaned of stray quotes/semicolons; CSP allows Google styles.
+- JWT secret is required in production startup.
+
 ## Remaining checks
 
 - Run integration tests with a real MongoDB instance.
 - Review backup export PII handling before sharing backups externally.
 - Verify the CSP in a real browser/device after each new external integration (Turnstile, tiles, wallet links).
+- Add email verification on registration to prevent account pre-hijacking.
+- Consider per-account rate limits on Google sign-in and password reset.
+- Tighten CSP by replacing `'unsafe-inline'` with nonces/hashes (larger refactor).

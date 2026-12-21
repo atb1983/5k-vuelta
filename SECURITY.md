@@ -28,6 +28,24 @@ Please do not open a public issue for a security problem.
 - A fix or mitigation plan for confirmed issues.
 - Credit in release notes if you want it, unless you ask to stay anonymous.
 
+## Security posture
+
+Current controls (see `docs/security-audit.md` for details):
+- Passwords stored as bcrypt hashes; reset tokens hashed with expiry and single use.
+- Session cookie is `httpOnly`, `SameSite=Lax`, `Secure` in production, 30 days.
+- CSRF/origin protection on `/api`; signed time-limited CSRF tokens.
+- Rate limits: IP-based buckets plus a per-account guard on password login.
+- Role-based authorization (public / runner / volunteer / director / admin).
+- CSP, HSTS (prod), nosniff, frame-ancestors, and other security headers.
+- Turnstile required in production for register, forgot-password, and volunteer forms.
+- Backups encrypted in CI; admin export strips password/reset hashes.
+
+Known limitations:
+- Registration does not verify email ownership yet (account pre-hijacking risk).
+- CSP uses `'unsafe-inline'` for scripts/styles.
+- Rate limits are per-IP; distributed abuse possible.
+- Google account linking is by email plus stored `googleSub`.
+
 ## Scope
 
 In scope:
