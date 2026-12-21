@@ -3491,7 +3491,7 @@ async function openEmailDialog(editionNumber, courseSlug) {
     ? `<ul class="vk-recipient-list">${recipients.map((r) => `<li>${esc(r.displayName || r.runnerId || '—')} <span class="vk-help">(${esc(r.emailMasked || 'sin email')})</span></li>`).join('')}</ul>`
     : '<p class="vk-help">No hay destinatarios con email.</p>';
   const dlg = await showAdminActionDialog({
-    title: `Enviar resultados · Edición #${editionNumber}`,
+    title: `Enviar resultados a participantes y voluntarios · Edición #${editionNumber}`,
     wide: true,
     confirmText: 'Continuar',
     cancelText: 'Cancelar',
