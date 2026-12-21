@@ -1,4 +1,5 @@
 import express from 'express';
+import { EJSON } from 'bson';
 import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import { createSimpleRateLimit } from '../middleware/rate-limit.mjs';
@@ -1679,6 +1680,38 @@ export function createFieldRoutes(deps = {}) {
       return res.status(200).send(JSON.stringify(out, null, 2));
     } catch {
       logFiveKEvent('admin.backup_failed', { code: 'BACKUP_FAILED' });
+      return res.status(500).json({ ok: false, error: 'BACKUP_FAILED' });
+    }
+  });
+
+  router.get('/admin/backup/full', requireAdminFieldAuth, adminReadLimit, async (req, res) => {
+    try {
+      const db = getFiveKDb();
+      if (!db) return res.status(503).json({ ok: false, error: 'DB_NOT_READY' });
+      const names = ['fivek_verde_users', 'fivek_verde_events', 'fivek_verde_event_statuses', 'fivek_verde_news_posts', 'fivek_verde_site_status', 'fivek_verde_volunteers', 'fivek_verde_volunteer_roster', 'fivek_verde_audit_logs'];
+      const out = { exportedAt: new Date().toISOString(), app: '5k-la-vuelta-verde', format: 'ejson', collections: {} };
+      for (const name of names) {
+        const docs = await db.collection(name).find({}).toArray();
+        out.collections[name] = docs;
+      }
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Disposition', `attachment; filename="5k-la-vuelta-verde-full-backup-${stamp}.json"`);
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'admin.backup_export_full',
+          targetType: 'backup',
+          targetId: stamp,
+          summary: 'Admin exported full 5K backup JSON',
+          metadata: { collections: Object.keys(out.collections) },
+        });
+      } catch { /* ignore */ }
+      return res.status(200).send(EJSON.stringify(out, undefined, 2, { relaxed: false }));
+    } catch {
+      logFiveKEvent('admin.backup_full_failed', { code: 'BACKUP_FAILED' });
       return res.status(500).json({ ok: false, error: 'BACKUP_FAILED' });
     }
   });

@@ -45,6 +45,14 @@
       <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></svg></span>Escríbenos</h2>
       <p>Si tienes dudas sobre resultados, voluntariado o privacidad, escríbenos.</p>
       <p><strong>Email:</strong> <span id="contact-email">Configura el email de contacto en la configuración.</span></p>
+      <form id="contact-form" class="vk-form" method="post">
+        <label>Nombre<input name="name" type="text" autocomplete="name" required maxlength="120"></label>
+        <label>Email<input name="email" type="email" autocomplete="email" required maxlength="200"></label>
+        <label>Mensaje<textarea name="message" rows="5" maxlength="2000" required></textarea></label>
+        <div id="turnstile-contact"></div>
+        <button class="vk-btn vk-btn-primary" type="submit"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></svg>Enviar</button>
+        <p id="contact-msg" class="vk-help" role="status"></p>
+      </form>
       <div class="vk-actions"><a class="vk-btn vk-btn-primary" href="/volunteer"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Quiero ayudar</a></div>
     </section>
   </main>

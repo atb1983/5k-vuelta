@@ -37,7 +37,10 @@
     </nav>
   </header>
   <main class="vk-main" id="main">
-    <p><a class="vk-btn" href="/results/"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>Historial de quedadas</a></p>
+    <div class="vk-page-head">
+      <p><a class="vk-btn" href="/results/"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>Historial de quedadas</a></p>
+      <button type="button" class="vk-btn" onclick="window.print()">Exportar PDF</button>
+    </div>
     <h1 id="event-title">Quedada</h1>
     <div id="event-status" class="vk-card vk-card--inset" role="status" hidden></div>
     <p class="vk-help" id="event-course"><strong id="event-course-name">Recorrido 5K La Vuelta Verde</strong> · <a id="event-course-link" href="/course/">Ver recorrido</a></p>

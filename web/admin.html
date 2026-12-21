@@ -583,8 +583,8 @@
                 <button id="simulate-event" class="vk-btn vk-btn-primary" type="button" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>Simular quedada completada</button>
               </div>
               <ul class="vk-sim-facts" aria-label="Contenido de la simulación">
-                <li><strong>16</strong> corredores <span>SIM01–SIM16</span></li>
-                <li><strong>2</strong> voluntarios</li>
+                <li><strong>8–16</strong> corredores <span>SIM01–SIM16</span></li>
+                <li><strong>1–3</strong> voluntarios</li>
                 <li><strong>Llegadas</strong> de ejemplo</li>
               </ul>
               <p class="vk-help vk-sim-primary-help">Incluye casos límite: nombres duplicados, nombres raros, sin nombre, sin género o sin edad. Reemplaza el borrador local actual.</p>
@@ -665,19 +665,27 @@
           <section class="vk-card">
             <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-2.5-2.5z"/></svg></span>Mantenimiento</h2>
             <p class="vk-help">Copia de seguridad y limpieza de datos de prueba.</p>
-            <h3>Backup</h3>
+            <section class="vk-maint-group">
+              <h3 class="vk-maint-title">Copia de seguridad</h3>
             <p class="vk-help">Descarga una copia JSON de las colecciones 5K (sin contraseñas ni tokens de acceso).</p>
             <div class="vk-actions"><button id="backup-download-btn" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>Descargar backup 5K</button></div>
             <p id="backup-msg" class="vk-help" role="status"></p>
-            <h3>Restaurar base de datos</h3>
+            </section>
+            <section class="vk-maint-group vk-maint-group--danger">
+              <h3 class="vk-maint-title">Restaurar base de datos</h3>
             <p class="vk-help">Sube un backup completo (<code>.json.gz</code> o <code>.json</code>) generado con <code>npm run backup</code> o la tarea de VS Code. Se reemplazarán todas las colecciones del backup y se borrarán los datos actuales de esas colecciones. Esta acción no se puede deshacer.</p>
             <div class="vk-form vk-form--wide">
-              <label>Archivo de backup<input id="restore-file" type="file" accept=".gz,.json,application/gzip,application/json" autocomplete="off"></label>
+              <div class="vk-actions" style="align-items:center;gap:.5rem;flex-wrap:wrap;">
+                <label class="vk-btn vk-btn--sm" for="restore-file">Seleccionar backup</label>
+                <input id="restore-file" type="file" accept=".gz,.json,application/gzip,application/json" autocomplete="off" hidden>
+                <span id="restore-file-name" class="vk-help">Ningún archivo seleccionado</span>
+              </div>
               <label>Escribe <strong>RESTAURAR BASE DE DATOS</strong> para confirmar<input id="restore-confirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RESTAURAR BASE DE DATOS"></label>
               <label>Tu contraseña de administrador<input id="restore-password" type="password" autocomplete="current-password"></label>
               <div class="vk-actions"><button id="restore-submit-btn" class="vk-btn vk-btn--danger-outline" type="button">Restaurar base de datos</button></div>
               <p id="restore-msg" class="vk-help" role="status"></p>
             </div>
+            </section>
           </section>
         </div>
 
