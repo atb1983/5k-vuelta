@@ -946,7 +946,7 @@ function _fetchJsonCacheTtl(url) {
   if (u.includes('/results')) return 60 * 1000;
   if (u.includes('/summary')) return 60 * 1000;
   if (u.includes('/news')) return 30 * 1000;
-  if (u.includes('/event-status')) return 30 * 1000;
+  if (u.includes('/event-status')) return 0;
   if (u.includes('/volunteer-roster')) return 60 * 1000;
   if (u.includes('/parkrunner/')) return 60 * 1000;
   if (u.includes('/config')) return 5 * 60 * 1000;
@@ -954,7 +954,8 @@ function _fetchJsonCacheTtl(url) {
 }
 async function fetchJson(url, opts) {
   const method = String(opts?.method || 'GET').toUpperCase();
-  const ttl = method === 'GET' ? _fetchJsonCacheTtl(url) : 0;
+  const bypassCache = opts?.cache === 'no-store';
+  const ttl = bypassCache ? 0 : (method === 'GET' ? _fetchJsonCacheTtl(url) : 0);
   const key = String(url || '');
   if (ttl > 0) {
     const cached = _fetchJsonCache.get(key);
@@ -3887,7 +3888,7 @@ async function loadEventStatusChoices() {
     const candidateEntries = [...map.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-40);
     const statusResults = await Promise.all(candidateEntries.map(async ([iso]) => {
       try {
-        const data = await fetchJson(`/api/5k-verde/event-status?date=${encodeURIComponent(iso)}&courseSlug=${encodeURIComponent(course)}`);
+        const data = await fetchJson(`/api/5k-verde/event-status?date=${encodeURIComponent(iso)}&courseSlug=${encodeURIComponent(course)}`, { cache: 'no-store' });
         const st = String(data?.status?.state || 'normal');
         return [iso, st];
       } catch {
@@ -3968,7 +3969,7 @@ async function loadEventStatusForDate(date) {
   const picked = Array.from(pick?.options || []).find((o) => o.value === date);
   _eventStatusEdition = Number(picked?.dataset.edition) || null;
   try {
-    const res = await fetch(`/api/5k-verde/event-status?date=${encodeURIComponent(date)}&courseSlug=${encodeURIComponent(adminCourseSlug())}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    const res = await fetch(`/api/5k-verde/event-status?date=${encodeURIComponent(date)}&courseSlug=${encodeURIComponent(adminCourseSlug())}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.status) return;
     const stateInput = $('event-status-state');
@@ -9430,10 +9431,12 @@ function bindField() {
           return;
         }
         if (msg) msg.textContent = data.newsPost ? `Estado guardado y noticia publicada: ${data.newsPost.title}.` : `Estado de la quedada ${eventDate} guardado.`;
+        clearFetchJsonCache('/event-status');
         await loadAdminSimEvents();
         await loadEventStatusHistory();
         await loadAdminNews();
         void loadEventStatusChoices();
+        void loadEventStatusForDate(eventDate);
         void loadAdminCourseSummary(true);
         void loadAuditLogs();
       } catch {
