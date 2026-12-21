@@ -42,8 +42,8 @@ Current controls (see `docs/security-audit.md` for details):
 
 Known limitations:
 - Registration verifies email ownership via a token; login is blocked until verified (legacy accounts without a pending token are treated as verified).
-- CSP uses `'unsafe-inline'` for scripts/styles.
-- Rate limits are per-IP; distributed abuse possible.
+- CSP allows `'unsafe-inline'` for inline `style=` attributes (`style-src-attr`); injected `<style>` tags are blocked.
+- Rate limits are per-IP plus per-account for login/Google/reset; distributed abuse beyond those is possible.
 - Google account linking is by email plus stored `googleSub`.
 
 ## Scope
