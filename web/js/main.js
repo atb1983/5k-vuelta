@@ -11363,10 +11363,10 @@ async function loadPersonalHome() {
         <a class="vk-btn vk-btn--sm vk-btn-primary vk-home-cta" href="/qr">Mi QR</a>
       </div>
       <div class="vk-home-stats">
-        <a class="vk-home-stat" href="/me/#historial"><strong>${runs}</strong><span>Quedadas</span></a>
-        <a class="vk-home-stat" href="/me/#historial"><strong>${locs}</strong><span>Recorridos</span></a>
-        <a class="vk-home-stat" href="${runnerHref}"><strong>${pbValue}</strong><span>Mejor marca</span></a>
-        <a class="vk-home-stat" href="/me/#historial"><strong>${volunteerCount}</strong><span>Voluntariado</span></a>
+        <a class="vk-home-stat" href="/me/#historial"><span>Quedadas</span><strong>${runs}</strong></a>
+        <a class="vk-home-stat" href="/me/#historial"><span>Recorridos</span><strong>${locs}</strong></a>
+        <a class="vk-home-stat" href="${runnerHref}"><span>Mejor marca</span><strong>${pbValue}</strong></a>
+        <a class="vk-home-stat" href="/me/#historial"><span>Voluntariado</span><strong>${volunteerCount}</strong></a>
       </div>
       ${milestones ? `<div class="vk-home-milestones">${milestones}</div>` : ''}
       ${latestHtml}
