@@ -4838,9 +4838,9 @@ async function renderDraftDatePicker() {
     else if (blocked) metaParts.push(`<span class="vk-date-pill is-warn">Ya existe</span>`);
     else if (date === nextSat) metaParts.push(`<span class="vk-date-pill is-ok">Próxima</span>`);
     if (statusLabel) metaParts.push(`<span class="vk-date-pill ${statusClass}">${esc(statusLabel)}</span>`);
-    metaParts.push(`<span class="vk-date-pill ${volCount ? 'is-ok' : ''}">${volCount ? `${volCount} voluntario${volCount===1?'':'s'}` : 'Sin voluntarios'}</span>`);
+    if (!blocked) metaParts.push(`<span class="vk-date-pill ${volCount ? 'is-ok' : ''}">${volCount ? `${volCount} voluntario${volCount===1?'':'s'}` : 'Sin voluntarios'}</span>`);
     const expected = attendanceByDate.get(date);
-    if (typeof expected === 'number' && expected > 0) metaParts.push(`<span class="vk-date-pill is-ok">${expected} participante${expected===1?'':'s'} previsto${expected===1?'':'s'}</span>`);
+    if (!blocked && typeof expected === 'number' && expected > 0) metaParts.push(`<span class="vk-date-pill is-ok">${expected} participante${expected===1?'':'s'} previsto${expected===1?'':'s'}</span>`);
     const detail = names ? `<span class="vk-date-picker-names">${names}${more}</span>` : '';
     const warning = (st.state === 'warning' || st.state === 'cancelled') && st.message ? `<span class="vk-date-picker-warning">${esc(st.message)}</span>` : '';
     return `<button type="button" class="vk-date-pick ${isSelected ? 'is-selected' : ''} ${statusClass} ${isDone ? 'is-done' : ''} ${blocked ? 'is-blocked' : ''}" data-pick-date="${esc(date)}" ${blocked ? 'disabled' : ''} title="${blocked ? 'Ya existe una quedada en esta fecha' : ''}">

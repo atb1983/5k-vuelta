@@ -3561,6 +3561,8 @@ html { -webkit-tap-highlight-color: transparent; }
 /* date picker dark mode */
 :root[data-theme="dark"] .vk-date-pill.is-done { color:#9fd3ff; background:#173247; border-color:#2a4f6a; }
 :root[data-theme="dark"] .vk-date-pick.is-done { background: #16222b; border-color:#2b4252; }
+:root[data-theme="dark"] .vk-date-pick.is-blocked { background: #3a1d1d; border-color: #6a3030; }
+:root[data-theme="dark"] .vk-date-pick.is-blocked .vk-date-pick-date { color: #ffb4ae; }
 :root[data-theme="dark"] .vk-date-pill.is-warning { color:#ffd38a; background:#3a2d12; border-color:#6b531f; }
 :root[data-theme="dark"] .vk-date-pill.is-cancelled { color:#ffb4ae; background:#3a1d1d; border-color:#6a3030; }
 :root[data-theme="dark"] .vk-date-pill.is-ok { color:#9be3b7; background:#153226; border-color:#24513a; }
