@@ -4652,8 +4652,19 @@ function applySimulatedEvent(selectedSlug = '') {
   draft.volunteersCount = draft.volunteers.length;
   draft.simulated = true;
   draft.pendingSync = false;
-  delete draft.lastSyncedAt;
+  draft.pendingReview = false;
   draft.eventConfirmed = true;
+  draft.editRequested = false;
+  // A simulation is always a clean local draft: clear any previous submission/publish state.
+  delete draft.lastSyncedAt;
+  delete draft.publishedAt;
+  delete draft.submittedForReviewAt;
+  delete draft.submittedSnapshot;
+  delete draft.finishersOriginal;
+  delete draft.volunteersOriginal;
+  delete draft.submittedByRunnerId;
+  delete draft.submittedByName;
+  delete draft.importedFrom;
   if (slug) {
     draft.courseSlug = course ? (course.slug || course.id) : slug;
     if (course) {
@@ -7114,7 +7125,7 @@ function renderAdminPublishSummary() {
   if (uploadBtn) {
     if (d.publishedAt) { uploadBtn.disabled = true; uploadBtn.textContent = 'Publicado'; }
     else if (isDraftSubmitted(d) && !d.publishedAt && (isAdminField() || isRaceDirectorField())) { uploadBtn.disabled = false; uploadBtn.textContent = 'Aprobar y publicar'; }
-    else { uploadBtn.textContent = 'Publicar'; }
+    else { uploadBtn.textContent = (isAdminField() || isRaceDirectorField()) ? 'Subir para revisión' : 'Enviar para revisión'; }
   }
   const step3 = $('publish-step-3');
   if (step3) {
@@ -9186,44 +9197,26 @@ function bindField() {
     }
     const warningCount = pkg.warnings.length;
     const ok = await showDialog({
-      title: admin ? (d.simulated ? 'Publicar quedada simulada' : 'Publicar quedada') : 'Enviar para revisión',
+      title: admin ? (d.simulated ? 'Subir quedada simulada para revisión' : 'Subir quedada para revisión') : 'Enviar para revisión',
       message: warningCount
-        ? `Vas a ${admin ? 'publicar' : 'enviar para aprobación'} la edición #${pkg.editionNumber}${d.simulated ? ' (SIMULADA)' : ''} con ${warningCount} aviso(s). ${admin ? '' : 'No se publicará hasta que se apruebe.'}`
-        : `Vas a ${admin ? 'publicar' : 'enviar para aprobación'} la edición #${pkg.editionNumber}${d.simulated ? ' (SIMULADA)' : ''} (${pkg.date}). ${admin ? '' : 'No se publicará hasta que se apruebe.'}`,
+        ? `Vas a enviar la edición #${pkg.editionNumber}${d.simulated ? ' (SIMULADA)' : ''} para revisión con ${warningCount} aviso(s). No se publicará hasta que se apruebe.`
+        : `Vas a enviar la edición #${pkg.editionNumber}${d.simulated ? ' (SIMULADA)' : ''} (${pkg.date}) para revisión. No se publicará hasta que se apruebe.`,
       details: pkg.warnings,
-      confirmText: admin ? 'Publicar' : 'Enviar para revisión',
+      confirmText: 'Enviar para revisión',
       cancelText: 'Cancelar',
     });
     if (!ok) return;
     if (btn) btn.disabled = true;
-        if (msg) { msg.className = 'vk-publish-status'; msg.hidden = false; msg.textContent = admin ? 'Publicando…' : 'Enviando para aprobación…'; }
+    if (msg) { msg.className = 'vk-publish-status'; msg.hidden = false; msg.textContent = 'Enviando para revisión…'; }
     const result = await syncDraft({ silent: false });
-    let publishedNow = false;
     if (result?.ok) {
-      let nd = loadDraft();
-      // Admin publishing from admin panel: approve immediately after sync.
-      if (admin) {
-        try {
-          const notifyPush = await confirmApprovePush(Number(nd.editionNumber), nd.courseSlug || adminCourseSlug() || '');
-          await approveAdminEvent(Number(nd.editionNumber), nd.courseSlug || adminCourseSlug() || '', !!nd.simulated, { notify: notifyPush });
-          nd = loadDraft();
-          nd.publishedAt = new Date().toISOString();
-          nd.pendingReview = false;
-          nd.pendingSync = false;
-          saveDraft(nd);
-          publishedNow = true;
-        } catch (err) {
-          if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.textContent = `Enviado, pero no se pudo publicar: ${err?.message || 'error'}`; }
-          toast('No se pudo publicar la quedada.');
-          renderPublishSummary(); renderDraft(); if (btn) btn.disabled = false; return;
-        }
-      } else {
-        nd.pendingReview = true;
-        delete nd.publishedAt;
-        nd.lastSyncedAt = nd.lastSyncedAt || new Date().toISOString();
-        nd.pendingSync = false;
-        saveDraft(nd);
-      }
+      const nd = loadDraft();
+      // Every sync goes to pending review first. Publishing always needs an explicit approval.
+      nd.pendingReview = true;
+      delete nd.publishedAt;
+      nd.lastSyncedAt = nd.lastSyncedAt || new Date().toISOString();
+      nd.pendingSync = false;
+      saveDraft(nd);
     }
     clearFetchJsonCache('/results');
     clearFetchJsonCache('/summary');
@@ -9232,18 +9225,17 @@ function bindField() {
     invalidateAdminPendingFetch();
     void loadPendingServerEvents(true);
     if (result?.ok) {
-      if (publishedNow) {
-        if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-ok'; msg.innerHTML = `<span class="vk-recap-pill is-ok">${svgIcon('checkCircle')} Publicado</span> Los resultados ya están en la web.`; }
-        toast('Resultados publicados correctamente.');
-        playBeep('done');
+      if (admin) {
+        if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.innerHTML = '<span class="vk-recap-pill is-warn">Pendiente de aprobación</span> No se ha publicado. Revisa la edición y pulsa «Aprobar y publicar» para hacerla visible.'; }
+        toast('Quedada enviada para revisión. Aún no está publicada.');
       } else {
         if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.innerHTML = '<span class="vk-recap-pill is-warn">Enviado para revisión</span> Un administrador debe aprobarlo antes de publicarlo.'; }
         toast('Quedada enviada para revisión.');
-        playBeep('done');
       }
+      playBeep('done');
     } else {
-      if (msg) { msg.className = 'vk-publish-status is-warn'; msg.hidden = false; msg.textContent = result?.reason === 'offline' ? 'Sin conexión: se reintentará al volver online.' : 'No se pudo publicar. Revisa el estado.'; }
-      toast('No se pudo publicar.');
+      if (msg) { msg.className = 'vk-publish-status is-warn'; msg.hidden = false; msg.textContent = result?.reason === 'offline' ? 'Sin conexión: se reintentará al volver online.' : 'No se pudo enviar. Revisa el estado.'; }
+      toast('No se pudo enviar la quedada.');
     }
     if (btn) btn.disabled = false;
   });
