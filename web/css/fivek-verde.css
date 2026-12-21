@@ -1267,8 +1267,8 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
   text-transform: uppercase;
   color: var(--brand-strong);
 }
-.vk-stepper { display: flex; align-items: flex-start; justify-content: space-between; gap: 0; margin: 0.5rem 0 1.25rem; position: relative; padding: 0 .25rem; }
-.vk-stepper::before { content: ''; position: absolute; top: 1.05rem; left: 1.2rem; right: 1.2rem; height: 2px; background: var(--line); z-index: 0; }
+.vk-stepper { display: flex; align-items: flex-start; justify-content: space-between; gap: 0; margin: 0.5rem 0 1.25rem; position: relative; padding: .85rem .5rem; background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; }
+.vk-stepper::before { content: ''; position: absolute; top: 2.1rem; left: 2.4rem; right: 2.4rem; height: 3px; background: var(--line); z-index: 0; border-radius: 999px; }
 .vk-step {
   position: relative;
   z-index: 1;
@@ -1290,9 +1290,10 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 .vk-step-num {
   display: inline-grid;
   place-items: center;
-  width: 2.1rem;
-  height: 2.1rem;
-  margin: 0 auto 0.35rem;
+  width: 2.6rem;
+  height: 2.6rem;
+  margin: 0 auto 0.45rem;
+  font-size: 1rem;
   border-radius: 999px;
   background: var(--brand-soft);
   color: var(--brand-strong);
