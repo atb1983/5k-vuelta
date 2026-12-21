@@ -5126,6 +5126,7 @@ function renderArrivalTable(d) {
     }
     saveDraft(nd);
     renderDraft();
+    if (field === 'runnerId' && String(input.value || '').trim()) highlightArrivalRow(index);
   }));
 
   host.querySelectorAll('[data-mark-unknown]').forEach((btn) => btn.addEventListener('click', () => {
@@ -7444,6 +7445,15 @@ function addFinisher(runnerId, tokenCode) {
   return { position: nextPos };
 }
 
+function highlightArrivalRow(index) {
+  const row = document.querySelector(`.vk-arrival-row[data-row-index="${index}"]`);
+  if (!row) return;
+  row.classList.remove('is-highlight');
+  void row.offsetWidth;
+  row.classList.add('is-highlight');
+  window.setTimeout(() => row.classList.remove('is-highlight'), 1700);
+}
+
 function assignArrival(runnerId, tokenCode) {
   if (isDraftCaptureBlocked()) { toast('Borrador pendiente de aprobación: no se pueden modificar llegadas.'); return; }
   const d = loadDraft();
@@ -7452,6 +7462,7 @@ function assignArrival(runnerId, tokenCode) {
   d.finishers = result.finishers;
   saveDraft(d);
   renderDraft();
+  if (result.assigned?.position) highlightArrivalRow(result.assigned.position - 1);
   syncStopwatchUi();
   const { position } = result.assigned;
   showFieldStatus(`Llegada #${position} asignada.`);
