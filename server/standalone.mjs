@@ -69,7 +69,7 @@ app.use('/api', (_req, res) => res.status(404).json({ ok: false, error: 'NOT_FOU
 // Cache policy: sw.js, JS/CSS and HTML always revalidate so code updates load
 // on the next refresh; images/fonts get a short HTTP cache.
 // Legacy /5k-verde/... URLs redirect to the root app so old links still work.
-app.get(['/5k-verde', '/5k-verde/*'], (req, res) => {
+app.get(/^\/5k-verde(\/.*)?$/, (req, res) => {
   const original = req.originalUrl || '/';
   const qIndex = original.indexOf('?');
   const pathPart = qIndex >= 0 ? original.slice(0, qIndex) : original;
