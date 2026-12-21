@@ -26,7 +26,7 @@ import { FiveKVerdeEventStatus } from '../models/FiveKVerdeEventStatus.mjs';
 import { FiveKVerdeEvent } from '../models/FiveKVerdeEvent.mjs';
 import { loadCourses } from '../services/courses.service.mjs';
 import { getFiveKDb } from '../db.mjs';
-import { parseFiveKBackup, restoreFiveKBackup, RESTORE_CONFIRMATION_PHRASE } from '../services/backup.service.mjs';
+import { parseFiveKBackup, restoreFiveKBackup, summarizeFiveKBackup, RESTORE_CONFIRMATION_PHRASE } from '../services/backup.service.mjs';
 
 const auditQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional().default(50),
@@ -1818,6 +1818,20 @@ export function createFieldRoutes(deps = {}) {
       return res.status(400).json({ ok: false, error: 'RESTORE_INVALID_BACKUP' });
     }
     const dryRun = String(req.headers['x-5k-restore-dry-run'] || '') === '1';
+    const summary = summarizeFiveKBackup(parsed);
+    if (!dryRun) {
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'admin.database_restore_started',
+          targetType: 'backup',
+          targetId: summary.exportedAt || '',
+          summary: `Admin started database restore (${summary.totalDocs} docs, ${Object.keys(summary.collections).length} collections)`,
+          metadata: { collections: summary.collections, totalDocs: summary.totalDocs },
+        });
+      } catch { /* ignore audit failure */ }
+    }
     try {
       const result = await restoreFiveKBackup(db, parsed, { dryRun });
       if (!dryRun) {

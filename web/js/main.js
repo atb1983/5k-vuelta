@@ -13164,11 +13164,11 @@ async function showErrorDialog(err) {
         </span>
         <h2 id="vk-error-dialog-title">Algo salió mal</h2>
       </div>
-      <p id="vk-error-dialog-message">${esc(error.message || 'Error desconocido')}</p>
-      <p class="vk-help">Puedes reportar este error al equipo para que lo revisemos.</p>
-      ${error.stack ? `<details class="vk-error-dialog-details"><summary>Detalles técnicos</summary><pre class="vk-dialog-preview">${esc(error.stack)}</pre></details>` : ''}
+      <p id="vk-error-dialog-message">Ha ocurrido un error inesperado.</p>
+      <p class="vk-help">Puedes copiar los detalles técnicos o contactar con el equipo.</p>
       <div class="vk-actions">
-        ${mailto ? `<a class="vk-btn vk-btn-primary" href="${esc(mailto)}" data-contact-mailto="1">Reportar error</a>` : `<a class="vk-btn vk-btn-primary" href="/contact">Contactar</a>`}
+        <button type="button" class="vk-btn" data-error-copy>Copiar detalles</button>
+        ${mailto ? `<a class="vk-btn vk-btn-primary" href="${esc(mailto)}" data-contact-mailto="1">Contactar</a>` : `<a class="vk-btn vk-btn-primary" href="/contact">Contactar</a>`}
         <button type="button" class="vk-btn" data-error-close>Cerrar</button>
       </div>`;
     backdrop.appendChild(dialog);
@@ -13184,6 +13184,20 @@ async function showErrorDialog(err) {
       try { if (previousFocus && typeof previousFocus.focus === 'function') previousFocus.focus(); } catch {}
       _errorDialogOpen = false;
     };
+    const detailsText = bodyLines.join('\n');
+    dialog.querySelector('[data-error-copy]')?.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(detailsText);
+        const btn = dialog.querySelector('[data-error-copy]');
+        if (btn) {
+          const old = btn.textContent;
+          btn.textContent = 'Copiado';
+          window.setTimeout(() => { btn.textContent = old; }, 1500);
+        }
+      } catch {
+        // ignore clipboard failures
+      }
+    });
     dialog.querySelector('[data-error-close]')?.addEventListener('click', close);
     backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
     keyHandler = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
