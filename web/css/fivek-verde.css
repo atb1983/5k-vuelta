@@ -3168,7 +3168,7 @@ html[data-auth="user"] .vk-nav-more-panel a[aria-current="page"] { box-shadow: n
 .vk-planner-chip.is-warning { border-width: 2px; }
 .vk-planner-chip.is-volunteer { opacity: .7; cursor: not-allowed; }
 .vk-planner-plan-menu { position: relative; }
-.vk-planner-plan-menu-btn { min-width: 2.2rem; width: 2.2rem; height: 2.2rem; min-height: 2.2rem; max-height: 2.2rem; padding: 0; margin: 0; gap: 0; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; line-height: 1; border-radius: 6px; list-style: none; font-size: 1.25rem; vertical-align: middle; transform: none; }
+.vk-planner-plan-menu-btn { min-width: 2rem; width: 2rem; height: 34px; min-height: 34px; max-height: 34px; padding: 0; margin: 0; gap: 0; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; line-height: 1; border-radius: 6px; list-style: none; font-size: 1.1rem; vertical-align: middle; transform: none; }
 .vk-planner-plan-menu-btn::-webkit-details-marker { display: none; }
 .vk-planner-plan-menu-btn::marker { content: ''; }
 .vk-planner-plan-menu-panel { position: absolute; right: 0; top: calc(100% + .35rem); z-index: 5; display: grid; gap: .35rem; padding: .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); box-shadow: var(--shadow); min-width: 10rem; }
