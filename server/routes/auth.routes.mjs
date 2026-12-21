@@ -75,26 +75,45 @@ export function createAuthRoutes(deps = {}) {
   const rateStore = createRateLimitStore(env);
   const onRateLimited = () => logFiveKEvent('rate_limit.blocked', { code: 'RATE_LIMITED' });
   const authLimit = createSimpleRateLimit({ windowMs: 60_000, max: 20, keyPrefix: '5kv-auth', store: rateStore, onLimited: onRateLimited });
-  // Per-account brute-force guard for password login (in-memory, best-effort).
+  // Per-account brute-force guard for password login.
+  // Uses the shared rate-limit store when configured (Mongo), otherwise in-memory.
   const accountAttempts = new Map();
   const ACCOUNT_WINDOW_MS = 15 * 60_000;
   const ACCOUNT_MAX = 10;
   function accountKey(ns, identifier) { return `${ns}:${String(identifier || '').trim().toLowerCase()}`; }
-  function accountBlocked(ns, identifier) {
+  async function accountBlocked(ns, identifier) {
     const key = accountKey(ns, identifier);
-    const entry = accountAttempts.get(key);
-    if (!entry) return false;
-    if (Date.now() - entry.firstAt > ACCOUNT_WINDOW_MS) { accountAttempts.delete(key); return false; }
-    return entry.count >= ACCOUNT_MAX;
+    if (!rateStore) {
+      const entry = accountAttempts.get(key);
+      if (!entry) return false;
+      if (Date.now() - entry.firstAt > ACCOUNT_WINDOW_MS) { accountAttempts.delete(key); return false; }
+      return entry.count >= ACCOUNT_MAX;
+    }
+    try {
+      const doc = await rateStore.get(key);
+      if (!doc) return false;
+      if (Date.now() > doc.resetAt) { await rateStore.delete(key); return false; }
+      return doc.count >= ACCOUNT_MAX;
+    } catch {
+      return false;
+    }
   }
-  function recordAccountFailure(ns, identifier) {
+  async function recordAccountFailure(ns, identifier) {
     const key = accountKey(ns, identifier);
-    const now = Date.now();
-    const entry = accountAttempts.get(key);
-    if (!entry || now - entry.firstAt > ACCOUNT_WINDOW_MS) accountAttempts.set(key, { count: 1, firstAt: now });
-    else entry.count += 1;
+    if (!rateStore) {
+      const now = Date.now();
+      const entry = accountAttempts.get(key);
+      if (!entry || now - entry.firstAt > ACCOUNT_WINDOW_MS) accountAttempts.set(key, { count: 1, firstAt: now });
+      else entry.count += 1;
+      return;
+    }
+    try { await rateStore.increment(key, { windowMs: ACCOUNT_WINDOW_MS }); } catch { /* ignore */ }
   }
-  function clearAccountFailures(ns, identifier) { accountAttempts.delete(accountKey(ns, identifier)); }
+  async function clearAccountFailures(ns, identifier) {
+    const key = accountKey(ns, identifier);
+    if (!rateStore) { accountAttempts.delete(key); return; }
+    try { await rateStore.delete(key); } catch { /* ignore */ }
+  }
   const forgotLimit = createSimpleRateLimit({ windowMs: 15 * 60_000, max: 10, keyPrefix: '5kv-forgot', store: rateStore, onLimited: onRateLimited });
   const walletLimit = createSimpleRateLimit({ windowMs: 60_000, max: 60, keyPrefix: '5kv-wallet', store: rateStore, onLimited: onRateLimited });
 
@@ -151,15 +170,15 @@ export function createAuthRoutes(deps = {}) {
     const parsed = loginSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     const identifier = parsed.data?.runnerId || parsed.data?.email || '';
-    if (accountBlocked('login', identifier)) return res.status(429).json({ ok: false, error: 'RATE_LIMITED' });
+    if (await accountBlocked('login', identifier)) return res.status(429).json({ ok: false, error: 'RATE_LIMITED' });
     try {
       const user = await authenticateUser(parsed.data);
       if (!user) {
-        recordAccountFailure('login', identifier);
+        await recordAccountFailure('login', identifier);
         logFiveKEvent('auth.login_rejected', { code: 'INVALID_CREDENTIALS' });
         return res.status(401).json({ ok: false, error: 'INVALID_CREDENTIALS' });
       }
-      clearAccountFailures('login', identifier);
+      await clearAccountFailures('login', identifier);
       res.cookie(COOKIE, sessionPayload(user, env), cookieOptions(env));
       return res.json({ ok: true, user: publicUser(user) });
     } catch (err) {
@@ -196,7 +215,7 @@ export function createAuthRoutes(deps = {}) {
       return res.status(500).json({ ok: false, error: 'GOOGLE_AUTH_FAILED' });
     }
     try {
-      if (accountBlocked('google', identity.email)) return res.status(429).json({ ok: false, error: 'RATE_LIMITED' });
+      if (await accountBlocked('google', identity.email)) return res.status(429).json({ ok: false, error: 'RATE_LIMITED' });
       const { user, created } = await authenticateGoogleUser(identity);
       res.cookie(COOKIE, sessionPayload(user, env), cookieOptions(env));
       logFiveKEvent('auth.google_login', { code: created ? 'GOOGLE_SIGNUP' : 'GOOGLE_LOGIN' });
@@ -208,7 +227,7 @@ export function createAuthRoutes(deps = {}) {
         return res.status(500).json({ ok: false, error: 'AUTH_CONFIG_ERROR' });
       }
       if (code === 'GOOGLE_ACCOUNT_MISMATCH') {
-        recordAccountFailure('google', identity?.email);
+        await recordAccountFailure('google', identity?.email);
         logFiveKEvent('auth.google_rejected', { code: 'GOOGLE_ACCOUNT_MISMATCH' });
         return res.status(409).json({ ok: false, error: 'GOOGLE_ACCOUNT_MISMATCH' });
       }
@@ -227,11 +246,11 @@ export function createAuthRoutes(deps = {}) {
     // Generic response to avoid account enumeration.
     if (!parsed.success) return res.status(200).json({ ok: true });
     const resetIdentifier = parsed.data?.email || parsed.data?.identifier || parsed.data?.runnerId || '';
-    if (accountBlocked('reset', resetIdentifier)) return res.status(200).json({ ok: true });
+    if (await accountBlocked('reset', resetIdentifier)) return res.status(200).json({ ok: true });
     const turnstile = await verifyTurnstileToken({ token: req.body?.turnstileToken, remoteIp: req.ip, hostname: req.hostname, env });
     if (!turnstile.ok) return res.status(200).json({ ok: true });
     try {
-      recordAccountFailure('reset', resetIdentifier);
+      await recordAccountFailure('reset', resetIdentifier);
       const result = await createPasswordResetToken(parsed.data);
       if (result?.token && result?.user?.email && typeof deps.sendPasswordResetEmail === 'function') {
         await deps.sendPasswordResetEmail({
