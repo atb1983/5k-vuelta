@@ -6953,7 +6953,7 @@ function addVolunteerId(rawId, { fromQr = false, role: roleArg = '' } = {}) {
 
 async function addVolunteerByQr() {
   const msg = $('publish-volunteers-msg');
-  const raw = await scanOneQr({ title: 'QR de voluntario', hint: 'Escanea el QR del perfil del voluntario (Mi QR).' });
+  const raw = await scanOneQr({ title: 'QR de voluntario', hint: 'Escanea el QR del perfil del voluntario (Mi QR).', simKind: 'volunteer' });
   if (!raw) return;
   if (/^5KE:/i.test(String(raw).trim())) {
     if (msg) msg.textContent = 'Ese es el QR de la quedada, no el de un voluntario.';
@@ -7573,7 +7573,7 @@ async function startQrScan() {
     host.innerHTML = '<p class="vk-help">No se pudo iniciar la cámara. Usa entrada manual.</p>';
   }
 }
-async function scanOneQr({ title = 'Escanear QR', hint = '' } = {}) {
+async function scanOneQr({ title = 'Escanear QR', hint = '', simKind = null } = {}) {
   const hasDetector = 'BarcodeDetector' in window;
   const hasLiveCamera = hasDetector && Boolean(navigator.mediaDevices?.getUserMedia);
   return new Promise((resolve) => {
@@ -7592,6 +7592,7 @@ async function scanOneQr({ title = 'Escanear QR', hint = '' } = {}) {
         <button type="button" class="vk-btn vk-btn--sm" data-scan-manual-ok>Aceptar</button>
       </div>
       <div class="vk-actions vk-scan-modal-actions">
+        ${simKind && isAdminField() ? `<button type="button" class="vk-btn vk-sim-scan" data-scan-sim="${esc(simKind)}" aria-label="Simular escaneo QR (solo admin)">Simular QR <span class="vk-badge vk-badge--admin">ADMIN</span></button>` : ''}
         <button type="button" class="vk-btn vk-btn--danger-outline" data-scan-cancel>Cancelar</button>
       </div>
     </div>`;
@@ -7628,6 +7629,13 @@ async function scanOneQr({ title = 'Escanear QR', hint = '' } = {}) {
       resolve(value);
     };
     overlay.querySelector('[data-scan-cancel]')?.addEventListener('click', () => cleanup(null));
+    overlay.querySelector('[data-scan-sim]')?.addEventListener('click', () => {
+      const kind = String(overlay.querySelector('[data-scan-sim]')?.getAttribute('data-scan-sim') || simKind || 'runner');
+      const id = nextSimulatedQrId(kind);
+      const raw = `5KVERDE:${id}`;
+      toast(`QR simulado (${kind === 'volunteer' ? 'voluntario' : 'corredor'}): ${id}`);
+      cleanup(raw);
+    });
     overlay.addEventListener('click', (e) => { if (e.target === overlay) cleanup(null); });
     document.addEventListener('keydown', onOverlayKey);
     (manualInput || overlay.querySelector('[data-scan-cancel]'))?.focus();
@@ -8074,7 +8082,7 @@ function bindField() {
   $('tab-scanner')?.addEventListener('click', () => setFieldSubTab('scanner'));
   $('tab-publish')?.addEventListener('click', () => setFieldSubTab('publish'));
   $('open-scanner')?.addEventListener('click', async () => {
-    const raw = await scanOneQr({ title: 'Escanear QR', hint: 'Escanea el QR del participante.' });
+    const raw = await scanOneQr({ title: 'Escanear QR', hint: 'Escanea el QR del participante.', simKind: 'runner' });
     if (!raw) return;
     handleArrivalScan(raw);
   });
