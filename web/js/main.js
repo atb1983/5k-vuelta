@@ -4307,6 +4307,10 @@ function updateFieldTools() {
   }
   const volEdit = $('vol-id-edit');
   if (volEdit) volEdit.hidden = Boolean(currentUser?.runnerId);
+  try {
+    const storedRole = localStorage.getItem(VOL_ROLE_KEY);
+    if (storedRole && !VOLUNTEER_ROLES.includes(storedRole)) localStorage.setItem(VOL_ROLE_KEY, 'Cronometrador');
+  } catch {}
   renderVolunteerIdentity();
   const _hdr = document.querySelector('.vk-header'); if (_hdr) document.documentElement.style.setProperty('--header-h', _hdr.offsetHeight + 'px');
   if (document.getElementById('event-setup-card')) applyEventMode(loadDraft());
@@ -6802,6 +6806,18 @@ function renderPublishVolunteers() {
     if (changed) { renderPublishVolunteers(); renderPublishSummary(); applyEventMode(loadDraft()); }
   });
   const draftVols = Array.isArray(d.volunteers) ? d.volunteers : [];
+  // Normalize invalid volunteer roles (e.g. legacy "Admin") to Cronometrador.
+  let _rolesChanged = false;
+  for (const v of draftVols) {
+    if (!v) continue;
+    const roles = parseVolunteerRoles(v.role);
+    const valid = roles.filter((r) => VOLUNTEER_ROLES.includes(r));
+    if (valid.length !== roles.length) {
+      v.role = valid.length ? valid.join(' / ') : 'Cronometrador';
+      _rolesChanged = true;
+    }
+  }
+  if (_rolesChanged) saveDraft(d);
   const own = new Set(draftVols.map((v) => {
     const id = String(v?.runnerId || '').trim().toLowerCase();
     const nm = String(v?.name || '').trim().toLowerCase();
@@ -6814,8 +6830,11 @@ function renderPublishVolunteers() {
   for (const opId of opRaw) {
     const k = String(opId).trim().toLowerCase();
     if (!k || vols.some((v) => String(v.runnerId || '').trim().toLowerCase() === k)) continue;
-    let role = 'Voluntario';
-    try { role = localStorage.getItem(VOL_ROLE_KEY) || 'Voluntario'; } catch {}
+    let role = 'Cronometrador';
+    try {
+      const stored = localStorage.getItem(VOL_ROLE_KEY);
+      role = VOLUNTEER_ROLES.includes(stored) ? stored : 'Cronometrador';
+    } catch {}
     vols.push({ runnerId: String(opId).trim(), name: '', role: formatVolunteerRoles(role) });
   }
   if (!vols.length) {
@@ -7998,7 +8017,7 @@ async function refreshFieldSessionAccess({ silent = false } = {}) {
     try {
       localStorage.setItem(VOL_ID_KEY, me.runnerId || '');
       localStorage.setItem(VOL_NAME_KEY, me.displayName || '');
-      if (!localStorage.getItem(VOL_ROLE_KEY)) localStorage.setItem(VOL_ROLE_KEY, isAdmin ? 'Admin' : 'Voluntario');
+      if (!localStorage.getItem(VOL_ROLE_KEY)) localStorage.setItem(VOL_ROLE_KEY, isAdmin ? 'Cronometrador' : 'Voluntario');
     } catch {}
     if (loginLink) loginLink.hidden = true;
     if (msg) msg.textContent = `Acceso concedido (${isAdmin ? 'admin' : (isDirector ? 'director de carrera' : 'voluntario')}).`;
