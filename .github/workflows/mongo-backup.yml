@@ -10,6 +10,12 @@ name: MongoDB backup
 # To restore, download the artifact, decrypt with openssl, then run
 #   node scripts/restore-mongo.mjs --file <backup>.json.gz --dry-run
 #   node scripts/restore-mongo.mjs --file <backup>.json.gz --yes
+#
+# KEY ROTATION: all artifacts are encrypted with the same BACKUP_ENCRYPTION_KEY.
+# To rotate: copy the current key to BACKUP_ENCRYPTION_KEY_OLD (or a team secret
+# store), set a new value for BACKUP_ENCRYPTION_KEY, and keep the old key until
+# all 90-day artifacts encrypted with it have expired. Old artifacts then need
+# the old key to decrypt. Never commit either key.
 
 on:
   schedule:

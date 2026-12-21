@@ -29,6 +29,7 @@ function fakeDb() {
     collection(name) {
       return {
         async countDocuments() { return store[name]?.length || 0; },
+        find() { return { async toArray() { return [...(store[name] || [])]; } }; },
         async deleteMany() { store[name] = []; },
         async insertMany(docs) { store[name] = [...docs]; },
       };
@@ -78,4 +79,31 @@ test('restoreFiveKBackup replaces collections and dry-run leaves data alone', as
   assert.equal(db.store.fivek_verde_users.length, 1);
   assert.equal(db.store.fivek_verde_users[0]._id, 'u1');
   assert.equal(db.store.fivek_verde_events.length, 1);
+});
+
+test('restoreFiveKBackup rolls back to the snapshot when an insert fails', async () => {
+  const parsed = parseFiveKBackup(Buffer.from(JSON.stringify(sampleBackup())));
+  const original = { fivek_verde_users: [{ _id: 'old-user' }], fivek_verde_events: [{ _id: 'old-event' }] };
+  const store = { fivek_verde_users: [...original.fivek_verde_users], fivek_verde_events: [...original.fivek_verde_events] };
+  let injected = false;
+  const db = {
+    store,
+    collection(name) {
+      return {
+        async countDocuments() { return store[name]?.length || 0; },
+        find() { return { async toArray() { return [...(store[name] || [])]; } }; },
+        async deleteMany() { store[name] = []; },
+        async insertMany(docs) {
+          store[name] = [...docs];
+          if (name === 'fivek_verde_events' && !injected) {
+            injected = true;
+            throw new Error('INSERT_FAILED');
+          }
+        },
+      };
+    },
+  };
+  await assert.rejects(() => restoreFiveKBackup(db, parsed), /INSERT_FAILED/);
+  assert.deepEqual(store.fivek_verde_users, original.fivek_verde_users);
+  assert.deepEqual(store.fivek_verde_events, original.fivek_verde_events);
 });

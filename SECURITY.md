@@ -201,7 +201,7 @@ Implemented in `scripts/backup-mongo.mjs`, `scripts/restore-mongo.mjs`, `server/
 - **Full backup scope:** includes app collections needed for real restore (including password hashes); excludes ephemeral rate-limit keys.
 - **Local backup file permissions:** writes backup files with mode `0600` (best effort chmod).
 - **Empty-backup protection:** backup script fails on empty backup unless `--allow-empty`.
-- **Restore safety:** validates backup structure (`app`, `format`, collections), allows only the known app collections (allowlist of `fivek_verde_*` names), enforces max restore size/doc count, rejects a backup with an empty users list or with user docs missing `passwordHash`, supports `--dry-run`; script requires `--yes` for real restore.
+- **Restore safety:** validates backup structure (`app`, `format`, collections), allows only the known app collections (allowlist of `fivek_verde_*` names), enforces max restore size/doc count, rejects a backup with an empty users list or with user docs missing `passwordHash`, supports `--dry-run`; script requires `--yes` for real restore. The admin restore snapshots current collections in memory and rolls back if an insert fails mid-restore (best effort; `RESTORE_ROLLBACK_INCOMPLETE` if rollback itself fails).
 - **Admin restore route:** requires admin session, the exact confirmation phrase, the admin's current password, and is rate-limited (`5/15min`).
 - **Admin export safety:** admin backup export strips `passwordHash`, `resetPasswordTokenHash`, `resetPasswordExpiresAt`, `emailVerificationTokenHash`, and `emailVerificationExpiresAt`.
 - **Full backup export note:** `/admin/backup/full` intentionally returns password hashes (needed for a complete restore). It is admin-only and `Cache-Control: no-store`; treat the file as sensitive.
@@ -215,7 +215,7 @@ Present in `.github/workflows/`:
 - **`mongo-backup.yml` (scheduled/manual):** minimal permissions `contents: read`; requires `MONGO_URI` and `BACKUP_ENCRYPTION_KEY` secrets; exports DB, compresses, encrypts with `openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt`, uploads encrypted artifact + SHA256 checksum; artifact retention 90 days. Supports optional `FIVEK_VERDE_MONGO_DB` variable / manual input.
 - **`android-test-apk.yml` (manual/tag):** minimal permissions `contents: read`; builds debug/test APK and uploads artifact only (no release publishing).
 - **Dependabot:** `.github/dependabot.yml` enables weekly npm dependency update PRs (limit 5).
-- **CodeQL:** `.github/codeql/codeql-config.yml` exists and ignores `android/**`. There is no CodeQL workflow file in this repo; if CodeQL is desired, enable GitHub CodeQL default setup or add a workflow.
+- **CodeQL:** `.github/workflows/codeql.yml` runs CodeQL (`javascript-typescript`) on push/PR to `main` and weekly. It uses `.github/codeql/codeql-config.yml` (ignores `android/**`) and requires `security-events: write`.
 
 ### 13) GitHub webhooks
 
@@ -247,9 +247,9 @@ Implemented in `server/services/push.service.mjs`, `server/routes/auth.routes.mj
 
 - CSP still allows `'unsafe-inline'` in `style-src-elem` and `style-src-attr` (Google sign-in / dynamic styles).
 - Per-account auth rate limits are in-memory (per instance); IP limits can use shared Mongo store.
-- CodeQL workflow is not present in-repo (only config file exists). Consider enabling CodeQL.
 - No inbound GitHub webhook handling exists; if added later, implement signature verification + replay protection.
-- Database restore deletes and re-inserts per collection without a transaction. A failure mid-restore can leave partial data; test on a non-production database first and keep a fresh backup.
+- Database restore deletes and re-inserts per collection without a real transaction. It now snapshots and rolls back in memory on failure, but a rollback can still fail (`RESTORE_ROLLBACK_INCOMPLETE`); test on a non-production database first and keep a fresh backup.
+- Backup artifacts use one stored encryption key. Keep the old key until older artifacts expire when rotating (see `.github/workflows/mongo-backup.yml`).
 - Android push needs Firebase setup (`google-services.json` plus the FCM service account env). Without it, push endpoints return `PUSH_NOT_CONFIGURED`.
 - Always review backup export contents before sharing externally; full backups contain sensitive data.
 

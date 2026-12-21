@@ -94,10 +94,31 @@ export async function restoreFiveKBackup(db, parsed, { dryRun = false } = {}) {
   if (dryRun) {
     return { dryRun: true, ...summary, existing };
   }
+  // Snapshot current data in memory so a failure mid-restore can roll back.
+  const snapshots = {};
   for (const name of names) {
-    const docs = parsed.collections[name];
-    await db.collection(name).deleteMany({});
-    if (docs.length) await db.collection(name).insertMany(docs, { ordered: false });
+    const cursor = db.collection(name).find ? db.collection(name).find({}) : null;
+    snapshots[name] = cursor && typeof cursor.toArray === 'function' ? await cursor.toArray() : [];
+  }
+  try {
+    for (const name of names) {
+      const docs = parsed.collections[name];
+      await db.collection(name).deleteMany({});
+      if (docs.length) await db.collection(name).insertMany(docs, { ordered: false });
+    }
+  } catch (err) {
+    // Best-effort rollback to the pre-restore snapshot.
+    let rollbackError = false;
+    for (const name of names) {
+      try {
+        await db.collection(name).deleteMany({});
+        if (snapshots[name].length) await db.collection(name).insertMany(snapshots[name], { ordered: false });
+      } catch {
+        rollbackError = true;
+      }
+    }
+    if (rollbackError) throw backupError('RESTORE_ROLLBACK_INCOMPLETE');
+    throw err;
   }
   return { dryRun: false, ...summary, existing };
 }
