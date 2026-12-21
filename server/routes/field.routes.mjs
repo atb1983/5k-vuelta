@@ -1735,31 +1735,77 @@ export function createFieldRoutes(deps = {}) {
     title: z.string().trim().min(1).max(120),
     body: z.string().trim().min(1).max(500),
     url: z.string().trim().max(300).optional().default('/'),
+    audience: z.enum(['all', 'user', 'volunteers', 'date']).optional().default('all'),
+    user: z.string().trim().max(254).optional().default(''),
+    date: z.string().trim().refine(isValidCalendarDate, { message: 'INVALID_DATE' }).optional(),
+    courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
   });
+  async function adminPushRecipientIds(data) {
+    if (data.audience === 'user') {
+      const raw = String(data.user || '').trim().toLowerCase();
+      if (!raw) return [];
+      const user = raw.includes('@') ? await usersRepo.findByEmail(raw) : await usersRepo.findByNormalizedRunnerId(raw);
+      return user?.normalizedRunnerId ? [user.normalizedRunnerId] : [];
+    }
+    if (data.audience === 'volunteers') {
+      const rows = await usersRepo.listVolunteerRunnerIds().catch(() => []);
+      return (rows || []).map((r) => r.normalizedRunnerId).filter(Boolean);
+    }
+    if (data.audience === 'date') {
+      if (!data.date) return [];
+      const courseSlug = String(data.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+      const [intents, requests, roster] = await Promise.all([
+        attendanceRepo.listByDate(courseSlug, data.date).catch(() => []),
+        volunteerRequestsRepo.listActiveByDate(courseSlug, data.date).catch(() => []),
+        volunteerRosterRepo.listByDate(courseSlug, data.date).catch(() => []),
+      ]);
+      const ids = new Set();
+      for (const row of [...(intents || []), ...(requests || []), ...(roster || [])]) {
+        const id = String(row?.normalizedRunnerId || '').trim().toLowerCase();
+        if (id) ids.add(id);
+      }
+      return [...ids];
+    }
+    return null; // all
+  }
   router.post('/admin/notify-push', requireAdminFieldAuth, adminLimit, async (req, res) => {
     const parsed = adminPushSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    if (parsed.data.audience === 'user' && !String(parsed.data.user || '').trim()) {
+      return res.status(400).json({ ok: false, error: 'USER_REQUIRED' });
+    }
+    if (parsed.data.audience === 'date' && !parsed.data.date) {
+      return res.status(400).json({ ok: false, error: 'DATE_REQUIRED' });
+    }
     try {
-      const tokens = await pushTokensRepo.listAll();
+      const recipientIds = await adminPushRecipientIds(parsed.data);
+      if (Array.isArray(recipientIds) && !recipientIds.length) {
+        return res.json({ ok: true, sent: 0, failed: 0, devices: 0, recipients: 0 });
+      }
+      const tokens = recipientIds === null ? await pushTokensRepo.listAll() : await pushTokensRepo.listByRunnerIds(recipientIds);
       const list = (tokens || []).map((t) => t.token).filter(Boolean);
-      if (!list.length) return res.json({ ok: true, sent: 0, failed: 0, devices: 0 });
+      if (!list.length) return res.json({ ok: true, sent: 0, failed: 0, devices: 0, recipients: recipientIds?.length ?? 0 });
       const url = String(parsed.data.url || '/').trim() || '/';
       const result = await sendPush(list, { title: parsed.data.title, body: parsed.data.body, data: { url, type: 'admin' } }, { env: deps.env || process.env });
       if (result?.invalidTokens?.length) await pushTokensRepo.deleteByTokens(result.invalidTokens).catch(() => {});
       if (result?.error === 'FCM_TOKEN_FAILED' || (result?.skipped && list.length)) {
         return res.status(503).json({ ok: false, error: 'PUSH_NOT_CONFIGURED' });
       }
+      const audienceLabel = parsed.data.audience === 'user' ? `user ${parsed.data.user}`
+        : parsed.data.audience === 'volunteers' ? 'volunteers'
+        : parsed.data.audience === 'date' ? `date ${parsed.data.date} (${parsed.data.courseSlug || 'ciudad-real-playa-park'})`
+        : 'all devices';
       try {
         await auditRepo.createLog({
           actorType: 'admin',
           actorRunnerId: req.fivekField?.runnerId || '',
           action: 'admin.notify_push',
           targetType: 'push',
-          summary: `Admin sent push notification to ${result?.sent ?? 0} device(s)`,
-          metadata: { sent: result?.sent ?? 0, failed: result?.failed ?? 0, devices: list.length },
+          summary: `Admin sent push notification to ${result?.sent ?? 0} device(s) (${audienceLabel})`,
+          metadata: { sent: result?.sent ?? 0, failed: result?.failed ?? 0, devices: list.length, audience: parsed.data.audience, recipients: recipientIds?.length ?? null },
         });
       } catch { /* ignore */ }
-      return res.json({ ok: true, sent: result?.sent ?? 0, failed: result?.failed ?? 0, devices: list.length });
+      return res.json({ ok: true, sent: result?.sent ?? 0, failed: result?.failed ?? 0, devices: list.length, recipients: recipientIds?.length ?? null });
     } catch {
       logFiveKEvent('admin.notify_push_failed', { code: 'PUSH_SEND_FAILED' });
       return res.status(500).json({ ok: false, error: 'PUSH_SEND_FAILED' });

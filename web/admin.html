@@ -684,6 +684,14 @@
             <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>Enviar notificación push</h2>
             <p class="vk-help">Envía un aviso a la app Android a todos los dispositivos suscritos.</p>
             <div class="vk-form vk-form--wide">
+              <label>Destinatarios<select id="admin-push-audience">
+                <option value="all">Todos los dispositivos</option>
+                <option value="volunteers">Voluntarios permanentes</option>
+                <option value="date">Apuntados a una quedada (correr o voluntario)</option>
+                <option value="user">Un usuario (ID de corredor o email)</option>
+              </select></label>
+              <label id="admin-push-date-wrap" hidden>Fecha de la quedada<input id="admin-push-date" type="date"></label>
+              <label id="admin-push-user-wrap" hidden>ID de corredor o email<input id="admin-push-user" type="text" maxlength="254" placeholder="Ej. V123456 o ana@example.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
               <label>Título<input id="admin-push-title" type="text" maxlength="120" placeholder="Ej. Quedada cancelada" autocomplete="off"></label>
               <label>Mensaje<textarea id="admin-push-body" rows="3" maxlength="500" placeholder="Escribe el mensaje…"></textarea></label>
               <label>Enlace al abrir (opcional)<input id="admin-push-url" type="text" maxlength="300" placeholder="/" autocomplete="off"></label>

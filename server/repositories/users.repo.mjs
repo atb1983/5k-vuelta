@@ -95,6 +95,9 @@ export function createUsersRepo(Model = FiveKVerdeUser) {
         resetPasswordExpiresAt: { $gt: new Date() },
       }).select('+passwordHash +resetPasswordTokenHash +resetPasswordExpiresAt');
     },
+    listVolunteerRunnerIds() {
+      return Model.find({ isVolunteer: true }, { normalizedRunnerId: 1 }).lean();
+    },
     findAllForRecalc() {
       return Model.find({});
     },

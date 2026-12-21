@@ -4282,6 +4282,7 @@ const AUDIT_ACTION_LABELS = {
   'roster.remove': 'Voluntario quitado de las próximas asignaciones',
   'users.delete_simulated': 'Usuarios simulados borrados',
   'admin.backup_export': 'Backup exportado',
+  'admin.notify_push': 'Notificación push enviada',
   'admin.audit_pruned': 'Auditoría depurada',
   'admin.simulate_runners': 'Corredores simulados creados',
   'volunteers.simulate': 'Voluntarios simulados creados',
@@ -10330,15 +10331,34 @@ function bindField() {
 
   const pushSendBtn = $('admin-push-send');
   if (pushSendBtn) {
+    const audienceSel = $('admin-push-audience');
+    const dateWrap = $('admin-push-date-wrap');
+    const userWrap = $('admin-push-user-wrap');
+    const syncPushAudience = () => {
+      const aud = String(audienceSel?.value || 'all');
+      if (dateWrap) dateWrap.hidden = aud !== 'date';
+      if (userWrap) userWrap.hidden = aud !== 'user';
+    };
+    audienceSel?.addEventListener('change', syncPushAudience);
+    syncPushAudience();
     pushSendBtn.addEventListener('click', async () => {
       const msg = $('admin-push-msg');
+      const audience = String(audienceSel?.value || 'all');
+      const date = String($('admin-push-date')?.value || '').trim();
+      const user = String($('admin-push-user')?.value || '').trim();
       const title = String($('admin-push-title')?.value || '').trim();
       const body = String($('admin-push-body')?.value || '').trim();
       const url = String($('admin-push-url')?.value || '/').trim() || '/';
+      if (audience === 'date' && !date) { if (msg) msg.textContent = 'Elige la fecha de la quedada.'; return; }
+      if (audience === 'user' && !user) { if (msg) msg.textContent = 'Escribe el ID de corredor o el email.'; return; }
       if (!title || !body) { if (msg) msg.textContent = 'Escribe un título y un mensaje.'; return; }
+      const audienceLabel = audience === 'user' ? `el usuario ${user}`
+        : audience === 'volunteers' ? 'los voluntarios permanentes'
+        : audience === 'date' ? `los apuntados a la quedada del ${date}`
+        : 'todos los dispositivos suscritos';
       const ok = await showDialog({
         title: 'Enviar notificación push',
-        message: 'Se enviará a todos los dispositivos suscritos. ¿Continuar?',
+        message: `Se enviará a ${audienceLabel}. ¿Continuar?`,
         details: [`Título: ${title}`, `Mensaje: ${body}`],
         confirmText: 'Enviar',
         cancelText: 'Cancelar',
@@ -10352,17 +10372,19 @@ function bindField() {
           method: 'POST',
           credentials: 'same-origin',
           headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
-          body: JSON.stringify({ title, body, url }),
+          body: JSON.stringify({ title, body, url, audience, user, date, courseSlug: adminCourseSlug() }),
         });
         const data = await res.json().catch(() => ({}));
         if (res.status === 401 || data.error === 'UNAUTHORIZED') { setFieldToken('', ''); if (msg) msg.textContent = 'Sesión caducada.'; return; }
         if (!res.ok) {
           if (msg) msg.textContent = data.error === 'PUSH_NOT_CONFIGURED'
             ? 'Las notificaciones push no están configuradas en el servidor.'
-            : 'No se pudo enviar la notificación.';
+            : data.error === 'USER_REQUIRED' || data.error === 'DATE_REQUIRED' || data.error === 'INVALID_BODY'
+              ? 'Faltan datos: revisa la fecha, el usuario o el mensaje.'
+              : 'No se pudo enviar la notificación.';
           return;
         }
-        if (msg) msg.textContent = data.devices ? `Enviada: ${data.sent ?? 0} de ${data.devices} dispositivo(s).` : 'No hay dispositivos suscritos.';
+        if (msg) msg.textContent = data.devices ? `Enviada: ${data.sent ?? 0} de ${data.devices} dispositivo(s).` : 'No hay dispositivos suscritos para ese destino.';
         toast('Notificación enviada.');
       } catch {
         if (msg) msg.textContent = 'No se pudo enviar la notificación.';
