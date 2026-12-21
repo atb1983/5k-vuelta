@@ -2125,7 +2125,12 @@ body.vk-dialog-open { overflow: hidden; }
 .vk-timer-tap.is-idle { opacity: .85; }
 .vk-timer-tap-hint { display: block; margin-top: .25rem; font-size: .8rem; color: var(--muted); font-weight: 600; }
 .vk-sw-count { text-align: center; margin: .25rem 0 .5rem; font-weight: 600; }
-.vk-sw-arrivals { display: flex; flex-wrap: wrap; gap: .3rem .6rem; margin-top: .4rem; font-size: .78rem; color: var(--muted); }
+.vk-sw-arrivals { margin-top: .5rem; }
+.vk-sw-arrivals-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+.vk-sw-arrivals-table td { padding: .15rem .35rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.vk-sw-arrivals-table td:first-child { color: var(--text); font-weight: 700; }
+.vk-sw-arrival-time { color: var(--text); }
+.vk-sw-arrival-split { color: var(--brand-strong); }
 .vk-sw-arrival { white-space: nowrap; }
 .vk-sw-arrival strong { color: var(--text); }
 .vk-sw-arrival-time { color: var(--text); font-variant-numeric: tabular-nums; }

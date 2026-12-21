@@ -7287,8 +7287,7 @@ function swFormat(ms) { const total = Math.floor(ms/1000); const m = Math.floor(
 function eventRecapData(d = loadDraft(), ms = (swElapsed + (swStart ? Date.now() - swStart : 0))) {
   const total = Array.isArray(d.finishers) ? d.finishers.length : 0;
   const pending = (d.finishers || []).filter((f) => !String(f.runnerId || '').trim() && !f.noQr).length;
-  const seconds = Math.max(0, Math.round(ms / 1000));
-  const swLabel = ms > 0 ? `Cronómetro ${swStart ? 'en marcha' : 'en pausa'} · ${fmtTime(seconds)}` : 'Cronómetro sin iniciar';
+  const swLabel = ms > 0 ? `Cronómetro ${swStart ? 'en marcha' : 'en pausa'} · ${swFormat(ms)}` : 'Cronómetro sin iniciar';
   const arrivalsLabel = total ? `${total} llegada(s)${pending ? ` · ${pending} pendiente(s)` : ' · todas asignadas'}` : 'Sin llegadas';
   const volCount = typeof volunteerCountFor === 'function' ? volunteerCountFor(d) : ((Array.isArray(d?.volunteers) ? d.volunteers.length : 0) || Number(d?.volunteersCount || 0) || 0);
   const checklist = normalizePreStartChecklist(d.preStartChecklist);
@@ -7332,14 +7331,15 @@ function syncStopwatchUi() {
     if (!total) { miniArr.innerHTML = ''; }
     else {
       let prev = 0;
-      miniArr.innerHTML = (d.finishers || []).map((f) => {
+      const rows = (d.finishers || []).map((f) => {
         const pos = f.position || 0;
         const id = String(f.runnerId || '').trim() || (f.isUnknown ? 'sin asignar' : '—');
         const t = swFormat((f.timeSeconds || 0) * 1000);
         const split = arrivalSplitSeconds(f.timeSeconds || 0, prev);
         prev = f.timeSeconds || prev;
-        return `<span class="vk-sw-arrival"><strong>#${pos}</strong> ${esc(id)} <span class="vk-sw-arrival-time">${esc(t)}</span>${split ? ` <span class="vk-sw-arrival-split">+${esc(swFormat(split * 1000))}</span>` : ''}</span>`;
+        return `<tr><td>#${pos}</td><td>${esc(id)}</td><td class="vk-sw-arrival-time">${esc(t)}</td><td class="vk-sw-arrival-split">+${esc(swFormat(split * 1000))}</td></tr>`;
       }).join('');
+      miniArr.innerHTML = `<table class="vk-sw-arrivals-table"><tbody>${rows}</tbody></table>`;
     }
   }
   const canLap = !!(swStart || swElapsed > 0);
