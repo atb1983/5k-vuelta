@@ -7344,7 +7344,12 @@ function syncStopwatchUi() {
   }
   const canLap = !!(swStart || swElapsed > 0);
   const lapBtn = $('sw-lap'); if (lapBtn) { lapBtn.disabled = !canLap; lapBtn.title = canLap ? '' : 'Pulsa Iniciar para empezar el cronómetro'; }
-  const scanBtn = $('sw-scan'); if (scanBtn) { scanBtn.disabled = pending === 0; scanBtn.title = pending === 0 ? 'Registra una llegada primero para poder asignar un corredor.' : ''; }
+  const scanBtn = $('sw-scan'); if (scanBtn) {
+    scanBtn.disabled = pending === 0;
+    const textSpan = scanBtn.querySelector('.vk-btn-text');
+    if (textSpan) textSpan.textContent = total > 0 ? `Escanear QR (${total - pending}/${total})` : 'Escanear QR';
+    scanBtn.title = pending === 0 ? 'Registra una llegada primero para poder asignar un corredor.' : `${pending} llegada${pending === 1 ? '' : 's'} pendiente${pending === 1 ? '' : 's'} de asignar`;
+  }
   const simScanBtn = document.querySelector('[data-sim-scan="runner"]'); if (simScanBtn) { simScanBtn.disabled = pending === 0; }
   const miniLap = $('mini-sw-lap'); if (miniLap) miniLap.disabled = !canLap;
   const tap = $('sw-tap'); if (tap) tap.classList.toggle('is-idle', !canLap);
