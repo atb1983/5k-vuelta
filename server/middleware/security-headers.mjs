@@ -6,6 +6,8 @@ export function buildCsp(env = process.env) {
   const directives = [
     "default-src 'self'",
     "script-src 'self' https://challenges.cloudflare.com https://accounts.google.com",
+    // 'unsafe-inline' is still needed for dynamic inline styles in the UI.
+    // Refactor those styles to classes or nonces before removing it.
     "style-src-elem 'self' 'unsafe-inline' https://accounts.google.com",
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' data: blob: https://server.arcgisonline.com https://*.arcgisonline.com https://*.tile.openstreetmap.org",

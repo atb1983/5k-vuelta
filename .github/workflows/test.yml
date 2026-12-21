@@ -20,3 +20,6 @@ jobs:
       - run: npm ci
       - run: node --check web/js/main.js
       - run: npm test
+      - name: Security audit (advisory)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
