@@ -54,12 +54,6 @@ In scope:
 - Data exposure or injection in API routes and database access.
 - Secrets or credentials in source, logs, or client assets.
 
-Out of scope:
-- Issues in third-party services or dependencies without a project-side fix.
-- Denial of service by traffic volume.
-- Social engineering or phishing against users or maintainers.
-- Reports from automated scanners without a demonstrated impact.
-
 ## Safe Harbor
 
 We will not take legal action against researchers who follow this policy, report in good faith, avoid privacy violations, and do not disrupt the service.
