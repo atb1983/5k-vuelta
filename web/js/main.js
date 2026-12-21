@@ -5100,7 +5100,7 @@ function renderArrivalTable(d) {
     : (pending
       ? `<span class="vk-arrivals-pending"><strong>${pending}</strong> pendiente${pending === 1 ? '' : 's'}</span>`
       : `<span class="vk-arrivals-pending is-done">Todas asignadas.</span>`);
-  host.innerHTML = `<p class="vk-help vk-arrivals-summary" id="pending-summary">${pendingMsg}</p><div class="vk-arrivals-list">${rows || '<p class="vk-help" style="margin:.5rem 0 0;">Sin llegadas.</p>'}</div>`;
+  host.innerHTML = `<p class="vk-help vk-arrivals-summary" id="pending-summary">${pendingMsg}</p><div class="vk-arrivals-header"><span>#</span><span>Tiempo</span><span>Split</span><span>Participante</span></div><div class="vk-arrivals-list">${rows || '<p class="vk-help" style="margin:.5rem 0 0;">Sin llegadas.</p>'}</div>`;
 
   host.querySelectorAll('[data-edit-field]').forEach((input) => input.addEventListener('change', () => {
     const row = input.closest('[data-row-index]');
@@ -7344,7 +7344,7 @@ function syncStopwatchUi() {
       const collapsed = (localStorage.getItem('fkv_timer_arrivals_collapsed') === '1');
       miniArr.innerHTML = `<details class="vk-sw-arrivals-details" ${collapsed ? '' : 'open'}>
         <summary class="vk-sw-arrivals-summary">Llegadas (${total})</summary>
-        <table class="vk-sw-arrivals-table"><tbody>${rows}</tbody></table>
+        <table class="vk-sw-arrivals-table"><thead><tr><th>#</th><th>Participante</th><th>Tiempo</th><th>Split</th></tr></thead><tbody>${rows}</tbody></table>
       </details>`;
       const det = miniArr.querySelector('details');
       if (det) det.addEventListener('toggle', () => {

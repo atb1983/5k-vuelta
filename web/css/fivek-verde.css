@@ -1084,6 +1084,7 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 .vk-arrival-row.is-pending { border-color: rgba(31,122,69,.28); background: var(--surface-soft); }
 .vk-arrival-row.is-next { border-color: var(--brand); box-shadow: 0 0 0 2px rgba(31,122,69,.12); }
 .vk-arrival-row.is-highlight { animation: vk-arrival-glow 1.6s ease; }
+.vk-arrivals-header { display: grid; grid-template-columns: 2.2rem 1fr 4.5rem 1fr; gap: .35rem; padding: .2rem .5rem; font-size: .72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 @keyframes vk-arrival-glow {
   0% { box-shadow: 0 0 0 3px rgba(0, 200, 83, 0.55); background: var(--brand-tint); }
   100% { box-shadow: 0 0 0 0 rgba(0, 200, 83, 0); background: transparent; }
@@ -2142,6 +2143,7 @@ body.vk-dialog-open { overflow: hidden; }
 .vk-sw-arrivals-details:not([open]) .vk-sw-arrivals-summary::after { transform: rotate(-90deg); }
 .vk-sw-arrivals-summary:hover { color: var(--text); }
 .vk-sw-arrivals-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+.vk-sw-arrivals-table th { padding: .15rem .35rem; color: var(--muted); font-size: .72rem; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: .04em; }
 .vk-sw-arrivals-table td { padding: .15rem .35rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .vk-sw-arrivals-table td:first-child { color: var(--text); font-weight: 700; }
 .vk-sw-arrivals-table tr.is-unassigned td { color: var(--warning); }
