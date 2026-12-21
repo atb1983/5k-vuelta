@@ -1017,11 +1017,13 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 }
 .vk-vol-request-group td, .vk-roster-date-group td { background: var(--surface-2); font-weight: 700; padding-top: .5rem; }
 .vk-roster-member td:first-child { padding-left: 1.1rem; }
-.vk-vol-request-row td:first-child { padding-left: 2rem; }
 .vk-vol-request-row td { background: var(--surface); }
+.vk-vol-request-row td:first-child { position: relative; padding-left: 2.75rem; box-shadow: inset 3px 0 0 var(--brand); }
+.vk-vol-request-row td:first-child::before { content: '\21B3'; position: absolute; left: .85rem; top: 50%; transform: translateY(-50%); color: var(--brand); font-weight: 700; line-height: 1; }
 @media (max-width: 640px) {
   .vk-table--stack .vk-vol-request-row { margin-left: 1rem; padding-left: .85rem; border-left: 3px solid var(--brand); }
-  .vk-table--stack .vk-vol-request-row td:first-child { padding-left: 0; }
+  .vk-table--stack .vk-vol-request-row td:first-child { padding-left: 0; box-shadow: none; }
+  .vk-table--stack .vk-vol-request-row td:first-child::before { display: none; }
 }
 .vk-roster-member .vk-inline-id::before { content: '• '; color: var(--muted); }
 .vk-table th, .vk-table td {
