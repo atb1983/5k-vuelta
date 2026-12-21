@@ -5517,6 +5517,11 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-planner-detail-actions.is-volunteer { padding-top: .55rem; border-top: 1px dashed var(--line); }
 .vk-planner-detail .vk-planner-plan-actions { margin-top: .1rem; flex-wrap: wrap; }
 .vk-planner-detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .1rem; }
+@media (max-width: 640px) {
+  .vk-planner-detail-tools { flex-wrap: wrap; justify-content: flex-start; }
+  .vk-planner-detail-actions > * { flex: 1 1 100%; justify-content: center; }
+  .vk-planner-attend { width: 100%; justify-content: center; }
+}
 .vk-planner-attend {
   display: inline-flex; align-items: center; gap: .5rem; min-height: 38px; padding: .35rem .75rem .35rem .55rem;
   border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--text);
