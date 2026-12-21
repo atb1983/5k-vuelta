@@ -2474,7 +2474,6 @@ function saveUiAuthSnapshot(user) {
       displayName: user.displayName || '',
       firstName: user.firstName || '',
       lastName: user.lastName || '',
-      gender: user.gender || '',
       birthYear: user.birthYear ?? null,
       showFullName: !!user.showFullName,
       isAdmin: !!user.isAdmin,
