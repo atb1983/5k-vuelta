@@ -5564,7 +5564,7 @@ function renderAdminPublishResults() {
     const origBlankUnknown = !!(orig && !String(orig.runnerId || '').trim() && (!!orig.noQr || !!orig.isUnknown));
     const existsInOriginal = !!original && original.some((o) => arrivalSignature(o) === arrivalSignature(f));
     const modified = !!(orig && !existsInOriginal && (String(orig.runnerId || '') !== String(f.runnerId || '') || Number(orig.timeSeconds || 0) !== Number(f.timeSeconds || 0) || (!origBlankUnknown && !!orig.noQr !== !!f.noQr)));
-    const pendingAssign = !runner && !f.noQr && !origBlankUnknown;
+    const pendingAssign = !runner && !f.noQr;
     const dup = !!rid && dupRunner.has(rid);
     const dupFirstPos = dup ? firstRunnerPos.get(rid) : null;
     const timeIssue = timeIssuePos.get(pos);
