@@ -5536,7 +5536,7 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-planner-detail .vk-planner-plan-actions { margin-top: .1rem; flex-wrap: wrap; }
 .vk-planner-detail-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; margin-top: .1rem; }
 .vk-planner-choice { display: grid; gap: .35rem; }
-.vk-planner-choice-label { margin: 0; font-weight: 600; }
+.vk-planner-choice-label { margin: 0; font-weight: 600; text-align: center; }
 @media (max-width: 640px) {
   .vk-planner-detail-tools { flex-wrap: wrap; justify-content: flex-start; }
   .vk-planner-detail-actions > * { flex: 1 1 100%; justify-content: center; }

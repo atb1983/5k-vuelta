@@ -1,4 +1,4 @@
-const CACHE = '5k-verde-shell-v667';
+const CACHE = '5k-verde-shell-v668';
 const SHELL = [
   '/',
   '/manifest.webmanifest',
