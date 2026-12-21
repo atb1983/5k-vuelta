@@ -4571,6 +4571,31 @@ function updateFieldTools() {
   if (isDirector) { void loadAdminVolunteers(); void loadAdminVolunteerRequests(); void loadAdminRoster(); void loadEventStatusHistory(); }
 }
 
+async function removeSimulatedDraft() {
+  const d = loadDraft();
+  const savedOnServer = !!(d.publishedAt || d.lastSyncedAt || d.pendingSync);
+  const ok = await showDialog({
+    title: 'Eliminar simulación',
+    message: savedOnServer
+      ? 'Se quitará el borrador local de la simulación. La quedada guardada en el servidor no se borra; si es simulada, usa «Borrar datos simulados» para eliminarla.'
+      : 'Se borrará el borrador local de la simulación. No afecta al servidor.',
+    confirmText: 'Eliminar simulación',
+    cancelText: 'Cancelar',
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+    localStorage.removeItem(SW_KEY);
+  } catch {}
+  try { resetStopwatch(); } catch {}
+  renderDraft();
+  const msg = $('simulate-msg');
+  if (msg) msg.textContent = savedOnServer
+    ? 'Borrador local quitado. La quedada del servidor no cambia.'
+    : 'Simulación quitada.';
+}
+
 function renderSimulatedEventSummary() {
   const d = loadDraft();
   const blocked = isDraftCaptureBlocked(d);
@@ -4620,7 +4645,15 @@ function renderSimulatedEventSummary() {
   const resultsHref = `${courseResultsBase(d.courseSlug || currentCourseSlug())}/${encodeURIComponent(date)}/`;
   host.hidden = false;
   host.innerHTML = `
-    <p><strong>Quedada simulada:</strong> #${esc(d.editionNumber || '—')} · ${esc(d.locationName || 'Recorrido')}</p>
+    <div class="vk-sim-summary-head">
+      <p><strong>Quedada simulada:</strong> #${esc(d.editionNumber || '—')} · ${esc(d.locationName || 'Recorrido')}</p>
+      <details class="vk-actions-menu vk-sim-summary-menu">
+        <summary class="vk-btn vk-btn--sm vk-actions-menu-btn" aria-label="Más acciones de la simulación" title="Más acciones">⋯</summary>
+        <div class="vk-actions-menu-pop">
+          <button type="button" class="vk-actions-menu-item vk-actions-menu-item--danger" data-sim-remove>Eliminar simulación</button>
+        </div>
+      </details>
+    </div>
     <p><strong>Fecha:</strong> ${esc(date || '—')} · <strong>Llegadas:</strong> ${total} · <strong>Pendientes:</strong> ${pending} · <strong>Sin QR/desconocidos:</strong> ${unknown}</p>
     <p><strong>Estado:</strong> ${published ? 'Publicado' : pendingApproval ? 'Pendiente de aprobación (no publicado)' : 'Borrador local (no publicado)'}</p>
     <div class="vk-actions vk-actions--compact">
@@ -4633,6 +4666,10 @@ function renderSimulatedEventSummary() {
     renderPublishSummary();
     setFieldSubTab('publish');
   });
+  host.querySelector('[data-sim-remove]')?.addEventListener('click', (ev) => {
+    ev.currentTarget.closest('details')?.removeAttribute('open');
+    void removeSimulatedDraft();
+  });
 }
 
 function applySimulatedEvent(selectedSlug = '', { editionNumber = null, date = '' } = {}) {
@@ -4640,7 +4677,7 @@ function applySimulatedEvent(selectedSlug = '', { editionNumber = null, date = '
   const finisherCount = 8 + Math.floor(Math.random() * 9);
   const finishers = buildSimulatedFinishers(finisherCount);
   const volunteerRoles = ['Cronometrador', 'Meta', 'Voluntario', 'Escáner'];
-  const volunteerCount = 1 + Math.floor(Math.random() * 3);
+  const volunteerCount = 2 + Math.floor(Math.random() * 2);
   const volunteers = finishers.slice(0, Math.min(volunteerCount, finishers.length)).map((f, i) => ({
     runnerId: f.runnerId,
     role: volunteerRoles[i % volunteerRoles.length],
@@ -4682,12 +4719,16 @@ function applySimulatedEvent(selectedSlug = '', { editionNumber = null, date = '
     }
   }
   draft.locationName = draft.locationName || '5K La Vuelta Verde';
-  if (!String(draft.notes || '').includes('Evento simulado')) {
-    draft.notes = [draft.notes, 'Quedada simulada (datos de prueba)'].filter(Boolean).join(' · ');
-  }
+  draft.notes = 'Quedada simulada (datos de prueba)';
+  draft.reviewerNotes = 'Simulación: incluye llegadas sin QR, nombres raros y datos incompletos para probar la revisión.';
+  draft.preStartChecklist = {
+    ...defaultPreStartChecklist(),
+    routeReviewedAt: new Date().toISOString(),
+    timerAssignedAt: new Date().toISOString(),
+  };
   saveDraft(draft);
   renderDraft();
-  const text = `Simulación creada: ${finishers.length} corredores ficticios (${SIMULATED_RUNNER_RANGE}) y ${draft.volunteers.length} voluntarios simulados para ${draft.locationName || 'el recorrido seleccionado'}. Incluye casos límite de nombres y datos incompletos. Revisa edición/fecha y pulsa Subir / Volcar resultados.`;
+  const text = `Simulación creada: ${finishers.length} participantes ficticios y ${draft.volunteers.length} voluntarios con roles distintos para ${draft.locationName || 'el recorrido seleccionado'}. Es un borrador local: no se ha publicado. Revisa edición, fecha y recorrido antes de subirlo.`;
   const msg = $('simulate-msg');
   if (msg) msg.textContent = text;
   setFieldTab('field');
@@ -9711,9 +9752,17 @@ function bindField() {
       const selectedName = String($('simulate-event-course-name')?.textContent || selectedSlug).replace(/\s*\(SIM\)$/, '').trim() || selectedSlug;
       const ok = await showDialog({
         title: 'Simular quedada completada',
-        message: `Se reemplazará el borrador actual por entre 8 y 16 participantes ficticios (${SIMULATED_RUNNER_RANGE}) y entre 1 y 3 voluntarios simulados con perfiles de prueba para ${selectedName}. Incluye casos límite: nombres duplicados, nombres largos o con símbolos, perfiles sin nombre, sin género o sin edad, y un nombre oculto. Después podrás revisar edición, fecha y recorrido antes de subir la quedada.`,
-        confirmText: 'Simular quedada',
-        danger: true,
+        message: `Se creará una quedada de prueba para ${selectedName}. Solo queda como borrador local: no se sube ni se publica.`,
+        details: [
+          '8–16 participantes ficticios (SIM01–SIM16) con tiempos de ejemplo',
+          '2–3 voluntarios simulados con roles distintos (Cronometrador, Meta, Voluntario, Escáner)',
+          'Casos límite: nombres raros, sin QR y datos incompletos',
+          'Notas de prueba para revisión y checklist parcial',
+          'Recorrido, edición y fecha libres (no pisa quedadas reales)',
+          'Sustituye el borrador local actual',
+        ],
+        confirmText: 'Crear simulación',
+        cancelText: 'Cancelar',
       });
       if (!ok) return;
       try {

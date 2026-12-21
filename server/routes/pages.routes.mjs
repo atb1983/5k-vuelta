@@ -2,10 +2,12 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { eventsRepo } from '../repositories/events.repo.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.resolve(__dirname, '../../web');
 const courseConfigPath = path.resolve(__dirname, '../../data/course-config.json');
+const htmlCache = new Map();
 
 function readCourseConfig() {
   try { return JSON.parse(fs.readFileSync(courseConfigPath, 'utf8')); } catch { return null; }
@@ -25,12 +27,102 @@ function configuredCourses() {
   return list.map((c) => ({ slug: String(c?.course?.slug || c?.slug || '').trim(), name: String(c?.course?.name || c?.name || '').trim() })).filter((c) => c.slug);
 }
 
+function escapeAttr(value) {
+  return String(value || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function escapeXml(value) {
+  return String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+
+function resolveOrigin(req) {
+  const configured = String(process.env.APP_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (configured) return configured;
+  return `${req.protocol}://${req.get('host')}`;
+}
+
+const PRIVATE_PREFIXES = ['/admin', '/me', '/qr', '/barcode', '/my-profile', '/login', '/register', '/forgot-password', '/reset-password', '/offline', '/activities'];
+function isPrivatePath(pathname) {
+  return PRIVATE_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
+function readHtml(file) {
+  if (htmlCache.has(file)) return htmlCache.get(file);
+  const html = fs.readFileSync(path.join(webDir, file), 'utf8');
+  htmlCache.set(file, html);
+  return html;
+}
+
+function renderPage(req, file) {
+  const origin = resolveOrigin(req);
+  let html = readHtml(file).replace(/%APP_ORIGIN%/g, origin);
+  const privatePage = isPrivatePath(req.path);
+  const tags = [];
+  tags.push(privatePage
+    ? '<meta name="robots" content="noindex, nofollow">'
+    : '<meta name="robots" content="index, follow, max-image-preview:large">');
+  if (!privatePage) {
+    const canonical = `${origin}${req.path === '/' ? '/' : req.path}`;
+    const titleMatch = html.match(/<title>([^<]*)<\/title>/i);
+    const descMatch = html.match(/<meta\s+name="description"\s+content="([^"]*)"/i);
+    const title = titleMatch ? titleMatch[1] : '5K La Vuelta Verde';
+    const description = descMatch ? descMatch[1] : '';
+    tags.push(`<link rel="canonical" href="${escapeAttr(canonical)}">`);
+    tags.push(`<meta property="og:url" content="${escapeAttr(canonical)}">`);
+    tags.push('<meta property="og:type" content="website">');
+    tags.push('<meta property="og:site_name" content="5K La Vuelta Verde">');
+    tags.push('<meta property="og:locale" content="es_ES">');
+    tags.push(`<meta property="og:title" content="${escapeAttr(title)}">`);
+    if (description) tags.push(`<meta property="og:description" content="${escapeAttr(description)}">`);
+    tags.push(`<meta property="og:image" content="${escapeAttr(`${origin}/img/icon-512.png`)}">`);
+    tags.push('<meta name="twitter:card" content="summary">');
+    tags.push(`<meta name="twitter:title" content="${escapeAttr(title)}">`);
+    if (description) tags.push(`<meta name="twitter:description" content="${escapeAttr(description)}">`);
+  }
+  html = html.replace(/<\/head>/i, `${tags.join('\n  ')}\n</head>`);
+  return html;
+}
+
+const SITEMAP_PATHS = ['/', '/results/', '/news/', '/courses', '/course/', '/volunteer', '/about', '/contact', '/safeguarding', '/privacy', '/cookies', '/terms', '/walk/', '/instalar/'];
+
 export function createPageRoutes(_deps = {}) {
   const router = express.Router();
-  const page = (file) => (_req, res) => {
+  const page = (file) => (req, res) => {
     res.set('Cache-Control', 'no-cache');
-    return res.sendFile(path.join(webDir, file));
+    res.type('html').send(renderPage(req, file));
   };
+
+  router.get('/robots.txt', (req, res) => {
+    const origin = resolveOrigin(req);
+    const disallow = ['/api/', '/admin', '/me', '/qr', '/barcode', '/my-profile', '/login', '/register', '/forgot-password', '/reset-password', '/offline'];
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.type('text/plain').send([
+      'User-agent: *',
+      'Allow: /',
+      ...disallow.map((p) => `Disallow: ${p}`),
+      '',
+      `Sitemap: ${origin}/sitemap.xml`,
+      '',
+    ].join('\n'));
+  });
+
+  router.get('/sitemap.xml', async (req, res) => {
+    const origin = resolveOrigin(req);
+    const urls = SITEMAP_PATHS.map((p) => `${origin}${p}`);
+    try {
+      const events = await eventsRepo.listEventsLean();
+      for (const ev of events || []) {
+        const date = String(ev.date || '').slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(date)) urls.push(`${origin}/results/${date}/`);
+        const edition = Number(ev.editionNumber);
+        if (Number.isInteger(edition) && edition > 0) urls.push(`${origin}/events/${edition}`);
+      }
+    } catch { /* keep static URLs */ }
+    const unique = [...new Set(urls)];
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${unique.map((loc) => `  <url><loc>${escapeXml(loc)}</loc></url>`).join('\n')}\n</urlset>\n`);
+  });
+
   // Landing = the 5K home page. Canonical URLs never include a course slug.
   router.get('/', page('index.html'));
   router.get('/course', page('course.html'));
@@ -63,10 +155,7 @@ export function createPageRoutes(_deps = {}) {
   router.get('/course/:slug/news/', (_req, res) => res.redirect(301, '/news/'));
   router.get('/course/:slug/walk', (_req, res) => res.redirect(301, '/walk/'));
   router.get('/course/:slug/walk/', (_req, res) => res.redirect(301, '/walk/'));
-  router.get('/courses', (_req, res) => {
-    res.set('Cache-Control', 'no-cache');
-    return res.sendFile(path.join(webDir, 'courses.html'));
-  });
+  router.get('/courses', page('courses.html'));
   router.get('/parkrunner/:runnerId', page('runner-profile.html'));
   router.get('/runners/:runnerId', (req, res) => res.redirect(301, `/parkrunner/${encodeURIComponent(req.params.runnerId)}/`));
   router.get('/me', page('me.html'));
