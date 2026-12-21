@@ -204,7 +204,7 @@ export async function syncEventDraft(payload, actor = {}) {
     // (Admins may still correct an already-published event via sync.)
     const wasPublic = existing.status === 'published' || existing.status === 'corrected';
     const canPublishDirect = false;
-    const adminCorrectsPublic = isAdmin && wasPublic;
+    const adminCorrectsPublic = false;
     const publishedDirect = canPublishDirect && !adminCorrectsPublic;
     existing.status = adminCorrectsPublic ? 'corrected' : (publishedDirect ? 'published' : 'pending_review');
     await eventsRepo.saveEvent(existing);

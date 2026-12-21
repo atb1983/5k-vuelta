@@ -27,7 +27,7 @@ test('assertUniqueFinishers rejects duplicate positions and runners', () => {
   assert.throws(() => assertUniqueFinishers([{ position: 1, runnerId: 'A1' }, { position: 2, runnerId: 'A1' }]), /DUPLICATE_RUNNER/);
 });
 
-test('syncEventDraft keeps volunteer edits pending; admin sync corrects published events', async () => {
+test('syncEventDraft always submits for review, even for admins', async () => {
   const original = {
     findEvent: eventsRepo.findByEditionNumber, findLean: eventsRepo.findByEditionNumberLean,
     findAllEvents: eventsRepo.findAllForRecalc, saveEvent: eventsRepo.saveEvent,
@@ -57,12 +57,12 @@ test('syncEventDraft keeps volunteer edits pending; admin sync corrects publishe
 
     await assert.rejects(() => syncEventDraft(payload, { scope: 'volunteer', runnerId: 'V1' }), (err) => err.code === 'EDITION_CONFLICT');
     const result = await syncEventDraft(payload, { scope: 'admin', runnerId: 'A1' });
-    assert.equal(result.corrected, true);
-    assert.equal(result.pendingReview, false);
-    assert.equal(existing.status, 'corrected');
+    assert.equal(result.corrected, false);
+    assert.equal(result.pendingReview, true);
+    assert.equal(existing.status, 'pending_review');
     assert.equal(existing.locationName, 'Ciudad Real - Playa Park');
     assert.equal(existing.finishers.length, 1);
-    assert.equal(auditEntries[0].action, 'event.correct');
+    assert.equal(auditEntries[0].action, 'event.submit_review');
     assert.equal(auditEntries[0].metadata.via, 'sync');
   } finally {
     eventsRepo.findByEditionNumber = original.findEvent;

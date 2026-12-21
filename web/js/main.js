@@ -4607,6 +4607,7 @@ function setFieldSubTab(tab, { persist = true } = {}) {
 let _draftStatusSyncKey = '';
 async function syncDraftPublishedStatus(d) {
   if (!d || !d.date || !d.lastSyncedAt) return;
+  if (d.pendingReview) return;
   const course = String(d.courseSlug || d.courseId || currentCourseSlug() || '').trim().toLowerCase();
   const date = String(d.date).slice(0, 10);
   const key = `${course}|${date}`;
