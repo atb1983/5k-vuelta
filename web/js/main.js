@@ -10980,7 +10980,7 @@ function initPlanner() {
       const d = new Date(`${iso}T12:00:00`);
       const st = effectiveStatus(iso);
       const otherInfo = plannedSet.has(iso) ? null : otherCourseInfo(iso);
-      const cancelled = isBlockedState(st) && !otherInfo;
+      const cancelled = isBlockedState(st);
       const warning = isWarningState(st) && !otherInfo;
       const flagged = st.state !== 'normal' && !otherInfo;
       const pendingVol = pendingVolunteerInfo(iso);
