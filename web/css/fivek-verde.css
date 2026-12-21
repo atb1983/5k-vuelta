@@ -4635,6 +4635,10 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
   background: var(--coral-soft);
   color: color-mix(in srgb, var(--coral) 78%, var(--ink));
 }
+.vk-warning-summary { margin: 0 0 .35rem; }
+.vk-warning-summary--spaced { margin-top: .6rem; }
+.vk-warning-summary + .vk-warning-list { margin-top: 0; }
+.vk-update-link { color: #fff; text-decoration: underline; font-weight: 600; }
 .vk-maint-group {
   margin-top: 1rem;
   padding: 1rem;

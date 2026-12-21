@@ -5433,7 +5433,7 @@ function renderPublishReview(pkg) {
   const warnings = pkg.warnings.filter((w) => !isBlockingPublishWarning(w));
   const html = `
     ${errors.length ? `<p class="vk-u-60"><strong>${errors.length} error(es) que bloquean el envío</strong></p><ul class="vk-warning-list vk-error-list">${errors.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
-    ${warnings.length ? `<p style="margin:${errors.length ? '.6rem' : '0'} 0 .35rem;"><strong>${warnings.length} aviso(s)</strong></p><ul class="vk-warning-list">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+    ${warnings.length ? `<p class="vk-warning-summary${errors.length ? ' vk-warning-summary--spaced' : ''}"><strong>${warnings.length} aviso(s)</strong></p><ul class="vk-warning-list">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
   `;
   for (const box of boxes) { box.hidden = false; box.innerHTML = html; }
 }
@@ -8351,7 +8351,7 @@ function showClientUpdateRequired() {
   const bar = document.createElement('div');
   bar.id = 'vk-update-banner';
   bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:10001;padding:.75rem 1rem;background:#b42318;color:#fff;font-size:.9rem;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.2);';
-  bar.innerHTML = 'Hay una nueva versión de la app. <a href="https://github.com/atb1983/5k-vuelta/releases/latest" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline;font-weight:600;">Descargar actualización</a>';
+  bar.innerHTML = 'Hay una nueva versión de la app. <a href="https://github.com/atb1983/5k-vuelta/releases/latest" target="_blank" rel="noopener" class="vk-update-link">Descargar actualización</a>';
   document.body.appendChild(bar);
 }
 // Avoid double loader on pages that ship their own #vk-page-loader overlay.
