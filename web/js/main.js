@@ -11170,7 +11170,6 @@ function initPlanner() {
     host.innerHTML = `
       <div class="vk-planner-head">
         <div class="vk-planner-heading">
-          <p class="vk-eyebrow">¿Te animas?</p>
           <h3 id="planner-title" class="vk-section-title">¿Te vienes a la próxima?</h3>
         </div>
         ${planBadgeText ? `<div class="vk-planner-head-actions"><span class="vk-badge vk-planner-count">${planBadgeText}</span></div>` : ''}
