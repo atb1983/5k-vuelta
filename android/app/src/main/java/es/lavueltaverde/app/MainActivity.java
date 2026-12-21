@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(ScreenBrightnessPlugin.class);
         registerPlugin(GoogleSignInPlugin.class);
+        registerPlugin(SaveImagePlugin.class);
         super.onCreate(savedInstanceState);
     }
 

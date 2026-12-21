@@ -3,7 +3,7 @@ import { qrSvgDataUrl, qrPngDataUrl } from './qr.js';
 import { geojsonToLatLngs, parseGpxTrack, decodePolyline, cumulativeDistances, pointAtDistance, haversineMeters } from './course-track.js';
 import { buildSimulatedFinishers, SIMULATED_FINISHER_COUNT, SIMULATED_RUNNER_RANGE } from './simulate-event.js';
 import { parseTimeInput, arrivalSplitSeconds, linkArrivalToRunner } from './field-timing.js';
-export const WEB_VERSION = '1.3.8';
+export const WEB_VERSION = '1.3.9';
 const _nativeAppInfo = (typeof window !== 'undefined' && window.__FIVEK_APP_INFO__ && typeof window.__FIVEK_APP_INFO__ === 'object') ? window.__FIVEK_APP_INFO__ : null;
 // Native Android shell injects its real APK version; browsers use the web build version.
 export const APP_VERSION = String(_nativeAppInfo?.version || WEB_VERSION);
@@ -3057,23 +3057,48 @@ async function saveQrPng(pngDataUrl, filename) {
   const isNativeApp = !!nativeAppPlatform() || !!cap?.isNativePlatform?.();
   let fsPlugin = capPlugins?.Filesystem || null;
   let sharePlugin = capPlugins?.Share || null;
+  let savePlugin = capPlugins?.SaveImage || null;
   try {
     if (!fsPlugin && cap && typeof cap.registerPlugin === 'function') fsPlugin = cap.registerPlugin('Filesystem');
     if (!sharePlugin && cap && typeof cap.registerPlugin === 'function') sharePlugin = cap.registerPlugin('Share');
+    if (!savePlugin && cap && typeof cap.registerPlugin === 'function') savePlugin = cap.registerPlugin('SaveImage');
   } catch {}
-  if (pngMatch && isNativeApp && fsPlugin && sharePlugin) {
-    try {
-      const res = await fsPlugin.writeFile({
-        path: filename,
-        data: pngMatch[1],
-        directory: 'CACHE',
-      });
-      await sharePlugin.share({ title: filename, files: [res.uri] });
-      return true;
-    } catch (err) {
-      const msg = String(err?.message || '').toLowerCase();
-      if (msg.includes('cancel')) return true;
-      // Fall through to the browser path if native sharing fails.
+  if (pngMatch && isNativeApp) {
+    if (savePlugin && typeof savePlugin.savePng === 'function') {
+      try {
+        const saved = await savePlugin.savePng({ data: pngMatch[1], filename });
+        if (saved) {
+          if (sharePlugin && saved.fileUri) {
+            try {
+              await sharePlugin.share({ title: filename, dialogTitle: 'Compartir QR', files: [saved.fileUri] });
+            } catch (err) {
+              const msg = String(err?.message || '').toLowerCase();
+              if (!msg.includes('cancel')) {
+                // The image is already saved in the gallery; only sharing failed.
+              }
+            }
+          }
+          toast(`QR guardado en ${String(saved.location || 'Pictures/5K La Vuelta Verde')}`);
+          return true;
+        }
+      } catch {
+        // Fall through to the older cache + share path.
+      }
+    }
+    if (fsPlugin && sharePlugin) {
+      try {
+        const res = await fsPlugin.writeFile({
+          path: filename,
+          data: pngMatch[1],
+          directory: 'CACHE',
+        });
+        await sharePlugin.share({ title: filename, dialogTitle: 'Compartir QR', files: [res.uri] });
+        return true;
+      } catch (err) {
+        const msg = String(err?.message || '').toLowerCase();
+        if (msg.includes('cancel')) return true;
+        // Fall through to the browser path if native sharing fails.
+      }
     }
   }
   const blob = dataUrlToBlob(pngDataUrl);
@@ -11480,6 +11505,40 @@ function initAppInstall() {
   }
 }
 
+let _nativePushBannerTimer = null;
+function showNativePushBanner(notification = {}) {
+  const title = String(notification?.title || '5K La Vuelta Verde').trim();
+  const body = String(notification?.body || '').trim();
+  const rawUrl = String(notification?.data?.url || '').trim();
+  const url = rawUrl.startsWith('/') && !rawUrl.startsWith('//') ? rawUrl : '';
+  $('vk-push-banner')?.remove();
+  const banner = document.createElement('div');
+  banner.id = 'vk-push-banner';
+  banner.className = 'vk-push-banner';
+  banner.setAttribute('role', 'alert');
+  banner.setAttribute('aria-live', 'assertive');
+  banner.innerHTML = `<div class="vk-push-banner-body">
+      <strong class="vk-push-banner-title"></strong>
+      <span class="vk-push-banner-text"></span>
+    </div>
+    ${url ? '<button type="button" class="vk-btn vk-btn--sm vk-btn-primary" data-push-banner-open>Abrir</button>' : ''}
+    <button type="button" class="vk-push-banner-close" data-push-banner-close aria-label="Cerrar notificación">×</button>`;
+  banner.querySelector('.vk-push-banner-title').textContent = title;
+  const textEl = banner.querySelector('.vk-push-banner-text');
+  if (textEl) { textEl.textContent = body; textEl.hidden = !body; }
+  document.body.appendChild(banner);
+  const close = () => {
+    banner.classList.remove('is-visible');
+    if (_nativePushBannerTimer) { clearTimeout(_nativePushBannerTimer); _nativePushBannerTimer = null; }
+  };
+  banner.querySelector('[data-push-banner-close]')?.addEventListener('click', (e) => { e.stopPropagation(); close(); });
+  banner.querySelector('[data-push-banner-open]')?.addEventListener('click', (e) => { e.stopPropagation(); close(); location.href = url; });
+  if (url) banner.addEventListener('click', () => { close(); location.href = url; });
+  banner.classList.add('is-visible');
+  if (_nativePushBannerTimer) clearTimeout(_nativePushBannerTimer);
+  _nativePushBannerTimer = setTimeout(close, 12000);
+}
+
 let nativePushStarted = false;
 async function initNativePushNotifications() {
   const platform = nativeAppPlatform();
@@ -11512,6 +11571,9 @@ async function initNativePushNotifications() {
   try {
     await plugin.addListener?.('registration', (tok) => { void sendToken(String(tok?.value || '')); });
     await plugin.addListener?.('registrationError', () => {});
+    await plugin.addListener?.('pushNotificationReceived', (ev) => {
+      showNativePushBanner(ev?.notification || {});
+    });
     await plugin.addListener?.('pushNotificationActionPerformed', (ev) => {
       const url = String(ev?.notification?.data?.url || '');
       if (url && url.startsWith('/')) location.href = url;
