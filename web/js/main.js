@@ -6421,7 +6421,7 @@ function exportAdminDraftPdf() {
   const checklist = normalizePreStartChecklist(d.preStartChecklist);
   const checklistRows = CHECKLIST_ITEMS.map(([key, label]) => `<tr><td>${escH(label)}</td><td>${checklist[key] ? 'Hecho' : 'Pendiente'}</td><td>${escH(checklist[key] || '')}</td></tr>`).join('');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escH(title)}</title>
-  <style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:24px;color:#111}h1{font-size:20px;margin:0 0 4px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:10px 0 18px}th,td{border:1px solid #ccc;padding:6px 8px;font-size:12px;text-align:left;vertical-align:top}th{background:#f5f5f5}.muted{color:#555;font-size:12px}@media print{body{margin:0}}</style>
+  <link rel="stylesheet" href="/css/print-table.css">
   </head><body>
   <h1>${escH(title)}</h1>
   <p class="muted">${escH(String(d.locationName || ''))} · Estado: ${escH(d.publishedAt ? 'Publicado' : (d.lastSyncedAt ? 'Pendiente de aprobación' : 'Borrador'))}</p>
@@ -6480,7 +6480,7 @@ function exportPublishedEventPdf(ev, courseSlug) {
   }).join('') || '<tr><td colspan="6">Sin llegadas</td></tr>';
   const volRows = vols.map((v) => `<tr><td>${escH(v.runnerId || '')}</td><td>${escH(v.displayName || v.name || '')}</td><td>${escH(v.role || '')}</td></tr>`).join('') || '<tr><td colspan="3">Sin voluntarios</td></tr>';
   const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escH(title)}</title>
-  <style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:24px;color:#111}h1{font-size:20px;margin:0 0 4px}p{margin:4px 0}table{width:100%;border-collapse:collapse;margin:10px 0 18px}th,td{border:1px solid #ccc;padding:6px 8px;font-size:12px;text-align:left;vertical-align:top}th{background:#f5f5f5}.muted{color:#555;font-size:12px}@media print{body{margin:0}thead{display:table-header-group}tr{break-inside:avoid}}</style>
+  <link rel="stylesheet" href="/css/print-table.css">
   </head><body>
   <h1>${escH(title)}</h1>
   <p class="muted">${escH(String(ev?.locationName || courseSlug || '5K La Vuelta Verde'))} · Publicada</p>
@@ -6970,7 +6970,7 @@ function printEventQr() {
   const w = window.open('', '_blank', 'width=520,height=680');
   if (!w) { toast('El navegador bloqueó la ventana de impresión.'); return; }
   const title = document.title || '5K La Vuelta Verde';
-  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>QR del evento</title><style>body{font-family:system-ui,sans-serif;text-align:center;padding:24px;color:#111}h1{font-size:18px;margin:0 0 4px}img{width:320px;height:320px;max-width:80vw;image-rendering:pixelated}p{margin:8px 0;font-size:14px}code{font-size:16px;font-weight:700}</style></head><body><h1>5K La Vuelta Verde · QR del evento</h1><p>El equipo de campo lo escanea en “Revisar y enviar”.</p><img src="${png}" alt="QR del evento"><p><code>${lastEventQrCode}</code></p><script src="/js/print-auto-close.js"></script></body></html>`);
+  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>QR del evento</title><link rel="stylesheet" href="/css/print-qr.css"></head><body><h1>5K La Vuelta Verde · QR del evento</h1><p>El equipo de campo lo escanea en “Revisar y enviar”.</p><img src="${png}" alt="QR del evento"><p><code>${lastEventQrCode}</code></p><script src="/js/print-auto-close.js"></script></body></html>`);
   w.document.close();
 }
 
@@ -8015,14 +8015,7 @@ function exportDraftPdf() {
   const notes = String(d.notes || '').trim();
   const reviewerNotes = String(d.reviewerNotes || '').trim();
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>5K La Vuelta Verde #${escHtml(edition)}</title>
-  <style>
-    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:24px;color:#111;}
-    h1{margin:0 0 4px;font-size:22px;} h2{margin:20px 0 8px;font-size:16px;}
-    p{margin:4px 0;color:#444;} table{width:100%;border-collapse:collapse;margin-top:8px;}
-    th,td{border:1px solid #ddd;padding:6px 8px;text-align:left;font-size:13px;} th{background:#f6f6f6;}
-    .meta{margin-bottom:16px;} .muted{color:#666;}
-    @media print{body{margin:0;}}
-  </style></head><body>
+  <link rel="stylesheet" href="/css/print-table.css"></head><body>
   <h1>5K La Vuelta Verde</h1>
   <div class="meta">
     <p><strong>Recorrido:</strong> ${escHtml(course)}</p>
@@ -9831,12 +9824,7 @@ function bindField() {
     }).join('');
     const title = `Equipo voluntario · 5K La Vuelta Verde`;
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
-  <style>
-    body{font-family:system-ui,-apple-system,sans-serif;padding:24px;color:#111}
-    h1{font-size:20px;margin:0 0 4px} p{color:#555;margin:0 0 16px}
-    table{width:100%;border-collapse:collapse} th,td{border:1px solid #ddd;padding:8px;text-align:left;font-size:13px;vertical-align:top}
-    th{background:#f5f5f5} @media print{body{padding:0}}
-  </style></head>
+  <link rel="stylesheet" href="/css/print-table.css"></head>
   <body>
     <h1>${esc(title)}</h1>
     <p>Recorrido: ${esc(adminCourseSlug())} · Exportado: ${esc(new Date().toLocaleString('es-ES'))}</p>
