@@ -1429,7 +1429,7 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 .vk-admin-shell { display: block; }
 .vk-admin-panel { display: block; }
 .vk-admin-course-card--compact { padding: .9rem 1rem; }
-.vk-admin-course-row { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
+.vk-admin-course-row { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; position: sticky; top: var(--header-h, 4rem); z-index: 40; background: var(--surface, var(--bg)); padding: .35rem 0; }
 .vk-admin-course-select { flex: 1 1 280px; min-width: 220px; margin:0; display:flex; align-items:center; gap:.65rem; font-size:.92rem; }
 .vk-admin-course-select-label { font-size:.74rem; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; white-space:nowrap; }
 .vk-admin-course-select-input {

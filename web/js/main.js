@@ -4307,6 +4307,7 @@ function updateFieldTools() {
   const volEdit = $('vol-id-edit');
   if (volEdit) volEdit.hidden = Boolean(currentUser?.runnerId);
   renderVolunteerIdentity();
+  const _hdr = document.querySelector('.vk-header'); if (_hdr) document.documentElement.style.setProperty('--header-h', _hdr.offsetHeight + 'px');
   if (document.getElementById('event-setup-card')) applyEventMode(loadDraft());
   const bar = document.querySelector('.vk-session-bar');
   if (bar) bar.classList.toggle('is-admin-mode', !$('admin-panel')?.hidden);
@@ -9916,6 +9917,9 @@ function bindField() {
   renderDraft();
   loadFieldCourses().then(() => { void prefillVolunteerEventSetup(); }).catch(() => {});
   renderVolunteerIdentity();
+  const syncHeaderH = () => { const h = document.querySelector('.vk-header'); if (h) document.documentElement.style.setProperty('--header-h', h.offsetHeight + 'px'); };
+  syncHeaderH();
+  window.addEventListener('resize', syncHeaderH);
   // Try pending sync once if online.
   const d = loadDraft();
   if (d.pendingSync && navigator.onLine) syncDraft({ silent: true });
