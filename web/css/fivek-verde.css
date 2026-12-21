@@ -1545,6 +1545,9 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 .vk-admin-course-card--compact #admin-pending-approval { margin:.65rem 0 0; }
 .vk-admin-course-summary { margin-top: .65rem; padding-top: .65rem; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: .45rem .5rem; align-items: stretch; }
 .vk-admin-course-summary-item { min-width: 0; flex: 1 1 150px; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-muted, #f8faf8); }
+.vk-admin-course-summary-item[data-open-status-tab] { cursor: pointer; }
+.vk-admin-course-summary-item[data-open-status-tab]:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.vk-admin-course-summary-item[data-open-status-tab]:active { transform: translateY(1px); }
 .vk-admin-course-summary-label { display: block; font-size: .67rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); margin-bottom: .1rem; }
 .vk-admin-course-summary-value { display: block; font-size: .95rem; color: var(--ink); line-height: 1.25; font-weight: 700; }
 .vk-admin-course-summary-value small { color: var(--muted); font-size: .78rem; font-weight: 500; margin-left: .2rem; }

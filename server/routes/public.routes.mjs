@@ -265,6 +265,8 @@ export function createPublicRoutes(deps = {}) {
         turnstileSiteKey,
         googleClientId: googleAuthClientId(env) || null,
         eventName: '5K La Vuelta Verde',
+        webPushPublicKey: String(env.FB_WEB_PNS_PUBLIC || '').trim() || null,
+        webPushSenderId: String(env.FB_SENDER_ID || '').trim() || null,
       },
     });
   });

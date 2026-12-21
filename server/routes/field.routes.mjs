@@ -20,7 +20,8 @@ import { volunteerRepo } from '../repositories/volunteer.repo.mjs';
 import { volunteerRequestsRepo } from '../repositories/volunteer-requests.repo.mjs';
 import { attendanceRepo } from '../repositories/attendance.repo.mjs';
 import { pushTokensRepo } from '../repositories/push-tokens.repo.mjs';
-import { sendPush } from '../services/push.service.mjs';
+import { webPushSubsRepo } from '../repositories/web-push-subs.repo.mjs';
+import { sendPush, sendWebPush } from '../services/push.service.mjs';
 import { buildRosterDates } from '../services/volunteer-roster.service.mjs';
 import { buildResultsReadyEmail } from '../services/email.service.mjs';
 import { DEFAULT_VOLUNTEER_ROLE, formatVolunteerRoles } from '../../web/js/volunteer-roles.js';
@@ -130,6 +131,11 @@ async function notifyDateCancellationPush({ courseSlug, eventDate, message = '',
     const body = String(message || '').trim() || `La quedada del ${dateLabel} está cancelada.`;
     const result = await sendPush(list, { title: `Quedada del ${dateLabel} cancelada`, body, data: { url: '/', type: 'event_cancelled', courseSlug, date: eventDate } }, env);
     if (result?.invalidTokens?.length) await pushTokensRepo.deleteByTokens(result.invalidTokens).catch(() => {});
+    const subs = await webPushSubsRepo.listByRunnerIds([...ids]).catch(() => []);
+    if (subs?.length) {
+      const wresult = await sendWebPush(subs, { title: `Quedada del ${dateLabel} cancelada`, body, url: '/' }, env);
+      if (wresult?.invalidEndpoints?.length) await webPushSubsRepo.deleteByEndpoints(wresult.invalidEndpoints).catch(() => {});
+    }
   } catch { /* push is best-effort */ }
 }
 
@@ -1768,6 +1774,33 @@ export function createFieldRoutes(deps = {}) {
     }
     return null; // all
   }
+  async function resolveAdminPush(data) {
+    const recipientIds = await adminPushRecipientIds(data);
+    const tokens = recipientIds === null ? await pushTokensRepo.listAll() : await pushTokensRepo.listByRunnerIds(recipientIds);
+    const list = (tokens || []).map((t) => t.token).filter(Boolean);
+    const subs = recipientIds === null ? await webPushSubsRepo.listAll() : await webPushSubsRepo.listByRunnerIds(recipientIds);
+    const webList = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth);
+    return { recipientIds, tokens: list, webSubs: webList };
+  }
+  router.post('/admin/notify-push/preview', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = adminPushSchema.partial({ title: true, body: true }).safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    if (parsed.data.audience === 'user' && !String(parsed.data.user || '').trim()) return res.status(400).json({ ok: false, error: 'USER_REQUIRED' });
+    if (parsed.data.audience === 'date' && !parsed.data.date) return res.status(400).json({ ok: false, error: 'DATE_REQUIRED' });
+    try {
+      const { recipientIds, tokens, webSubs } = await resolveAdminPush(parsed.data);
+      const devices = tokens.length + webSubs.length;
+      return res.json({
+        ok: true,
+        recipients: recipientIds === null ? null : recipientIds.length,
+        androidDevices: tokens.length,
+        webDevices: webSubs.length,
+        devices,
+      });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'PUSH_PREVIEW_FAILED' });
+    }
+  });
   router.post('/admin/notify-push', requireAdminFieldAuth, adminLimit, async (req, res) => {
     const parsed = adminPushSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
@@ -1778,19 +1811,30 @@ export function createFieldRoutes(deps = {}) {
       return res.status(400).json({ ok: false, error: 'DATE_REQUIRED' });
     }
     try {
-      const recipientIds = await adminPushRecipientIds(parsed.data);
-      if (Array.isArray(recipientIds) && !recipientIds.length) {
-        return res.json({ ok: true, sent: 0, failed: 0, devices: 0, recipients: 0 });
+      const { recipientIds, tokens: list, webSubs } = await resolveAdminPush(parsed.data);
+      if ((!list.length && !webSubs.length) || (Array.isArray(recipientIds) && !recipientIds.length)) {
+        return res.json({ ok: true, sent: 0, failed: 0, devices: 0, recipients: recipientIds?.length ?? 0 });
       }
-      const tokens = recipientIds === null ? await pushTokensRepo.listAll() : await pushTokensRepo.listByRunnerIds(recipientIds);
-      const list = (tokens || []).map((t) => t.token).filter(Boolean);
-      if (!list.length) return res.json({ ok: true, sent: 0, failed: 0, devices: 0, recipients: recipientIds?.length ?? 0 });
       const url = String(parsed.data.url || '/').trim() || '/';
-      const result = await sendPush(list, { title: parsed.data.title, body: parsed.data.body, data: { url, type: 'admin' } }, { env: deps.env || process.env });
-      if (result?.invalidTokens?.length) await pushTokensRepo.deleteByTokens(result.invalidTokens).catch(() => {});
-      if (result?.error === 'FCM_TOKEN_FAILED' || (result?.skipped && list.length)) {
-        return res.status(503).json({ ok: false, error: 'PUSH_NOT_CONFIGURED' });
+      const env = deps.env || process.env;
+      let sent = 0;
+      let failed = 0;
+      if (list.length) {
+        const result = await sendPush(list, { title: parsed.data.title, body: parsed.data.body, data: { url, type: 'admin' } }, { env });
+        if (result?.invalidTokens?.length) await pushTokensRepo.deleteByTokens(result.invalidTokens).catch(() => {});
+        if (result?.error === 'FCM_TOKEN_FAILED' || (result?.skipped && list.length)) {
+          return res.status(503).json({ ok: false, error: 'PUSH_NOT_CONFIGURED' });
+        }
+        sent += result?.sent ?? 0;
+        failed += result?.failed ?? 0;
       }
+      if (webSubs.length) {
+        const wresult = await sendWebPush(webSubs, { title: parsed.data.title, body: parsed.data.body, url }, { env });
+        if (wresult?.invalidEndpoints?.length) await webPushSubsRepo.deleteByEndpoints(wresult.invalidEndpoints).catch(() => {});
+        sent += wresult?.sent ?? 0;
+        failed += wresult?.failed ?? 0;
+      }
+      const devices = list.length + webSubs.length;
       const audienceLabel = parsed.data.audience === 'user' ? `user ${parsed.data.user.includes('@') ? maskEmail(parsed.data.user) : parsed.data.user}`
         : parsed.data.audience === 'volunteers' ? 'volunteers'
         : parsed.data.audience === 'date' ? `date ${parsed.data.date} (${parsed.data.courseSlug || 'ciudad-real-playa-park'})`
@@ -1801,11 +1845,11 @@ export function createFieldRoutes(deps = {}) {
           actorRunnerId: req.fivekField?.runnerId || '',
           action: 'admin.notify_push',
           targetType: 'push',
-          summary: `Admin sent push notification to ${result?.sent ?? 0} device(s) (${audienceLabel})`,
-          metadata: { sent: result?.sent ?? 0, failed: result?.failed ?? 0, devices: list.length, audience: parsed.data.audience, recipients: recipientIds?.length ?? null },
+          summary: `Admin sent push notification to ${sent} device(s) (${audienceLabel})`,
+          metadata: { sent, failed, devices, androidDevices: list.length, webDevices: webSubs.length, audience: parsed.data.audience, recipients: recipientIds?.length ?? null },
         });
       } catch { /* ignore */ }
-      return res.json({ ok: true, sent: result?.sent ?? 0, failed: result?.failed ?? 0, devices: list.length, recipients: recipientIds?.length ?? null });
+      return res.json({ ok: true, sent, failed, devices, androidDevices: list.length, webDevices: webSubs.length, recipients: recipientIds?.length ?? null });
     } catch {
       logFiveKEvent('admin.notify_push_failed', { code: 'PUSH_SEND_FAILED' });
       return res.status(500).json({ ok: false, error: 'PUSH_SEND_FAILED' });

@@ -1,4 +1,4 @@
-const CACHE = '5k-verde-shell-v674';
+const CACHE = '5k-verde-shell-v676';
 const SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -127,6 +127,36 @@ self.addEventListener('fetch', (event) => {
       }).catch(async () => (await caches.match(req)) || (await caches.match('/offline')) || (await caches.match('/')) || Response.error())
     );
   }
+});
+
+self.addEventListener('push', (event) => {
+  let payload = { title: '5K La Vuelta Verde', body: '', url: '/' };
+  try {
+    if (event.data) payload = { ...payload, ...event.data.json() };
+  } catch {
+    try { payload.body = event.data ? event.data.text() : ''; } catch {}
+  }
+  const url = String(payload.url || '/');
+  const safeUrl = url.startsWith('/') ? url : '/';
+  event.waitUntil(self.registration.showNotification(String(payload.title || '5K La Vuelta Verde'), {
+    body: String(payload.body || ''),
+    icon: '/img/icon-192.png',
+    badge: '/img/icon-192.png',
+    data: { url: safeUrl },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const raw = String(event.notification?.data?.url || '/');
+  const target = raw.startsWith('/') ? new URL(raw, self.location.origin).href : self.location.origin + '/';
+  event.waitUntil((async () => {
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of clients) {
+      if ('focus' in client) { await client.focus(); if ('navigate' in client) { try { await client.navigate(target); } catch {} } return; }
+    }
+    if (self.clients.openWindow) await self.clients.openWindow(target);
+  })());
 });
 
 self.addEventListener('sync', (event) => {

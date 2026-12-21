@@ -106,3 +106,54 @@ export async function sendPush(tokens, { title, body, data = {} } = {}, env = pr
   }
   return { sent, failed, invalidTokens };
 }
+
+// Web Push (browser) using the Firebase Web Push VAPID key pair.
+export function webPushConfigured(env = process.env) {
+  return Boolean(String(env.FB_WEB_PNS_PUBLIC || '').trim() && String(env.FB_WEB_PNS_PRIVATE || '').trim());
+}
+
+let webPushReady = false;
+let webPushLib = null;
+async function getWebPush(env = process.env) {
+  if (!webPushLib) {
+    const mod = await import('web-push');
+    webPushLib = mod?.sendNotification ? mod : mod?.default;
+  }
+  if (!webPushReady) {
+    webPushLib.setVapidDetails(
+      String(env.FIVEK_VERDE_VAPID_SUBJECT || 'mailto:admin@la-vuelta-verde.onrender.com'),
+      String(env.FB_WEB_PNS_PUBLIC || '').trim(),
+      String(env.FB_WEB_PNS_PRIVATE || '').trim()
+    );
+    webPushReady = true;
+  }
+  return webPushLib;
+}
+
+export async function sendWebPush(subscriptions, { title, body, url = '/' } = {}, env = process.env) {
+  const subs = Array.isArray(subscriptions) ? subscriptions : [];
+  if (!subs.length) return { sent: 0, failed: 0, invalidEndpoints: [], skipped: true };
+  if (!webPushConfigured(env)) return { sent: 0, failed: 0, invalidEndpoints: [], skipped: true };
+  let lib;
+  try {
+    lib = await getWebPush(env);
+  } catch {
+    return { sent: 0, failed: subs.length, invalidEndpoints: [], error: 'WEB_PUSH_INIT_FAILED' };
+  }
+  const payload = JSON.stringify({ title: String(title || ''), body: String(body || ''), url: String(url || '/') });
+  let sent = 0;
+  let failed = 0;
+  const invalidEndpoints = [];
+  for (const sub of subs) {
+    if (!sub?.endpoint || !sub?.p256dh || !sub?.auth) { failed += 1; continue; }
+    try {
+      await lib.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload);
+      sent += 1;
+    } catch (err) {
+      const code = Number(err?.statusCode || 0);
+      if (code === 404 || code === 410) invalidEndpoints.push(sub.endpoint);
+      failed += 1;
+    }
+  }
+  return { sent, failed, invalidEndpoints };
+}

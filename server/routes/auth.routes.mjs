@@ -22,6 +22,7 @@ import {
 } from '../services/auth.service.mjs';
 import { usersRepo } from '../repositories/users.repo.mjs';
 import { pushTokensRepo } from '../repositories/push-tokens.repo.mjs';
+import { webPushSubsRepo } from '../repositories/web-push-subs.repo.mjs';
 import { eventsRepo } from '../repositories/events.repo.mjs';
 import { buildRunnerStats } from '../services/runner-stats.service.mjs';
 import { loadCourses } from '../services/courses.service.mjs';
@@ -394,6 +395,38 @@ export function createAuthRoutes(deps = {}) {
       return res.json({ ok: true });
     } catch {
       return res.status(500).json({ ok: false, error: 'PUSH_TOKEN_DELETE_FAILED' });
+    }
+  });
+
+  router.post('/me/web-push-subscription', requireUser, authLimit, async (req, res) => {
+    const sub = req.body?.subscription || {};
+    const endpoint = String(sub.endpoint || '').trim();
+    const p256dh = String(sub.keys?.p256dh || '').trim();
+    const auth = String(sub.keys?.auth || '').trim();
+    if (!endpoint || !p256dh || !auth || endpoint.length > 2048) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const user = await usersRepo.findByNormalizedRunnerId(String(req.fivekUser.sub).toLowerCase());
+      if (!user) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      await webPushSubsRepo.upsert({
+        endpoint, p256dh, auth,
+        normalizedRunnerId: user.normalizedRunnerId,
+        runnerId: user.runnerId,
+        platform: 'web',
+      });
+      return res.json({ ok: true });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'WEB_PUSH_SAVE_FAILED' });
+    }
+  });
+
+  router.delete('/me/web-push-subscription', requireUser, authLimit, async (req, res) => {
+    const endpoint = String(req.body?.endpoint || '').trim();
+    if (!endpoint) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      await webPushSubsRepo.deleteByEndpoint(endpoint, String(req.fivekUser.sub).toLowerCase());
+      return res.json({ ok: true });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'WEB_PUSH_DELETE_FAILED' });
     }
   });
 

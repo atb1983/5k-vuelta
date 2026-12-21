@@ -3748,7 +3748,7 @@ async function loadAdminCourseSummary(force = false) {
     const goingCount = plannedCount;
     const goingClass = goingCount === 0 ? (urgent ? ' is-danger' : ' is-warn') : '';
     host.innerHTML = `
-      <div class="vk-admin-course-summary-item${nextStatusClass}">
+      <div class="vk-admin-course-summary-item${nextStatusClass}" data-open-status-tab role="button" tabindex="0" aria-label="Abrir Próximas quedadas">
         <span class="vk-admin-course-summary-label">Próxima quedada</span>
         <span class="vk-admin-course-summary-value">${esc(fmtDateWithWeekday(nextDate))}</span>
         <span class="vk-admin-course-summary-sub">Estado: ${esc(statusText)}</span>
@@ -3766,6 +3766,15 @@ async function loadAdminCourseSummary(force = false) {
         <span class="vk-admin-course-summary-label">Noticias publicadas</span>
         <span class="vk-admin-course-summary-value">${publishedNews}<small>${publishedNews === 1 ? 'noticia' : 'noticias'}</small></span>
       </div>`;
+    const statusItem = host.querySelector('[data-open-status-tab]');
+    if (statusItem) {
+      const openStatus = () => {
+        try { activateAdminTab('status'); } catch {}
+        try { statusItem.blur(); } catch {}
+      };
+      statusItem.addEventListener('click', openStatus);
+      statusItem.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openStatus(); } });
+    }
   } catch {
     if (reqId === adminSummarySeq) host.innerHTML = '<p class="vk-help vk-u-64">No se pudo cargar el resumen del recorrido.</p>';
   }
@@ -10312,16 +10321,22 @@ function bindField() {
   $('field-access-grant')?.addEventListener('click', () => { void setUserAccess(true); });
   $('field-access-revoke')?.addEventListener('click', () => { void setUserAccess(false); });
   const accessRunnerInput = $('field-access-runner-id');
-  $('field-access-volunteer')?.addEventListener('change', () => {
+  const accessFields = $('field-access-fields');
+  const syncAccessFields = () => {
     const rid = String($('field-access-volunteer')?.value || '').trim();
+    if (accessFields) accessFields.hidden = !rid;
     if (rid && accessRunnerInput) {
       accessRunnerInput.value = rid;
       accessRunnerInput.readOnly = true;
     } else if (accessRunnerInput) {
       accessRunnerInput.readOnly = false;
     }
+  };
+  $('field-access-volunteer')?.addEventListener('change', () => {
+    syncAccessFields();
     void refreshFieldAccessStatus();
   });
+  syncAccessFields();
   accessRunnerInput?.addEventListener('input', () => {
     accessRunnerInput.readOnly = false;
     void refreshFieldAccessStatus();
@@ -10332,6 +10347,9 @@ function bindField() {
 
   const pushSendBtn = $('admin-push-send');
   if (pushSendBtn) {
+    const pushForm = $('admin-push-form');
+    const pushOpenBtn = $('admin-push-open');
+    const pushCancelBtn = $('admin-push-cancel');
     const audienceSel = $('admin-push-audience');
     const dateWrap = $('admin-push-date-wrap');
     const userWrap = $('admin-push-user-wrap');
@@ -10340,6 +10358,14 @@ function bindField() {
       if (dateWrap) dateWrap.hidden = aud !== 'date';
       if (userWrap) userWrap.hidden = aud !== 'user';
     };
+    pushOpenBtn?.addEventListener('click', () => {
+      if (pushForm) pushForm.hidden = false;
+      if (pushOpenBtn) pushOpenBtn.hidden = true;
+    });
+    pushCancelBtn?.addEventListener('click', () => {
+      if (pushForm) pushForm.hidden = true;
+      if (pushOpenBtn) pushOpenBtn.hidden = false;
+    });
     audienceSel?.addEventListener('change', syncPushAudience);
     syncPushAudience();
     pushSendBtn.addEventListener('click', async () => {
@@ -10357,18 +10383,37 @@ function bindField() {
         : audience === 'volunteers' ? 'los voluntarios permanentes'
         : audience === 'date' ? `los apuntados a la quedada del ${date}`
         : 'todos los dispositivos suscritos';
-      const ok = await showDialog({
-        title: 'Enviar notificación push',
-        message: `Se enviará a ${audienceLabel}. ¿Continuar?`,
-        details: [`Título: ${title}`, `Mensaje: ${body}`],
-        confirmText: 'Enviar',
-        cancelText: 'Cancelar',
-      });
-      if (!ok) return;
       try {
         pushSendBtn.disabled = true;
-        if (msg) msg.textContent = 'Enviando…';
+        if (msg) msg.textContent = 'Calculando destinatarios…';
         const csrf = await getCsrf();
+        const previewRes = await fetch('/api/5k-verde/admin/notify-push/preview', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+          body: JSON.stringify({ audience, user, date, courseSlug: adminCourseSlug() }),
+        });
+        const prev = await previewRes.json().catch(() => ({}));
+        if (previewRes.status === 401 || prev.error === 'UNAUTHORIZED') { setFieldToken('', ''); if (msg) msg.textContent = 'Sesión caducada.'; return; }
+        if (!previewRes.ok) { if (msg) msg.textContent = 'No se pudo calcular el número de destinatarios.'; return; }
+        const deviceCount = Number(prev.devices) || 0;
+        if (!deviceCount) {
+          if (msg) msg.textContent = 'No hay dispositivos suscritos para ese destino.';
+          return;
+        }
+        const ok = await showDialog({
+          title: 'Confirmar envío de notificación',
+          message: `Se enviará a ${deviceCount} dispositivo(s)${Array.isArray(prev.recipients) ? '' : (typeof prev.recipients === 'number' ? ` (${prev.recipients} persona(s))` : '')}. Destinatarios: ${audienceLabel}. ¿Continuar?`,
+          details: [
+            `Título: ${title}`,
+            `Mensaje: ${body}`,
+            `Android: ${Number(prev.androidDevices) || 0} · Web: ${Number(prev.webDevices) || 0}`,
+          ],
+          confirmText: `Enviar a ${deviceCount} dispositivo(s)`,
+          cancelText: 'Cancelar',
+        });
+        if (!ok) return;
+        if (msg) msg.textContent = 'Enviando…';
         const res = await fetch('/api/5k-verde/admin/notify-push', {
           method: 'POST',
           credentials: 'same-origin',
@@ -10987,11 +11032,84 @@ async function initNativePushNotifications() {
 }
 try { void initNativePushNotifications(); } catch {}
 
+// Web Push for browsers (Firebase Web Push VAPID). Only active when the server
+// exposes a public key. The user must grant the notification permission.
+async function initWebPush() {
+  if (nativeAppPlatform()) return;
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+  let publicKey = null;
+  try {
+    const cfg = await fetchJson('/api/5k-verde/config', { credentials: 'same-origin' }).catch(() => null);
+    publicKey = cfg?.config?.webPushPublicKey || null;
+  } catch { return; }
+  if (!publicKey) return;
+  const statusEl = $('web-push-status');
+  const btn = $('web-push-enable');
+  const setStatus = (text) => { if (statusEl) statusEl.textContent = text || ''; };
+  const urlBase64ToUint8Array = (base64String) => {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const raw = atob(base64);
+    const arr = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+    return arr;
+  };
+  const subscribe = async () => {
+    if (Notification.permission !== 'granted') {
+      setStatus('Activa el permiso de notificaciones en el navegador para recibir avisos.');
+      return false;
+    }
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const existing = await reg.pushManager.getSubscription();
+      const sub = existing || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
+      const csrf = await getCsrf().catch(() => '');
+      const body = sub.toJSON ? sub.toJSON() : { endpoint: sub.endpoint, keys: { p256dh: '', auth: '' } };
+      const res = await fetch('/api/5k-verde/me/web-push-subscription', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+        body: JSON.stringify({ subscription: body }),
+      });
+      if (!res.ok) { setStatus('No se pudo guardar la suscripción.'); return false; }
+      setStatus('Notificaciones activadas en este navegador.');
+      try { localStorage.setItem('fkv_web_push_sub', sub.endpoint || ''); } catch {}
+      return true;
+    } catch {
+      setStatus('No se pudieron activar las notificaciones en este navegador.');
+      return false;
+    }
+  };
+  if (btn) btn.addEventListener('click', async () => {
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'default') {
+      try { await Notification.requestPermission(); } catch {}
+    }
+    await subscribe();
+  });
+  if (Notification.permission === 'granted') void subscribe();
+}
+try { void initWebPush(); } catch {}
+
 // Remove the device push token from the account on logout so a shared device
 // does not keep receiving notifications for the previous user.
 async function removeNativePushToken() {
   let token = '';
   try { token = localStorage.getItem('fkv_push_token') || ''; } catch {}
+  let webEndpoint = '';
+  try { webEndpoint = localStorage.getItem('fkv_web_push_sub') || ''; } catch {}
+  if (webEndpoint) {
+    try {
+      const csrf = await getCsrf().catch(() => '');
+      await fetch('/api/5k-verde/me/web-push-subscription', {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+        body: JSON.stringify({ endpoint: webEndpoint }),
+      });
+    } catch { /* best effort */ }
+    try { localStorage.removeItem('fkv_web_push_sub'); } catch {}
+  }
   if (!token) return;
   try {
     const csrf = await getCsrf().catch(() => '');
