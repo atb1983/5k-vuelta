@@ -5741,6 +5741,9 @@ html:not([data-theme]) .vk-card, html:not([data-theme]) .vk-auth-card { backgrou
 }
 
 /* Global page loader (all pages) */
+/* Pages with their own #vk-page-loader overlay (admin) must not show the global pseudo loader. */
+body:has(#vk-page-loader)::before,
+body:has(#vk-page-loader)::after { content: none; display: none; animation: none; }
 body::before {
   content: '';
   position: fixed;
