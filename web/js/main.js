@@ -8777,10 +8777,11 @@ function bindField() {
     const d = loadDraft();
     const course = d.courseSlug || adminCourseSlug() || '';
     const edition = Number($('admin-publish-edition')?.value || d.editionNumber || 0);
+    const inPublishedList = _publishedEventKeys.has(`${String(course || '').toLowerCase()}:${edition}`);
     const draftPublished = !!d.publishedAt
       && Number(d.editionNumber || 0) === edition
-      && (!d.courseSlug || !course || String(d.courseSlug).toLowerCase() === String(course).toLowerCase());
-    const inPublishedList = _publishedEventKeys.has(`${String(course || '').toLowerCase()}:${edition}`);
+      && (!d.courseSlug || !course || String(d.courseSlug).toLowerCase() === String(course).toLowerCase())
+      && inPublishedList;
     const isPublished = draftPublished || inPublishedList;
     [['publish-generate-report','report','Informe generado','Generar informe'],['publish-send-emails','emails','Emails enviados','Enviar emails a finishers']].forEach(([id, action, label, idleLabel]) => {
       const btn = $(id); if (!btn) return;
