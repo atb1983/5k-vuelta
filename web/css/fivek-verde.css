@@ -3521,6 +3521,8 @@ html { -webkit-tap-highlight-color: transparent; }
 }
 .vk-date-pick:hover { border-color: var(--brand); background: var(--surface-2); }
 .vk-date-pick.is-selected { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft); background: var(--brand-tint); }
+.vk-date-pick.is-blocked { border-color: #e8b4b4; background: #fdecec; opacity: .75; cursor: not-allowed; }
+.vk-date-pick.is-blocked .vk-date-pick-date { color: #b42318; }
 .vk-date-pick.is-cancelled { border-color: #e8b4b4; }
 .vk-date-pick.is-warning { border-color: #efcf98; }
 .vk-date-pick-main { display:grid; gap:.15rem; min-width:0; }
