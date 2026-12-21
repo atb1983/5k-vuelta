@@ -215,7 +215,7 @@ Present in `.github/workflows/`:
 - **`mongo-backup.yml` (scheduled/manual):** minimal permissions `contents: read`; requires `MONGO_URI` and `BACKUP_ENCRYPTION_KEY` secrets; exports DB, compresses, encrypts with `openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt`, uploads encrypted artifact + SHA256 checksum; artifact retention 90 days. Supports optional `FIVEK_VERDE_MONGO_DB` variable / manual input.
 - **`android-test-apk.yml` (manual/tag):** minimal permissions `contents: read`; builds debug/test APK and uploads artifact only (no release publishing).
 - **Dependabot:** `.github/dependabot.yml` enables weekly npm dependency update PRs (limit 5).
-- **CodeQL:** `.github/workflows/codeql.yml` runs CodeQL (`javascript-typescript`) on push/PR to `main` and weekly. It uses `.github/codeql/codeql-config.yml` (ignores `android/**`) and requires `security-events: write`.
+- **CodeQL:** GitHub CodeQL default setup is enabled for the repository (no in-repo workflow). `.github/codeql/codeql-config.yml` ignores `android/**` and is used when CodeQL is run. Do not add a custom CodeQL workflow while default setup is enabled: GitHub rejects advanced-configuration SARIF under default setup.
 
 ### 13) GitHub webhooks
 
@@ -251,6 +251,7 @@ Implemented in `server/services/push.service.mjs`, `server/routes/auth.routes.mj
 - Database restore deletes and re-inserts per collection without a real transaction. It now snapshots and rolls back in memory on failure, but a rollback can still fail (`RESTORE_ROLLBACK_INCOMPLETE`); test on a non-production database first and keep a fresh backup.
 - Backup artifacts use one stored encryption key. Keep the old key until older artifacts expire when rotating (see `.github/workflows/mongo-backup.yml`).
 - Android push needs Firebase setup (`google-services.json` plus the FCM service account env). Without it, push endpoints return `PUSH_NOT_CONFIGURED`.
+- CodeQL default setup and a custom workflow must not be enabled together. To use a custom workflow (with the config file), turn off default setup in repository settings first.
 - Always review backup export contents before sharing externally; full backups contain sensitive data.
 
 ---
