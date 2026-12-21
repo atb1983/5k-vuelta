@@ -569,25 +569,27 @@ export function createFieldRoutes(deps = {}) {
       const ev = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
       const isSimulated = !!ev.simulated || String(ev.draftId || '').startsWith('draft_sim_') || String(ev.notes || '').includes('Evento simulado');
-      if (!isSimulated) return res.status(403).json({ ok: false, error: 'ONLY_SIMULATED_EVENT_DELETE_ALLOWED' });
+      const isPendingOrDiscarded = ev.status === 'pending_review' || ev.status === 'discarded';
+      if (!isSimulated && !isPendingOrDiscarded) return res.status(403).json({ ok: false, error: 'ONLY_SIMULATED_OR_PENDING_DELETE_ALLOWED' });
       const deleted = await eventsRepo.deleteByEditionNumber(editionNumber, courseSlug || ev.courseSlug || '');
       if (!deleted) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
       const stats = await recalcAllStats();
+      const deletedSimulated = isSimulated;
       try {
         await auditRepo.createLog({
           actorType: 'admin',
           actorRunnerId: req.fivekField?.runnerId || '',
-          action: 'event.delete_simulated',
+          action: deletedSimulated ? 'event.delete_simulated' : 'event.delete_pending',
           targetType: 'event',
           targetId: String(editionNumber),
-          summary: `Admin deleted simulated event #${editionNumber}`,
-          metadata: { editionNumber, simulated: true, eventDate: new Date(ev.date).toISOString().slice(0, 10), finishers: Array.isArray(ev.finishers) ? ev.finishers.length : 0, recalc: stats },
+          summary: deletedSimulated ? `Admin deleted simulated event #${editionNumber}` : `Admin deleted pending event #${editionNumber}`,
+          metadata: { editionNumber, simulated: deletedSimulated, status: ev.status, eventDate: new Date(ev.date).toISOString().slice(0, 10), finishers: Array.isArray(ev.finishers) ? ev.finishers.length : 0, recalc: stats },
         });
       } catch {
         // audit failure should not hide the deletion
       }
-      logFiveKEvent('field.admin_delete_ok', { editionNumber, simulated: true });
-      return res.json({ ok: true, deleted: { editionNumber, date: ev.date, simulated: true }, recalc: stats });
+      logFiveKEvent('field.admin_delete_ok', { editionNumber, simulated: deletedSimulated });
+      return res.json({ ok: true, deleted: { editionNumber, date: ev.date, simulated: deletedSimulated }, recalc: stats });
     } catch {
       logFiveKEvent('field.admin_delete_failed', { code: 'ADMIN_DELETE_FAILED', editionNumber });
       return res.status(500).json({ ok: false, error: 'ADMIN_DELETE_FAILED' });

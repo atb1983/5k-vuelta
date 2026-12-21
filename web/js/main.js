@@ -6042,6 +6042,49 @@ async function discardSubmittedDraft() {
   return true;
 }
 
+async function deleteSubmittedDraftEvent() {
+  const d = loadDraft();
+  const editionNumber = Number(d.editionNumber);
+  let courseSlug = String(d.courseSlug || '').trim().toLowerCase();
+  if (!courseSlug) {
+    const match = [...(Array.isArray(_adminPendingEventsCache) ? _adminPendingEventsCache : []), ...(Array.isArray(_adminDiscardedEventsCache) ? _adminDiscardedEventsCache : [])].find((ev) => Number(ev?.editionNumber) === editionNumber);
+    if (match) courseSlug = String(match.courseSlug || '').trim().toLowerCase();
+  }
+  if (!courseSlug) courseSlug = adminCourseSlug();
+  if (!Number.isInteger(editionNumber) || editionNumber < 1) { toast('No hay edición para eliminar.'); return false; }
+  const ok = await showDialog({
+    title: `Eliminar quedada #${editionNumber}`,
+    message: 'Esto eliminará permanentemente la quedada pendiente. Los datos no se podrán recuperar.',
+    confirmText: 'Eliminar quedada',
+    danger: true,
+  });
+  if (!ok) return false;
+  const csrf = await getCsrf();
+  const res = await fetch(`/api/5k-verde/admin/events/${encodeURIComponent(editionNumber)}?courseSlug=${encodeURIComponent(courseSlug)}`, {
+    method: 'DELETE', credentials: 'same-origin',
+    headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 || data.error === 'UNAUTHORIZED') { setFieldToken('', ''); toast('Sesión caducada. Vuelve a iniciar sesión.'); return false; }
+  if (!res.ok) {
+    toast(`No se pudo eliminar la quedada (${data.error || `HTTP ${res.status}`}).`);
+    return false;
+  }
+  const localSame = Number(d.editionNumber) === editionNumber && String(d.courseSlug || '').trim().toLowerCase() === courseSlug;
+  if (localSame) {
+    localStorage.removeItem(DRAFT_KEY);
+    localStorage.removeItem(SW_KEY);
+    resetStopwatch();
+    renderDraft();
+    const back = $('admin-publish-back');
+    if (back && !back.hidden) back.click();
+  }
+  toast(`Quedada #${editionNumber} eliminada.`);
+  invalidateAdminPendingFetch();
+  void loadPendingServerEvents(true);
+  return true;
+}
+
 async function reviewDiscardedEvent(editionNumber, courseSlug) {
   const ed = Number(editionNumber);
   const course = String(courseSlug || adminCourseSlug() || '').trim().toLowerCase();
@@ -6463,6 +6506,7 @@ document.addEventListener('click', (e) => {
   if (action === 'import-json') { void importAdminDraftJson(); return; }
   if (action === 'restore-original') { void restoreSubmittedDraftSnapshot(); return; }
   if (action === 'discard') { void discardSubmittedDraft(); return; }
+  if (action === 'delete-event') { void deleteSubmittedDraftEvent(); return; }
 });
 
 async function approveAdminEvent(editionNumber, courseSlug, confirmSimulated, { allowResync = true } = {}) {
@@ -6549,6 +6593,7 @@ function renderAdminPublishSummary() {
           <button type="button" class="vk-btn vk-btn--sm" data-admin-draft-action="import-json">Importar JSON</button>
           ${hasSnap ? '<button type="button" class="vk-btn vk-btn--sm vk-btn--danger-outline" data-admin-draft-action="restore-original">Revertir al original enviado</button>' : ''}
           ${canDiscard ? '<button type="button" class="vk-btn vk-btn--sm vk-btn--danger-outline" data-admin-draft-action="discard">Descartar envío</button>' : ''}
+          ${canDiscard ? '<button type="button" class="vk-btn vk-btn--sm vk-btn--danger-outline" data-admin-draft-action="delete-event">Eliminar envío</button>' : ''}
         </div>
       </details>`;
       parts.push(menu);
