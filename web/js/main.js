@@ -3476,6 +3476,58 @@ async function openReportDialog(editionNumber, courseSlug) {
   return true;
 }
 
+async function openResultsPushDialog(editionNumber, courseSlug) {
+  const ev = await fetchPublishedEventForExport(editionNumber, courseSlug);
+  const date = String(ev?.date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('SIN_FECHA');
+  const csrf = await getCsrf();
+  const headers = { Accept: 'application/json', 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) };
+  const previewRes = await fetch('/api/5k-verde/admin/notify-push/preview', {
+    method: 'POST', credentials: 'same-origin', headers,
+    body: JSON.stringify({ audience: 'date', courseSlug, date }),
+  });
+  const prev = await previewRes.json().catch(() => ({}));
+  if (previewRes.status === 401 || prev.error === 'UNAUTHORIZED') {
+    setFieldToken('', '');
+    return { ok: false, message: 'Sesión caducada. Vuelve a iniciar sesión.' };
+  }
+  if (!previewRes.ok) throw new Error('PREVIEW_FAILED');
+  const devices = Number(prev.devices) || 0;
+  if (!devices) return { ok: false, message: 'No hay dispositivos suscritos para los participantes de esta edición.' };
+  const title = `Resultados de la edición #${editionNumber}`;
+  const body = `Ya están disponibles los resultados de la quedada del ${fmtDate(date)}.`;
+  const url = `/results/${date}/`;
+  const ok = await showDialog({
+    title: 'Enviar notificaciones push',
+    message: `Se enviará un aviso a ${devices} dispositivo(s) de participantes y voluntarios de la edición #${editionNumber} (${fmtDate(date)}).`,
+    details: [
+      `Android: ${Number(prev.androidDevices) || 0} · Web: ${Number(prev.webDevices) || 0}`,
+      `Título: ${title}`,
+      `Mensaje: ${body}`,
+    ],
+    confirmText: `Enviar a ${devices} dispositivo(s)`,
+    cancelText: 'Cancelar',
+  });
+  if (!ok) return { ok: false, canceled: true, message: '' };
+  const res = await fetch('/api/5k-verde/admin/notify-push', {
+    method: 'POST', credentials: 'same-origin', headers,
+    body: JSON.stringify({ audience: 'date', courseSlug, date, title, body, url }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return {
+      ok: false,
+      message: data.error === 'PUSH_NOT_CONFIGURED' ? 'Las notificaciones push no están configuradas en el servidor.' : 'No se pudieron enviar las notificaciones.',
+    };
+  }
+  void loadAuditLogs();
+  return {
+    ok: true,
+    sent: Number(data.sent) || 0,
+    message: `Notificaciones enviadas: ${data.sent ?? 0} de ${data.devices ?? devices} dispositivo(s) (Android ${data.androidSent ?? 0}/${data.androidDevices ?? 0} · Web ${data.webSent ?? 0}/${data.webDevices ?? 0}).`,
+  };
+}
+
 async function openEmailDialog(editionNumber, courseSlug) {
   const csrf0 = await getCsrf();
   const prevRes = await fetch('/api/5k-verde/admin/events/notify-results/preview', {
@@ -9446,6 +9498,7 @@ function bindField() {
           : `<div class="vk-actions vk-u-23">
               <button class="vk-btn vk-btn--sm" type="button" data-generate-report="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">${reportDone ? 'Editar informe' : 'Crear informe'}</button>
               ${isAdminField() ? `<button class="vk-btn vk-btn--sm" type="button" data-send-emails="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">Emails</button>` : ''}
+              ${isAdminField() ? `<button class="vk-btn vk-btn--sm" type="button" data-send-push="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">Push</button>` : ''}
               <a class="vk-btn vk-btn--sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ver</a>
               <details class="vk-draft-menu vk-row-menu">
                 <summary class="vk-btn vk-btn--sm" aria-label="Más acciones edición #${esc(ev.editionNumber)}" title="Más acciones">⋯</summary>
@@ -9500,6 +9553,17 @@ function bindField() {
         btn.disabled = true;
         try { await openEmailDialog(editionNumber, courseSlug); }
         catch (err) { toast(`No se pudieron enviar los emails (${err?.message || 'error'}).`); }
+        finally { btn.disabled = false; }
+      }));
+
+      host.querySelectorAll('[data-send-push]').forEach((btn) => btn.addEventListener('click', async () => {
+        const editionNumber = Number(btn.getAttribute('data-send-push'));
+        const courseSlug = btn.getAttribute('data-course') || adminCourseSlug() || '';
+        btn.disabled = true;
+        try {
+          const result = await openResultsPushDialog(editionNumber, courseSlug);
+          if (result?.message) toast(result.message);
+        } catch (err) { toast(`No se pudieron enviar las notificaciones (${err?.message || 'error'}).`); }
         finally { btn.disabled = false; }
       }));
 
@@ -9756,48 +9820,9 @@ function bindField() {
     try {
       if (btn) btn.disabled = true;
       if (msg) { msg.hidden = false; msg.textContent = 'Calculando destinatarios…'; }
-      const ev = await fetchPublishedEventForExport(editionNumber, courseSlug);
-      const date = String(ev?.date || '').slice(0, 10);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('SIN_FECHA');
-      const csrf = await getCsrf();
-      const headers = { Accept: 'application/json', 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) };
-      const previewRes = await fetch('/api/5k-verde/admin/notify-push/preview', {
-        method: 'POST', credentials: 'same-origin', headers,
-        body: JSON.stringify({ audience: 'date', courseSlug, date }),
-      });
-      const prev = await previewRes.json().catch(() => ({}));
-      if (previewRes.status === 401 || prev.error === 'UNAUTHORIZED') { setFieldToken('', ''); if (msg) msg.textContent = 'Sesión caducada.'; return; }
-      if (!previewRes.ok) throw new Error('PREVIEW_FAILED');
-      const devices = Number(prev.devices) || 0;
-      if (!devices) { if (msg) msg.textContent = 'No hay dispositivos suscritos para los participantes de esta edición.'; return; }
-      const title = `Resultados de la edición #${editionNumber}`;
-      const body = `Ya están disponibles los resultados de la quedada del ${fmtDate(date)}.`;
-      const url = `/results/${date}/`;
-      const ok = await showDialog({
-        title: 'Enviar notificaciones push',
-        message: `Se enviará un aviso a ${devices} dispositivo(s) de participantes y voluntarios de la edición #${editionNumber} (${fmtDate(date)}).`,
-        details: [
-          `Android: ${Number(prev.androidDevices) || 0} · Web: ${Number(prev.webDevices) || 0}`,
-          `Título: ${title}`,
-          `Mensaje: ${body}`,
-        ],
-        confirmText: `Enviar a ${devices} dispositivo(s)`,
-        cancelText: 'Cancelar',
-      });
-      if (!ok) { if (msg) msg.textContent = ''; return; }
-      if (msg) msg.textContent = 'Enviando notificaciones…';
-      const res = await fetch('/api/5k-verde/admin/notify-push', {
-        method: 'POST', credentials: 'same-origin', headers,
-        body: JSON.stringify({ audience: 'date', courseSlug, date, title, body, url }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if (msg) msg.textContent = data.error === 'PUSH_NOT_CONFIGURED' ? 'Las notificaciones push no están configuradas en el servidor.' : 'No se pudieron enviar las notificaciones.';
-        return;
-      }
-      if (msg) msg.textContent = `Notificaciones enviadas: ${data.sent ?? 0} de ${data.devices ?? devices} dispositivo(s) (Android ${data.androidSent ?? 0}/${data.androidDevices ?? 0} · Web ${data.webSent ?? 0}/${data.webDevices ?? 0}).`;
-      toast(Number(data.sent) > 0 ? 'Notificaciones enviadas.' : 'No se pudo enviar ninguna notificación.');
-      void loadAuditLogs();
+      const result = await openResultsPushDialog(editionNumber, courseSlug);
+      if (msg) msg.textContent = result?.message || '';
+      if (result?.ok) toast(Number(result.sent) > 0 ? 'Notificaciones enviadas.' : 'No se pudo enviar ninguna notificación.');
     } catch (err) {
       if (msg) msg.textContent = `No se pudieron enviar las notificaciones (${err?.message || 'error'}).`;
     } finally {
