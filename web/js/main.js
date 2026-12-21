@@ -11077,7 +11077,7 @@ function initPlanner() {
       const isDone = state.doneDates.has(iso);
       const courseCancelled = state.courseState?.state === 'cancelled';
       const on = (plannedSet.has(iso) || !!otherInfo) && !cancelled && !isVolunteerDate(iso) && !isDone && !courseCancelled;
-      const blockedChip = cancelled || isDone || courseCancelled;
+      const blockedChip = isDone || courseCancelled;
       const flag = otherInfo ? '' : statusLabel(st);
       const volunteer = volunteerAssigned || !!pendingVol;
       const selected = iso === viewIso;
@@ -11307,7 +11307,18 @@ function initPlanner() {
   host.addEventListener('click', async (e) => {
     const chip = e.target.closest('[data-planner-date]');
     if (chip) {
-      selectedIso = chip.getAttribute('data-planner-date') || '';
+      const chipDate = chip.getAttribute('data-planner-date') || '';
+      if (chip.classList.contains('is-cancelled')) {
+        try {
+          const data = await fetchJson(`/api/5k-verde/event-status?courseSlug=${encodeURIComponent(state.courseSlug)}&date=${encodeURIComponent(chipDate)}`);
+          const msg = (data?.status?.message || '').trim() || 'Sin detalles adicionales.';
+          await showDialog({ title: 'Quedada cancelada', message: `${fmtDate(chipDate)}\n\n${msg}`, confirmText: 'Cerrar', showCancel: false });
+        } catch {
+          await showDialog({ title: 'Quedada cancelada', message: 'No se pudo cargar el motivo.', confirmText: 'Cerrar', showCancel: false });
+        }
+        return;
+      }
+      selectedIso = chipDate;
       render();
       host.querySelector(`[data-planner-date="${selectedIso}"]`)?.focus({ preventScroll: true });
       return;
