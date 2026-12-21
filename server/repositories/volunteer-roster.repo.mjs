@@ -18,17 +18,26 @@ export function createVolunteerRosterRepo(Model = FiveKVerdeVolunteerRoster) {
       return Model.findOne({ normalizedRunnerId, date, courseSlug: { $ne: excludeCourseSlug } }).lean();
     },
     findOnDateOtherCourseByName(name, date, excludeCourseSlug) {
-      const safe = String(name || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      if (!safe) return Promise.resolve(null);
-      return Model.findOne({ name: new RegExp(`^${safe}$`, 'i'), date, courseSlug: { $ne: excludeCourseSlug } }).lean();
+      const target = String(name || '').trim().toLowerCase();
+      if (!target) return Promise.resolve(null);
+      const safeDate = String(date || '').trim();
+      const safeExclude = String(excludeCourseSlug || '').trim();
+      return Model.find({ date: safeDate, courseSlug: { $ne: safeExclude } }).lean().then((rows) => {
+        return rows.find((row) => String(row?.name || '').trim().toLowerCase() === target) || null;
+      });
     },
     findDuplicate({ courseSlug, date, role, normalizedRunnerId, name }) {
+      const safeCourseSlug = String(courseSlug || '').trim();
+      const safeDate = String(date || '').trim();
+      const safeRole = String(role || '').trim();
+      const safeRunnerId = String(normalizedRunnerId || '').trim().toLowerCase();
+      const safeName = safeRunnerId ? '' : String(name || '').trim();
       return Model.findOne({
-        courseSlug,
-        date,
-        role,
-        normalizedRunnerId: normalizedRunnerId || '',
-        name: normalizedRunnerId ? '' : (name || ''),
+        courseSlug: safeCourseSlug,
+        date: safeDate,
+        role: safeRole,
+        normalizedRunnerId: safeRunnerId,
+        name: safeName,
       }).lean();
     },
     create(entry) {
