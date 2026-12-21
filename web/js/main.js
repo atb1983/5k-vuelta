@@ -11570,7 +11570,9 @@ function initPlanner() {
     }).join('');
     // Volunteer dates show in the volunteer card, so leave them out of the running plan.
     const plannedFuture = [...new Set([...planned, ...otherPlannedKeys])].filter((iso) => iso >= todayIso && !isVolunteerDate(iso) && !state.doneDates.has(iso) && effectiveStatus(iso).state !== 'cancelled' && state.courseState?.state !== 'cancelled').sort();
-    const volunteerFuture = dates.filter((iso) => iso >= todayIso && isVolunteerDate(iso) && !state.doneDates.has(iso) && effectiveStatus(iso).state !== 'cancelled' && state.courseState?.state !== 'cancelled');
+    const volunteerFuture = allChips.filter((iso) => iso >= todayIso && isVolunteerDate(iso) && !state.doneDates.has(iso) && effectiveStatus(iso).state !== 'cancelled' && state.courseState?.state !== 'cancelled');
+    const volunteerAssignedFuture = volunteerFuture.filter((iso) => isVolunteerAssignedDate(iso));
+    const volunteerPendingFuture = volunteerFuture.filter((iso) => !isVolunteerAssignedDate(iso) && Boolean(pendingVolunteerInfo(iso)));
     const courseSlot = $('home-agenda-course');
     if (courseSlot && (state.catalog.length || !state.loading)) {
       renderAgendaCourseControl({ catalog: state.catalog, courseSlug: state.courseSlug, courseName: state.course.name });
@@ -11578,10 +11580,10 @@ function initPlanner() {
       courseSlot.hidden = true;
       courseSlot.innerHTML = '';
     }
-    const planCount = plannedFuture.length + volunteerFuture.length;
     const planParts = [];
     if (plannedFuture.length) planParts.push(`${plannedFuture.length} corriendo`);
-    if (volunteerFuture.length) planParts.push(`${volunteerFuture.length} voluntario${volunteerFuture.length === 1 ? '' : 's'}`);
+    if (volunteerAssignedFuture.length) planParts.push(`${volunteerAssignedFuture.length} voluntario${volunteerAssignedFuture.length === 1 ? '' : 's'}`);
+    if (volunteerPendingFuture.length) planParts.push(`${volunteerPendingFuture.length} pendiente${volunteerPendingFuture.length === 1 ? '' : 's'}`);
     const planBadgeText = planParts.length ? planParts.join(' · ') : '';
     const st = viewIso ? effectiveStatus(viewIso) : { state: 'normal', message: '' };
     const pendingVol = viewIso ? pendingVolunteerInfo(viewIso) : null;
