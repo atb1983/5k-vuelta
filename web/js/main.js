@@ -9745,6 +9745,65 @@ function bindField() {
     try { await openEmailDialog(editionNumber, courseSlug); if (msg) msg.textContent = ''; }
     catch (err) { if (msg) msg.textContent = `No se pudieron enviar los emails (${err?.message || 'error'}).`; }
   });
+  $('publish-send-push')?.addEventListener('click', async () => {
+    if (!isAdminField()) return;
+    const msg = $('publish-post-msg');
+    const btn = $('publish-send-push');
+    const d = loadDraft();
+    const editionNumber = Number($('admin-publish-edition')?.value || d.editionNumber);
+    const courseSlug = adminCourseSlug() || d.courseSlug || '';
+    if (!Number.isInteger(editionNumber) || editionNumber < 1) { if (msg) msg.textContent = 'No hay edición publicada seleccionada.'; return; }
+    try {
+      if (btn) btn.disabled = true;
+      if (msg) { msg.hidden = false; msg.textContent = 'Calculando destinatarios…'; }
+      const ev = await fetchPublishedEventForExport(editionNumber, courseSlug);
+      const date = String(ev?.date || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('SIN_FECHA');
+      const csrf = await getCsrf();
+      const headers = { Accept: 'application/json', 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) };
+      const previewRes = await fetch('/api/5k-verde/admin/notify-push/preview', {
+        method: 'POST', credentials: 'same-origin', headers,
+        body: JSON.stringify({ audience: 'date', courseSlug, date }),
+      });
+      const prev = await previewRes.json().catch(() => ({}));
+      if (previewRes.status === 401 || prev.error === 'UNAUTHORIZED') { setFieldToken('', ''); if (msg) msg.textContent = 'Sesión caducada.'; return; }
+      if (!previewRes.ok) throw new Error('PREVIEW_FAILED');
+      const devices = Number(prev.devices) || 0;
+      if (!devices) { if (msg) msg.textContent = 'No hay dispositivos suscritos para los participantes de esta edición.'; return; }
+      const title = `Resultados de la edición #${editionNumber}`;
+      const body = `Ya están disponibles los resultados de la quedada del ${fmtDate(date)}.`;
+      const url = `/results/${date}/`;
+      const ok = await showDialog({
+        title: 'Enviar notificaciones push',
+        message: `Se enviará un aviso a ${devices} dispositivo(s) de participantes y voluntarios de la edición #${editionNumber} (${fmtDate(date)}).`,
+        details: [
+          `Android: ${Number(prev.androidDevices) || 0} · Web: ${Number(prev.webDevices) || 0}`,
+          `Título: ${title}`,
+          `Mensaje: ${body}`,
+        ],
+        confirmText: `Enviar a ${devices} dispositivo(s)`,
+        cancelText: 'Cancelar',
+      });
+      if (!ok) { if (msg) msg.textContent = ''; return; }
+      if (msg) msg.textContent = 'Enviando notificaciones…';
+      const res = await fetch('/api/5k-verde/admin/notify-push', {
+        method: 'POST', credentials: 'same-origin', headers,
+        body: JSON.stringify({ audience: 'date', courseSlug, date, title, body, url }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (msg) msg.textContent = data.error === 'PUSH_NOT_CONFIGURED' ? 'Las notificaciones push no están configuradas en el servidor.' : 'No se pudieron enviar las notificaciones.';
+        return;
+      }
+      if (msg) msg.textContent = `Notificaciones enviadas: ${data.sent ?? 0} de ${data.devices ?? devices} dispositivo(s) (Android ${data.androidSent ?? 0}/${data.androidDevices ?? 0} · Web ${data.webSent ?? 0}/${data.webDevices ?? 0}).`;
+      toast(Number(data.sent) > 0 ? 'Notificaciones enviadas.' : 'No se pudo enviar ninguna notificación.');
+      void loadAuditLogs();
+    } catch (err) {
+      if (msg) msg.textContent = `No se pudieron enviar las notificaciones (${err?.message || 'error'}).`;
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
   const simulateBtn = $('simulate-event');
   if (simulateBtn) {
     simulateBtn.addEventListener('click', async () => {

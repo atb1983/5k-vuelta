@@ -24,7 +24,8 @@ import { pushTokensRepo } from '../repositories/push-tokens.repo.mjs';
 import { webPushSubsRepo } from '../repositories/web-push-subs.repo.mjs';
 import { sendPush, sendWebPush } from '../services/push.service.mjs';
 import { buildRosterDates } from '../services/volunteer-roster.service.mjs';
-import { buildResultsReadyEmail } from '../services/email.service.mjs';
+import { buildResultsReadyEmail, buildPendingApprovalEmail } from '../services/email.service.mjs';
+import { sendEmail } from '../services/email-transport.mjs';
 import { DEFAULT_VOLUNTEER_ROLE, formatVolunteerRoles } from '../../web/js/volunteer-roles.js';
 import { FiveKVerdeEventStatus } from '../models/FiveKVerdeEventStatus.mjs';
 import { FiveKVerdeEvent } from '../models/FiveKVerdeEvent.mjs';
@@ -255,8 +256,12 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  const sendEmailMessage = (msg) => (deps.emailService && typeof deps.emailService.send === 'function'
+    ? deps.emailService.send(msg)
+    : sendEmail(msg, env));
+
   async function notifyFinishersResultsReady(event, payload) {
-    if (!deps.emailService || !event || event.simulated || payload?.simulated) return { sent: 0 };
+    if (!event || event.simulated || payload?.simulated) return { sent: 0 };
     const finishers = Array.isArray(event.finishers) ? event.finishers : [];
     const userIds = [...new Set(finishers.map((f) => f && f.user).filter(Boolean).map((id) => String(id)))];
     if (!userIds.length) return { sent: 0 };
@@ -275,10 +280,59 @@ export function createFieldRoutes(deps = {}) {
         subject: payload?.subject || '',
         text: payload?.text || '',
       });
-      await deps.emailService.send({ to: u.email, subject, html, text });
-      sent += 1;
+      const result = await sendEmailMessage({ to: u.email, subject, html, text });
+      if (result?.sent !== false) sent += 1;
     }));
     return { sent };
+  }
+
+  async function notifyApproversPendingEvent(event, actor = {}) {
+    try {
+      const approvers = await usersRepo.listApprovers().catch(() => []);
+      const actorId = String(actor?.runnerId || '').trim().toLowerCase();
+      const recipients = (approvers || []).filter((u) => {
+        const id = String(u.normalizedRunnerId || u.runnerId || '').trim().toLowerCase();
+        return id && id !== actorId;
+      });
+      if (!recipients.length) return { emails: 0, push: null };
+      const editionNumber = Number(event?.editionNumber) || 0;
+      const date = event?.date ? new Date(event.date).toISOString().slice(0, 10) : '';
+      const [yyyy, mm, dd] = date.split('-');
+      const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : date;
+      const submitterUser = actorId
+        ? await usersRepo.findByNormalizedRunnerId(actorId, { runnerId: 1, firstName: 1, lastName: 1, showFullName: 1 }).catch(() => null)
+        : null;
+      const submitterName = submitterUser ? safeName(submitterUser) : (actor?.runnerId || 'Voluntario');
+      const base = String(env.APP_BASE_URL || '').trim().replace(/\/+$/, '');
+      const adminUrl = base ? `${base}/admin` : '/admin';
+      const email = buildPendingApprovalEmail({
+        editionNumber,
+        date: dateLabel,
+        locationName: event?.locationName || '',
+        submitterName,
+        submitterRunnerId: actor?.runnerId || '',
+        finishersCount: Array.isArray(event?.finishers) ? event.finishers.length : 0,
+        volunteersCount: Number(event?.volunteersCount) || 0,
+        adminUrl,
+      });
+      let emails = 0;
+      await Promise.allSettled(recipients.filter((u) => u.email).map(async (u) => {
+        const result = await sendEmailMessage({ to: u.email, ...email });
+        if (result?.sent !== false) emails += 1;
+      }));
+      const ids = recipients.map((u) => String(u.normalizedRunnerId || u.runnerId || '').trim().toLowerCase()).filter(Boolean);
+      const push = ids.length
+        ? await sendPushToRunnerIds(ids, {
+          title: `Quedada pendiente de aprobación (#${editionNumber})`,
+          body: `${submitterName} ha enviado la quedada${dateLabel ? ` del ${dateLabel}` : ''}. Revísala y apruébala.`,
+          url: '/admin',
+          type: 'pending_approval',
+        }, env)
+        : null;
+      return { emails, push };
+    } catch {
+      return { emails: 0, push: null };
+    }
   }
 
   router.post('/field/events/sync', requireFieldAuth, syncLimit, async (req, res) => {
@@ -293,6 +347,15 @@ export function createFieldRoutes(deps = {}) {
         pendingReview: !!result.pendingReview,
         finishers: Array.isArray(parsed.data.finishers) ? parsed.data.finishers.length : 0,
       });
+      if (result.pendingReview && !result.idempotent && !result.corrected && !result.event?.simulated && String(req.fivekField?.scope || '') !== 'admin') {
+        notifyApproversPendingEvent(result.event, req.fivekField || {}).then((r) => {
+          if (r?.emails || r?.push?.sent) {
+            logFiveKEvent('field.pending_approval_notified', { editionNumber: result.event.editionNumber, emails: r?.emails || 0, pushSent: r?.push?.sent || 0 });
+          }
+        }).catch(() => {
+          logFiveKEvent('field.pending_approval_notify_failed', { editionNumber: result.event.editionNumber });
+        });
+      }
       if (!result.idempotent && !result.corrected && !result.pendingReview) {
         notifyFinishersResultsReady(result.event, parsed.data).then((r) => {
           if (r?.sent) logFiveKEvent('field.results_email_sent', { editionNumber: result.event.editionNumber, sent: r.sent });

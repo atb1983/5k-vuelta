@@ -46,6 +46,20 @@ export function buildVolunteerEmail({ name = '', email = '', message = '' } = {}
   };
 }
 
+export function buildPendingApprovalEmail({ editionNumber = 0, date = '', locationName = '', submitterName = '', submitterRunnerId = '', finishersCount = 0, volunteersCount = 0, adminUrl = '' } = {}) {
+  const safeEdition = escapeHtml(editionNumber);
+  const safeDate = escapeHtml(date);
+  const safeLocation = escapeHtml(locationName || '5K La Vuelta Verde');
+  const safeSubmitter = escapeHtml(submitterName || 'Un voluntario');
+  const safeSubmitterId = escapeHtml(submitterRunnerId || '');
+  const safeAdminUrl = escapeHtml(adminUrl || '/admin');
+  const textAdminUrl = clean(adminUrl || '/admin');
+  const subject = `Quedada pendiente de aprobación — Edición #${clean(editionNumber)}`;
+  const html = `<p>Hola,</p><p><strong>${safeSubmitter}</strong>${safeSubmitterId ? ` (${safeSubmitterId})` : ''} ha enviado la quedada de <strong>5K La Vuelta Verde edición #${safeEdition}</strong> para su revisión.</p><p><strong>Recorrido:</strong> ${safeLocation}<br><strong>Fecha:</strong> ${safeDate}<br><strong>Llegadas:</strong> ${escapeHtml(finishersCount)} · <strong>Voluntarios:</strong> ${escapeHtml(volunteersCount)}</p><p>La quedada no se ha publicado. Entra en el panel para revisarla y aprobarla:</p><p><a href="${safeAdminUrl}">Abrir panel de administración</a></p>`;
+  const text = `Hola,\n\n${clean(submitterName || 'Un voluntario')}${submitterRunnerId ? ` (${clean(submitterRunnerId)})` : ''} ha enviado la quedada de 5K La Vuelta Verde edición #${clean(editionNumber)} para su revisión.\n\nRecorrido: ${clean(locationName || '5K La Vuelta Verde')}\nFecha: ${clean(date)}\nLlegadas: ${clean(finishersCount)} · Voluntarios: ${clean(volunteersCount)}\n\nLa quedada no se ha publicado. Revísala y apruébala en: ${textAdminUrl}\n`;
+  return { subject, html, text };
+}
+
 export function buildResultsReadyEmail({ runnerId = '', displayName = '', editionNumber = 0, date = '', resultsUrl = '', subject: customSubject = '', text: customText = '' } = {}) {
   const safeName = escapeHtml(displayName || runnerId || 'corredor/a');
   const safeEdition = escapeHtml(editionNumber);

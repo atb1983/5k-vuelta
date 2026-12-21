@@ -98,6 +98,12 @@ export function createUsersRepo(Model = FiveKVerdeUser) {
     listVolunteerRunnerIds() {
       return Model.find({ isVolunteer: true }, { normalizedRunnerId: 1 }).lean();
     },
+    listApprovers() {
+      return Model.find(
+        { $or: [{ isAdmin: true }, { isRaceDirector: true }] },
+        { normalizedRunnerId: 1, runnerId: 1, firstName: 1, lastName: 1, showFullName: 1, email: 1 }
+      ).lean();
+    },
     listPushDisabledRunnerIds() {
       return Model.find({ pushNotificationsDisabled: true }, { normalizedRunnerId: 1 }).lean();
     },
