@@ -767,6 +767,7 @@ export function createFieldRoutes(deps = {}) {
     date: ev.date,
     locationName: ev.locationName || '',
     volunteersCount: ev.volunteersCount || 0,
+    volunteers: Array.isArray(ev.volunteers) ? ev.volunteers : [],
     finishersCount: Array.isArray(ev.finishers) ? ev.finishers.length : 0,
     recordedByRunnerId: ev.recordedByRunnerId || '',
     simulated: !!ev.simulated,

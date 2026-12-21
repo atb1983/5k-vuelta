@@ -5746,12 +5746,29 @@ function renderAdminVolunteers() {
     return;
   }
   if (help) help.textContent = 'Revisa los IDs y roles con crédito antes de publicar.';
+  if ((!Array.isArray(d.volunteers) || !d.volunteers.length) && _volSource.length) {
+    const nd = loadDraft();
+    nd.volunteers = _volSource.map((v) => ({ runnerId: String(v?.runnerId || '').trim(), name: String(v?.name || '').trim(), role: String(v?.role || 'Voluntario') }));
+    nd.volunteersCount = nd.volunteers.length;
+    saveDraft(nd);
+  }
   const canEdit = !d.publishedAt && (!isDraftLockedForVolunteer(d) || isAdminField());
   // In admin/director review, don't force-merge operator; allow manual control.
+  let _pendingVolunteers = [];
+  try {
+    const ed = Number(d.editionNumber);
+    const match = (Array.isArray(_adminPendingEventsCache) ? _adminPendingEventsCache : []).find((ev) => Number(ev?.editionNumber) === ed);
+    if (match && Array.isArray(match.volunteers) && match.volunteers.length) _pendingVolunteers = match.volunteers;
+  } catch {}
+  const _volSource = (Array.isArray(d.volunteers) && d.volunteers.length)
+    ? d.volunteers
+    : (Array.isArray(d.submittedSnapshot?.volunteers) && d.submittedSnapshot.volunteers.length
+      ? d.submittedSnapshot.volunteers
+      : _pendingVolunteers);
   const vols = (isAdminField() || isDraftSubmitted(d))
     ? (() => {
         const arr = [];
-        for (const v of (Array.isArray(d.volunteers) ? d.volunteers : [])) {
+        for (const v of _volSource) {
           const runnerId = String(v?.runnerId || '').trim();
           const name = String(v?.name || '').trim();
           if (!runnerId && !name) continue;
