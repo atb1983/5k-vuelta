@@ -107,11 +107,25 @@ export async function authenticateUser({ email, password }) {
   return typeof user.toObject === 'function' ? user.toObject() : user;
 }
 
-export async function authenticateGoogleUser({ email, givenName = '', familyName = '', name = '' } = {}) {
+export async function authenticateGoogleUser({ email, sub = '', givenName = '', familyName = '', name = '' } = {}) {
   const normalizedEmail = String(email || '').trim().toLowerCase();
+  const googleSub = String(sub || '').trim();
   if (!normalizedEmail) throw new Error('GOOGLE_TOKEN_INVALID');
-  const existing = await usersRepo.findByEmail(normalizedEmail);
-  if (existing) return { user: existing, created: false };
+  // Match by Google subject first to avoid email-based account takeover.
+  let existing = googleSub ? await usersRepo.findByGoogleSub(googleSub) : null;
+  if (!existing) existing = await usersRepo.findByEmail(normalizedEmail);
+  if (existing) {
+    // Prevent a different Google account from taking over an already-linked account.
+    if (googleSub && existing.googleSub && existing.googleSub !== googleSub) {
+      throw new Error('GOOGLE_ACCOUNT_MISMATCH');
+    }
+    // Link Google subject to an email/password account on first Google login.
+    if (googleSub && !existing.googleSub) {
+      try { await usersRepo.updateProfile(existing.normalizedRunnerId, { googleSub }); } catch {}
+      existing.googleSub = googleSub;
+    }
+    return { user: existing, created: false };
+  }
   // Google accounts get a random local password; they sign in with Google.
   const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
   const runnerId = await allocateRunnerId();
@@ -123,6 +137,7 @@ export async function authenticateGoogleUser({ email, givenName = '', familyName
       runnerId,
       normalizedRunnerId,
       email: normalizedEmail,
+      googleSub: googleSub || null,
       passwordHash,
       firstName: safeFirst,
       lastName: safeLast,
@@ -130,7 +145,7 @@ export async function authenticateGoogleUser({ email, givenName = '', familyName
     return { user, created: true };
   } catch (err) {
     // A concurrent Google sign-in may have created the same email first.
-    const again = await usersRepo.findByEmail(normalizedEmail);
+    const again = (googleSub && await usersRepo.findByGoogleSub(googleSub)) || await usersRepo.findByEmail(normalizedEmail);
     if (again) return { user: again, created: false };
     throw err;
   }

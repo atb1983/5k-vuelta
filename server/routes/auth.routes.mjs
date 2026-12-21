@@ -74,6 +74,26 @@ export function createAuthRoutes(deps = {}) {
   const rateStore = createRateLimitStore(env);
   const onRateLimited = () => logFiveKEvent('rate_limit.blocked', { code: 'RATE_LIMITED' });
   const authLimit = createSimpleRateLimit({ windowMs: 60_000, max: 20, keyPrefix: '5kv-auth', store: rateStore, onLimited: onRateLimited });
+  // Per-account brute-force guard for password login (in-memory, best-effort).
+  const accountAttempts = new Map();
+  const ACCOUNT_WINDOW_MS = 15 * 60_000;
+  const ACCOUNT_MAX = 10;
+  function accountKey(identifier) { return String(identifier || '').trim().toLowerCase(); }
+  function accountBlocked(identifier) {
+    const key = accountKey(identifier);
+    const entry = accountAttempts.get(key);
+    if (!entry) return false;
+    if (Date.now() - entry.firstAt > ACCOUNT_WINDOW_MS) { accountAttempts.delete(key); return false; }
+    return entry.count >= ACCOUNT_MAX;
+  }
+  function recordAccountFailure(identifier) {
+    const key = accountKey(identifier);
+    const now = Date.now();
+    const entry = accountAttempts.get(key);
+    if (!entry || now - entry.firstAt > ACCOUNT_WINDOW_MS) accountAttempts.set(key, { count: 1, firstAt: now });
+    else entry.count += 1;
+  }
+  function clearAccountFailures(identifier) { accountAttempts.delete(accountKey(identifier)); }
   const forgotLimit = createSimpleRateLimit({ windowMs: 15 * 60_000, max: 10, keyPrefix: '5kv-forgot', store: rateStore, onLimited: onRateLimited });
   const walletLimit = createSimpleRateLimit({ windowMs: 60_000, max: 60, keyPrefix: '5kv-wallet', store: rateStore, onLimited: onRateLimited });
 
@@ -111,12 +131,16 @@ export function createAuthRoutes(deps = {}) {
   router.post('/auth/login', authLimit, async (req, res) => {
     const parsed = loginSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    const identifier = parsed.data?.runnerId || parsed.data?.email || '';
+    if (accountBlocked(identifier)) return res.status(429).json({ ok: false, error: 'RATE_LIMITED' });
     try {
       const user = await authenticateUser(parsed.data);
       if (!user) {
+        recordAccountFailure(identifier);
         logFiveKEvent('auth.login_rejected', { code: 'INVALID_CREDENTIALS' });
         return res.status(401).json({ ok: false, error: 'INVALID_CREDENTIALS' });
       }
+      clearAccountFailures(identifier);
       res.cookie(COOKIE, sessionPayload(user, env), cookieOptions(env));
       return res.json({ ok: true, user: publicUser(user) });
     } catch (err) {
@@ -153,9 +177,14 @@ export function createAuthRoutes(deps = {}) {
       logFiveKEvent('auth.google_login', { code: created ? 'GOOGLE_SIGNUP' : 'GOOGLE_LOGIN' });
       return res.status(created ? 201 : 200).json({ ok: true, created, user: publicUser(user) });
     } catch (err) {
-      if (String(err?.message) === 'JWT_SECRET_MISSING') {
+      const code = String(err?.message || '');
+      if (code === 'JWT_SECRET_MISSING') {
         logFiveKEvent('auth.google_failed', { code: 'AUTH_CONFIG_ERROR' });
         return res.status(500).json({ ok: false, error: 'AUTH_CONFIG_ERROR' });
+      }
+      if (code === 'GOOGLE_ACCOUNT_MISMATCH') {
+        logFiveKEvent('auth.google_rejected', { code: 'GOOGLE_ACCOUNT_MISMATCH' });
+        return res.status(409).json({ ok: false, error: 'GOOGLE_ACCOUNT_MISMATCH' });
       }
       logFiveKEvent('auth.google_failed', { code: 'GOOGLE_AUTH_FAILED' });
       return res.status(500).json({ ok: false, error: 'GOOGLE_AUTH_FAILED' });

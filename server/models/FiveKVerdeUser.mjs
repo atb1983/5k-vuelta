@@ -10,6 +10,7 @@ const schema = new mongoose.Schema({
   lastName: { type: String, default: '', trim: true, maxlength: 60 },
   showFullName: { type: Boolean, default: true },
   email: { type: String, default: null, trim: true, lowercase: true, maxlength: 254 },
+  googleSub: { type: String, default: null, trim: true, maxlength: 128 },
   club: { type: String, default: '', trim: true, maxlength: 80 },
   gender: { type: String, enum: ['Male', 'Female', 'Other', ''], default: '' },
   birthYear: { type: Number, min: 1900, max: 2100, default: null },
@@ -32,6 +33,7 @@ const schema = new mongoose.Schema({
 }, { timestamps: true });
 
 schema.index({ email: 1 });
+schema.index({ googleSub: 1 }, { sparse: true });
 schema.index({ simulated: 1 });
 
 const fiveKConnection = getFiveKConnection();

@@ -19,6 +19,11 @@ export function createUsersRepo(Model = FiveKVerdeUser) {
       if (!normalized) return Promise.resolve(null);
       return Model.findOne({ email: normalized }).lean();
     },
+    findByGoogleSub(sub) {
+      const normalized = String(sub || '').trim();
+      if (!normalized) return Promise.resolve(null);
+      return Model.findOne({ googleSub: normalized }).lean();
+    },
     findByEmailWithPassword(email) {
       const normalized = String(email || '').trim().toLowerCase();
       if (!normalized) return Promise.resolve(null);
