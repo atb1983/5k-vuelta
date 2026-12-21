@@ -53,4 +53,4 @@ Date: 2026-12-20
 - Verify the CSP in a real browser/device after each new external integration (Turnstile, tiles, wallet links).
 - Email verification tokens are now generated and emailed on registration; `/api/5k-verde/auth/verify-email` verifies them. Enforcement of verified status before login is not yet active (backward compat).
 - Per-account rate limits are active for password login, Google sign-in, and password reset.
-- Tighten CSP by replacing `'unsafe-inline'` with nonces/hashes (larger refactor).
+- CSP `script-src` no longer allows `'unsafe-inline'`; inline theme/init and print scripts were externalized. `style-src` still allows `'unsafe-inline'` (inline style attributes are widespread); tightening it needs a larger refactor.

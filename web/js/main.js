@@ -6435,7 +6435,7 @@ function exportAdminDraftPdf() {
   <h2 style="font-size:15px;margin:16px 0 6px">Llegadas</h2>
   <table><thead><tr><th>Pos</th><th>Tiempo</th><th>ID / nombre</th><th>Token</th></tr></thead><tbody>${fins}</tbody></table>
   <p class="muted">Exportado: ${escH(new Date().toLocaleString('es-ES'))}</p>
-  <script>window.onload=()=>{window.print();};window.onafterprint=()=>{if(window!==window.top){try{window.frameElement?.remove();}catch{}}};</script>
+  <script src="/js/print-auto.js"></script>
   </body></html>`;
   if (!openPrintDocument(html)) toast('No se pudo abrir la vista de impresión/PDF. Permite ventanas emergentes.');
 }
@@ -6491,7 +6491,7 @@ function exportPublishedEventPdf(ev, courseSlug) {
   <h2 style="font-size:15px;margin:16px 0 6px">Voluntarios</h2>
   <table><thead><tr><th>ID</th><th>Nombre</th><th>Rol</th></tr></thead><tbody>${volRows}</tbody></table>
   <p class="muted">Exportado: ${escH(new Date().toLocaleString('es-ES'))}</p>
-  <script>window.onload=()=>{window.print();};window.onafterprint=()=>{if(window!==window.top){try{window.frameElement?.remove();}catch{}}};</script>
+  <script src="/js/print-auto.js"></script>
   </body></html>`;
   if (!openPrintDocument(html)) toast('No se pudo abrir la vista de impresión/PDF. Permite ventanas emergentes.');
 }
@@ -6970,7 +6970,7 @@ function printEventQr() {
   const w = window.open('', '_blank', 'width=520,height=680');
   if (!w) { toast('El navegador bloqueó la ventana de impresión.'); return; }
   const title = document.title || '5K La Vuelta Verde';
-  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>QR del evento</title><style>body{font-family:system-ui,sans-serif;text-align:center;padding:24px;color:#111}h1{font-size:18px;margin:0 0 4px}img{width:320px;height:320px;max-width:80vw;image-rendering:pixelated}p{margin:8px 0;font-size:14px}code{font-size:16px;font-weight:700}</style></head><body><h1>5K La Vuelta Verde · QR del evento</h1><p>El equipo de campo lo escanea en “Revisar y enviar”.</p><img src="${png}" alt="QR del evento"><p><code>${lastEventQrCode}</code></p><script>window.onload=function(){setTimeout(function(){window.print();},200);};window.onafterprint=function(){window.close();};</script></body></html>`);
+  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>QR del evento</title><style>body{font-family:system-ui,sans-serif;text-align:center;padding:24px;color:#111}h1{font-size:18px;margin:0 0 4px}img{width:320px;height:320px;max-width:80vw;image-rendering:pixelated}p{margin:8px 0;font-size:14px}code{font-size:16px;font-weight:700}</style></head><body><h1>5K La Vuelta Verde · QR del evento</h1><p>El equipo de campo lo escanea en “Revisar y enviar”.</p><img src="${png}" alt="QR del evento"><p><code>${lastEventQrCode}</code></p><script src="/js/print-auto-close.js"></script></body></html>`);
   w.document.close();
 }
 
@@ -9841,7 +9841,7 @@ function bindField() {
     <h1>${esc(title)}</h1>
     <p>Recorrido: ${esc(adminCourseSlug())} · Exportado: ${esc(new Date().toLocaleString('es-ES'))}</p>
     <table><thead><tr><th>Nombre</th><th>ID</th><th>Rol</th><th>Email</th></tr></thead><tbody>${rows || '<tr><td colspan="4">Sin voluntarios</td></tr>'}</tbody></table>
-    <script>window.onload=function(){window.print();};<\/script>
+    <script src="/js/print-auto.js"><\/script>
   </body></html>`;
     const w = window.open('', '_blank');
     if (!w) { alert('No se pudo abrir la ventana de impresión.'); return; }
@@ -13079,3 +13079,6 @@ function initOfflineIndicator() {
   });
 }
 initOfflineIndicator();
+
+// Export PDF button on event detail page
+document.getElementById("export-pdf-btn")?.addEventListener("click", () => window.print());

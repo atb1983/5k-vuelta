@@ -5,7 +5,7 @@ export function buildCsp(env = process.env) {
   const isProd = String(env.NODE_ENV || '') === 'production';
   const directives = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://accounts.google.com",
+    "script-src 'self' https://challenges.cloudflare.com https://accounts.google.com",
     "style-src 'self' 'unsafe-inline' https://accounts.google.com",
     "img-src 'self' data: blob: https://server.arcgisonline.com https://*.arcgisonline.com https://*.tile.openstreetmap.org",
     "font-src 'self' data:",
