@@ -3,6 +3,7 @@ import { qrSvgDataUrl, qrPngDataUrl } from './qr.js';
 import { geojsonToLatLngs, parseGpxTrack, decodePolyline, cumulativeDistances, pointAtDistance, haversineMeters } from './course-track.js';
 import { buildSimulatedFinishers, SIMULATED_FINISHER_COUNT, SIMULATED_RUNNER_RANGE } from './simulate-event.js';
 import { parseTimeInput, arrivalSplitSeconds, linkArrivalToRunner } from './field-timing.js';
+export const APP_VERSION = '1.0.0';
 import { VOLUNTEER_ROLES, DEFAULT_VOLUNTEER_ROLE, VOLUNTEER_ROLE_SHORT, parseVolunteerRoles, formatVolunteerRoles } from './volunteer-roles.js';
 
 const THEME_KEY = 'fkv_theme';
@@ -964,7 +965,7 @@ async function fetchJson(url, opts) {
     if (inflight) return inflight;
   }
   const req = (async () => {
-    const res = await fetch(url, { headers: { 'Accept': 'application/json' }, ...opts });
+    const res = await fetch(url, { ...opts, headers: { 'Accept': 'application/json', 'X-App-Version': APP_VERSION, ...(opts?.headers || {}) } });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status, data });
     if (ttl > 0) _fetchJsonCache.set(key, { exp: Date.now() + ttl, data });

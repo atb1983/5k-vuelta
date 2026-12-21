@@ -5,8 +5,30 @@ import { createFieldRoutes } from './routes/field.routes.mjs';
 import { createPageRoutes } from './routes/pages.routes.mjs';
 import { invalidatePublicApiCache } from './services/cache.service.mjs';
 
+function compareVersions(a, b) {
+  const pa = String(a || '').split('.').map((n) => Number(n) || 0);
+  const pb = String(b || '').split('.').map((n) => Number(n) || 0);
+  for (let i = 0; i < 3; i++) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x !== y) return x - y;
+  }
+  return 0;
+}
+
 export function createFiveKVerdeApiRouter(deps = {}) {
   const router = express.Router();
+  // Reject clients older than the minimum supported version (when configured).
+  router.use((req, res, next) => {
+    const min = String(process.env.FIVEK_VERDE_MIN_CLIENT_VERSION || deps.minClientVersion || '').trim();
+    if (!min) return next();
+    const v = String(req.headers['x-app-version'] || '').trim();
+    if (!v) return next();
+    if (compareVersions(v, min) < 0) {
+      return res.status(426).json({ ok: false, error: 'CLIENT_UPDATE_REQUIRED' });
+    }
+    return next();
+  });
   // Public GET responses are cached in memory; clear them after any successful write
   // so admin/field changes show up right away.
   router.use((req, res, next) => {
