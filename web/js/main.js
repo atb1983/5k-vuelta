@@ -1135,7 +1135,7 @@ function skeletonTableRowsHtml(cols = 6, rows = 4, widths = ['88%', '72%', '80%'
   return `<tr class="vk-skeleton-row" aria-hidden="true"><td colspan="${cols}"><div class="vk-skeleton-stack">${Array.from({ length: rows }, (_, i) => `<span class="vk-skeleton vk-skeleton-line" style="width:${widths[i % widths.length]}"></span>`).join('')}</div></td></tr>`;
 }
 function skeletonCardsHtml(count = 3) {
-  return `<div class="vk-skeleton-cards" aria-hidden="true">${Array.from({ length: count }, () => `<div class="vk-skeleton-card"><span class="vk-skeleton vk-skeleton-block"></span><span class="vk-skeleton vk-skeleton-line" style="width:78%"></span><span class="vk-skeleton vk-skeleton-line" style="width:56%"></span></div>`).join('')}</div>`;
+  return `<div class="vk-skeleton-cards" aria-hidden="true">${Array.from({ length: count }, () => `<div class="vk-skeleton-card"><span class="vk-skeleton vk-skeleton-block"></span><span class="vk-skeleton vk-skeleton-line vk-u-79"></span><span class="vk-skeleton vk-skeleton-line vk-u-75"></span></div>`).join('')}</div>`;
 }
 function skeletonTilesHtml(count = 4) {
   return `<div class="vk-skeleton-tiles" aria-hidden="true">${Array.from({ length: count }, () => '<span class="vk-skeleton vk-skeleton-tile"></span>').join('')}</div>`;
@@ -1171,7 +1171,7 @@ async function loadHome() {
           const title = cancelled ? 'Quedada cancelada' : warning ? 'En curso con avisos' : 'Quedada en curso';
           const fallback = cancelled ? 'La próxima quedada está cancelada.' : warning ? 'La quedada está en curso con avisos activos.' : 'La quedada está en curso ahora mismo.';
           const involved = cancelled && (readPlanner(slug).length > 0 || (window.__vkVolunteerAssignedDates && window.__vkVolunteerAssignedDates.size > 0) || (window.__vkVolunteerPendingDates && window.__vkVolunteerPendingDates.size > 0));
-          const extraWarn = involved ? `<p class="vk-help" style="margin:.35rem 0 0;color:var(--danger);font-weight:700;">Aviso: estabas apuntado como participante o voluntario en esta quedada. Revisa las noticias para más detalles.</p>` : '';
+          const extraWarn = involved ? `<p class="vk-help vk-u-53">Aviso: estabas apuntado como participante o voluntario en esta quedada. Revisa las noticias para más detalles.</p>` : '';
           homeStatus.hidden = false;
           homeStatus.setAttribute('role', 'status');
           homeStatus.className = `vk-card vk-status vk-home-status-banner ${courseStatusClass(st.state)}`;
@@ -1465,7 +1465,7 @@ function renderEventVolunteers(volunteers) {
     const ms = v.volunteerMilestone ? milestoneBadge(v.volunteerMilestone, { className: 'vk-milestone--sm', type: 'volunteer' }) : '';
     const roles = String(v.role || 'Voluntario').split(/[\/ ,;]+/).map((r) => r.trim()).filter(Boolean);
     const roleHtml = (roles.length ? roles : ['Voluntario']).map((r) => `<span class="vk-badge vk-badge--soft">${esc(r)}</span>`).join(' ');
-    return `<tr><td data-label="Voluntario">${link}${id ? `<div class="vk-sub">${esc(id)}</div>` : ''}${countLabel}${ms ? `<div style="margin-top:.25rem;">${ms}</div>` : ''}</td><td data-label="Rol"><div class="vk-role-chips">${roleHtml}</div></td></tr>`;
+    return `<tr><td data-label="Voluntario">${link}${id ? `<div class="vk-sub">${esc(id)}</div>` : ''}${countLabel}${ms ? `<div class="vk-u-31">${ms}</div>` : ''}</td><td data-label="Rol"><div class="vk-role-chips">${roleHtml}</div></td></tr>`;
   }).join('');
 }
 
@@ -3299,7 +3299,7 @@ async function openReportDialog(editionNumber, courseSlug) {
     confirmText: isEdit ? 'Guardar cambios' : 'Publicar informe',
     cancelText: 'Cancelar',
     bodyHtml: `
-      <p class="vk-help" style="margin-top:0;">${isEdit ? 'Edita el informe ya publicado.' : 'Revisa y edita el informe antes de publicarlo.'}</p>
+      <p class="vk-help vk-u-41">${isEdit ? 'Edita el informe ya publicado.' : 'Revisa y edita el informe antes de publicarlo.'}</p>
       <div class="vk-dialog-field"><label>Título</label><input type="text" data-field="title" value="${esc(report.title || '')}" maxlength="200"></div>
       <div class="vk-dialog-field"><label>Contenido</label><textarea data-field="body" maxlength="20000">${esc(report.body || '')}</textarea></div>`,
   });
@@ -3339,9 +3339,9 @@ async function openEmailDialog(editionNumber, courseSlug) {
     confirmText: 'Continuar',
     cancelText: 'Cancelar',
     bodyHtml: `
-      <p style="margin-top:0;"><strong>Destinatarios:</strong> <span class="vk-badge">${recipients.length}</span></p>
+      <p class="vk-u-41"><strong>Destinatarios:</strong> <span class="vk-badge">${recipients.length}</span></p>
       ${listHtml}
-      <div class="vk-dialog-field" style="margin-top:.9rem;"><label for="notify-subject">Asunto</label><input id="notify-subject" type="text" data-field="subject" maxlength="200" value="${esc(prev.subject || '')}"></div>
+      <div class="vk-dialog-field vk-u-40"><label for="notify-subject">Asunto</label><input id="notify-subject" type="text" data-field="subject" maxlength="200" value="${esc(prev.subject || '')}"></div>
       <div class="vk-dialog-field"><label for="notify-text">Mensaje</label><textarea id="notify-text" data-field="text" rows="9" maxlength="20000">${esc(prev.text || '')}</textarea></div>`,
   });
   if (!dlg.ok) return false;
@@ -3389,9 +3389,9 @@ function showAdminActionDialog({ title, bodyHtml = '', confirmText = 'Confirmar'
     dialog.setAttribute('aria-labelledby', titleId);
     dialog.tabIndex = -1;
     dialog.innerHTML = `
-      <h2 id="${titleId}" style="margin-top:0;">${esc(title || '')}</h2>
+      <h2 id="${titleId}" class="vk-u-41">${esc(title || '')}</h2>
       <div class="vk-admin-dialog-body">${bodyHtml}</div>
-      <div class="vk-actions" style="margin-top:1rem;justify-content:flex-end;">
+      <div class="vk-actions vk-u-44">
         ${showCancel ? `<button type="button" class="vk-btn" data-role="cancel">${esc(cancelText)}</button>` : ''}
         <button type="button" class="vk-btn ${danger ? 'vk-btn-danger' : 'vk-btn-primary'}" data-role="confirm">${esc(confirmText)}</button>
       </div>`;
@@ -3547,7 +3547,7 @@ async function loadAdminCourseSummary(force = false) {
   const reqId = ++adminSummarySeq;
   const course = adminCourseSlug();
   const nextDate = isoDate(upcomingSaturdays(1)[0]);
-  host.innerHTML = '<p class="vk-help" style="margin:0;">Cargando resumen del recorrido…</p>';
+  host.innerHTML = '<p class="vk-help vk-u-64">Cargando resumen del recorrido…</p>';
   try {
     const [rosterData, newsData, statusData, pubData, pendingRes] = await Promise.all([
       fetchJson(`/api/5k-verde/admin/volunteer-roster?courseSlug=${encodeURIComponent(course)}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).catch(() => ({})),
@@ -3610,7 +3610,7 @@ async function loadAdminCourseSummary(force = false) {
         <span class="vk-admin-course-summary-value">${publishedNews}<small>${publishedNews === 1 ? 'noticia' : 'noticias'}</small></span>
       </div>`;
   } catch {
-    if (reqId === adminSummarySeq) host.innerHTML = '<p class="vk-help" style="margin:0;">No se pudo cargar el resumen del recorrido.</p>';
+    if (reqId === adminSummarySeq) host.innerHTML = '<p class="vk-help vk-u-64">No se pudo cargar el resumen del recorrido.</p>';
   }
 }
 
@@ -3811,7 +3811,7 @@ async function loadAdminNews() {
           const actorHref = actor && /^[A-Za-z]{1,4}\d{3,}$/i.test(actor) ? `/parkrunner/${encodeURIComponent(actor)}/` : '';
           const actorHtml = actorHref ? `<a href="${esc(actorHref)}" target="_blank" rel="noopener noreferrer">${esc(actor)}</a>` : esc(actor || '—');
           const when = p.publishedAt || p.createdAt;
-          return `<tr>${showEventDate ? `<td data-label="Quedada" data-sort-value="${esc(p.eventDate ? String(p.eventDate).slice(0, 10) : '')}">${esc(p.eventDate ? fmtDate(p.eventDate) : '—')}</td>` : ''}<td data-label="Registrado" data-sort-value="${esc(when || '')}">${esc(when ? fmtDateTime(when) : '—')}</td><td data-label="Título">${esc(p.title)}</td><td data-label="Actor">${actorHtml}</td><td><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;"><a class="vk-btn vk-btn--sm" href="${newsHref}" target="_blank" rel="noopener noreferrer">Ver</a><button class="vk-btn vk-btn--sm" type="button" data-news-edit="${esc(p.id)}">Editar</button>${isAdminField() ? `<button class="vk-btn vk-btn--danger-outline" type="button" data-news-delete="${esc(p.id)}" aria-label="Borrar noticia">${svgIcon('trash')}Borrar</button>` : ''}</div></td></tr>`;
+          return `<tr>${showEventDate ? `<td data-label="Quedada" data-sort-value="${esc(p.eventDate ? String(p.eventDate).slice(0, 10) : '')}">${esc(p.eventDate ? fmtDate(p.eventDate) : '—')}</td>` : ''}<td data-label="Registrado" data-sort-value="${esc(when || '')}">${esc(when ? fmtDateTime(when) : '—')}</td><td data-label="Título">${esc(p.title)}</td><td data-label="Actor">${actorHtml}</td><td><div class="vk-actions vk-u-21"><a class="vk-btn vk-btn--sm" href="${newsHref}" target="_blank" rel="noopener noreferrer">Ver</a><button class="vk-btn vk-btn--sm" type="button" data-news-edit="${esc(p.id)}">Editar</button>${isAdminField() ? `<button class="vk-btn vk-btn--danger-outline" type="button" data-news-delete="${esc(p.id)}" aria-label="Borrar noticia">${svgIcon('trash')}Borrar</button>` : ''}</div></td></tr>`;
         }).join('')
       }</tbody></table></div>`);
     hosts.forEach((host) => {
@@ -3982,7 +3982,7 @@ function renderEventStatusDatePicker(entries, selectedDate) {
       <span class="vk-date-pick-meta">${meta}</span>
     </button>`;
   };
-  host.innerHTML = `<div class="vk-date-picker-head"><span class="vk-help" style="margin:0;font-weight:700;color:var(--ink);">Próximas quedadas</span><span class="vk-help" style="margin:0;">Toca una fecha</span></div>
+  host.innerHTML = `<div class="vk-date-picker-head"><span class="vk-help vk-u-69">Próximas quedadas</span><span class="vk-help vk-u-64">Toca una fecha</span></div>
   <div class="vk-date-picker-list">${visible.map(renderBtn).join('')}
     ${hiddenCount > 0 ? `<button type="button" class="vk-date-pick vk-date-pick--more" data-event-pick-more="1"><span class="vk-date-pick-main"><span class="vk-date-pick-date">Ver más fechas</span><span class="vk-date-picker-names">${hiddenCount} más</span></span></button>` : (entries.length > 4 ? `<button type="button" class="vk-date-pick vk-date-pick--more" data-event-pick-less="1"><span class="vk-date-pick-main"><span class="vk-date-pick-date">Ver menos</span></span></button>` : '')}
     <button type="button" class="vk-date-pick vk-date-pick--other ${showManual ? 'is-selected' : ''}" data-event-pick-other="1"><span class="vk-date-pick-main"><span class="vk-date-pick-date">Otra fecha…</span><span class="vk-date-picker-names">Elegir en el calendario</span></span><span class="vk-date-pick-meta"><span class="vk-date-pill">Calendario</span></span></button>
@@ -4062,7 +4062,7 @@ async function loadEventStatusHistory() {
         <td data-label="Estado"><span class="vk-badge${stateClass}">${esc(stateLabel)}</span></td>
         <td data-label="Mensaje">${esc(h.message || '—')}</td>
         <td data-label="Actor">${actorHtml}</td>
-        <td data-label="Acciones"><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;"><button class="vk-btn vk-btn--sm" type="button" data-history-edit="${esc(h.eventDate || '')}" data-history-state="${esc(h.state || 'normal')}" data-history-message="${esc(h.message || '')}" data-history-edition="${esc(h.editionNumber || '')}">Editar</button>${canDeleteHistory && h.id ? `<button class="vk-btn vk-btn--danger-outline vk-btn--sm" type="button" data-history-delete="${esc(h.id)}" aria-label="Borrar entrada de historial">${svgIcon('trash')}Borrar</button>` : ''}</div></td>
+        <td data-label="Acciones"><div class="vk-actions vk-u-21"><button class="vk-btn vk-btn--sm" type="button" data-history-edit="${esc(h.eventDate || '')}" data-history-state="${esc(h.state || 'normal')}" data-history-message="${esc(h.message || '')}" data-history-edition="${esc(h.editionNumber || '')}">Editar</button>${canDeleteHistory && h.id ? `<button class="vk-btn vk-btn--danger-outline vk-btn--sm" type="button" data-history-delete="${esc(h.id)}" aria-label="Borrar entrada de historial">${svgIcon('trash')}Borrar</button>` : ''}</div></td>
       </tr>`;
     }).join('');
     host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Quedada</th><th scope="col">Registrado</th><th scope="col">Estado</th><th scope="col">Mensaje</th><th scope="col">Actor</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -4689,7 +4689,7 @@ function applyEventMode(d) {
     const distance = Number(d.distanceKm) > 0 ? ` (${Number(d.distanceKm)} km)` : '';
     const finishers = Array.isArray(d.finishers) ? d.finishers.length : 0;
     const notes = String(d.notes || '').trim();
-    const notesHtml = notes ? `<span class="vk-help" style="display:block;margin-top:.25rem;">Notas: ${esc(notes)}</span>` : '';
+    const notesHtml = notes ? `<span class="vk-help vk-u-16">Notas: ${esc(notes)}</span>` : '';
     if (published) {
       text.innerHTML = `<span class="vk-event-main">${esc(d.locationName || '5K La Vuelta Verde')}${esc(distance)} · Edición #${esc(d.editionNumber || 1)} · ${esc(fmtDateWithWeekday(d.date))}</span><span class="vk-event-recap"><span class="vk-recap-pill is-ok">Publicado</span><span class="vk-recap-pill">${esc(finishers)} llegada(s)</span></span>${notesHtml}`;
     } else {
@@ -4917,7 +4917,7 @@ async function renderDraftDatePicker() {
     </button>`;
   };
 
-  host.innerHTML = `<div class="vk-date-picker-head"><span class="vk-help" style="margin:0;font-weight:700;color:var(--ink);">Próximas quedadas</span><span class="vk-help" style="margin:0;">Toca una fecha para seleccionarla</span></div>
+  host.innerHTML = `<div class="vk-date-picker-head"><span class="vk-help vk-u-69">Próximas quedadas</span><span class="vk-help vk-u-64">Toca una fecha para seleccionarla</span></div>
   <div class="vk-date-picker-list">${visibleDates.map(renderDateBtn).join('')}
     ${hiddenCount > 0 ? `<button type="button" class="vk-date-pick vk-date-pick--more" data-pick-more="1"><span class="vk-date-pick-main"><span class="vk-date-pick-date">Ver más fechas</span><span class="vk-date-picker-names">${hiddenCount} más</span></span></button>` : (uniqDates.length > 1 ? `<button type="button" class="vk-date-pick vk-date-pick--more" data-pick-less="1"><span class="vk-date-pick-main"><span class="vk-date-pick-date">Ver menos</span></span></button>` : '')}
     <button type="button" class="vk-date-pick vk-date-pick--other ${showManual ? 'is-selected' : ''}" data-pick-date-other="1">
@@ -4973,13 +4973,13 @@ function renderEventSetup(d) {
     <div class="vk-form vk-draft-form">
       <div class="vk-form-row vk-form-row--setup">
         <label class="vk-field">
-          <span class="vk-field-label-row">Recorrido <span class="vk-help" style="margin:0;display:inline-flex;align-items:center;gap:.35rem;">Estado: <button type="button" id="draft-course-status-badge" class="vk-badge" style="cursor:pointer;border:inherit;" data-status-state="normal" data-status-message="">Normal</button></span></span>
+          <span class="vk-field-label-row">Recorrido <span class="vk-help vk-u-68">Estado: <button type="button" id="draft-course-status-badge" class="vk-badge vk-u-12" data-status-state="normal" data-status-message="">Normal</button></span></span>
           <select id="draft-course">${courseOptions}</select>
         </label>
         <div class="vk-field vk-field--edition" hidden aria-hidden="true">
           <div class="vk-field-head">
-            <span class="vk-field-label-row" style="margin:0;">Edición</span>
-            <span id="draft-edition-info" class="vk-field-error vk-field-head-meta" style="color:var(--muted);margin:0;" aria-live="polite"></span>
+            <span class="vk-field-label-row vk-u-64">Edición</span>
+            <span id="draft-edition-info" class="vk-field-error vk-field-head-meta vk-u-11" aria-live="polite"></span>
           </div>
           <div id="draft-edition-display" class="vk-edition-display">#${esc(d.editionNumber || 1)}</div>
           <input id="draft-edition" type="hidden" value="${esc(d.editionNumber || 1)}">
@@ -4990,7 +4990,7 @@ function renderEventSetup(d) {
       <div class="vk-field vk-field--date">
         <div id="draft-date-picker" class="vk-date-picker" aria-label="Próximas quedadas"></div>
         <div id="draft-date-manual" class="vk-date-manual" hidden>
-          <label class="vk-help" for="draft-date" style="display:block; margin:.5rem 0 .35rem;">Otra fecha</label>
+          <label class="vk-help vk-u-14" for="draft-date">Otra fecha</label>
           <input id="draft-date" type="date" value="${esc(String(d.date || '').slice(0,10))}">
         </div>
       </div>
@@ -5201,7 +5201,7 @@ function renderArrivalTable(d) {
     : (pending
       ? `<span class="vk-arrivals-pending"><strong>${pending}</strong> pendiente${pending === 1 ? '' : 's'}</span>`
       : `<span class="vk-arrivals-pending is-done">Todas asignadas.</span>`);
-  host.innerHTML = `<p class="vk-help vk-arrivals-summary" id="pending-summary">${pendingMsg}</p><div class="vk-arrivals-header"><span>#</span><span>Tiempo</span><span>Split</span><span>Participante</span></div><div class="vk-arrivals-list">${rows || '<p class="vk-help" style="margin:.5rem 0 0;">Sin llegadas.</p>'}</div>`;
+  host.innerHTML = `<p class="vk-help vk-arrivals-summary" id="pending-summary">${pendingMsg}</p><div class="vk-arrivals-header"><span>#</span><span>Tiempo</span><span>Split</span><span>Participante</span></div><div class="vk-arrivals-list">${rows || '<p class="vk-help vk-u-55">Sin llegadas.</p>'}</div>`;
 
   host.querySelectorAll('[data-edit-field]').forEach((input) => input.addEventListener('change', () => {
     const row = input.closest('[data-row-index]');
@@ -5414,7 +5414,7 @@ function renderPublishReview(pkg) {
   const errors = pkg.warnings.filter(isBlockingPublishWarning);
   const warnings = pkg.warnings.filter((w) => !isBlockingPublishWarning(w));
   const html = `
-    ${errors.length ? `<p style="margin:0 0 .35rem;"><strong>${errors.length} error(es) que bloquean el envío</strong></p><ul class="vk-warning-list vk-error-list">${errors.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+    ${errors.length ? `<p class="vk-u-60"><strong>${errors.length} error(es) que bloquean el envío</strong></p><ul class="vk-warning-list vk-error-list">${errors.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
     ${warnings.length ? `<p style="margin:${errors.length ? '.6rem' : '0'} 0 .35rem;"><strong>${warnings.length} aviso(s)</strong></p><ul class="vk-warning-list">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
   `;
   for (const box of boxes) { box.hidden = false; box.innerHTML = html; }
@@ -5646,13 +5646,13 @@ function renderAdminPublishResults() {
     const timeCell = canEdit
       ? `<input class="vk-cell-input vk-cell-input--time ${modified ? 'is-modified' : ''} ${timeError ? 'is-error' : ''}" type="text" inputmode="numeric" value="${esc(fmtTime(Number(f.timeSeconds) || 0))}" data-admin-edit-field="timeSeconds" data-admin-index="${index}" aria-label="Tiempo llegada ${index + 1}" aria-invalid="${timeError ? 'true' : 'false'}"${timeError ? ` title="${esc(`Error: tiempo anterior a la llegada #${timeIssue.prevPos} (${fmtTime(timeIssue.prevTime)}).`)}"` : ''}>${timeError ? `<span class="vk-field-error vk-cell-error" role="alert">Error: tiempo anterior a la llegada #${esc(timeIssue.prevPos)} (${esc(fmtTime(timeIssue.prevTime))}). Ordena las llegadas o corrige el tiempo.</span>` : ''}`
       : esc(fmtTime(Number(f.timeSeconds) || 0));
-    const actionCell = canEdit ? `<td data-label=""><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;">${modified && orig ? `<button class="vk-btn vk-btn--sm" type="button" data-admin-undo-pos="${esc(f.position)}">Deshacer</button>` : ''}<button class="vk-btn" type="button" data-admin-remove-pos="${esc(f.position)}">Quitar</button></div></td>` : '';
-    return `<tr class="${modified ? 'is-modified' : ''} ${warn ? 'is-warning' : ''} ${timeIssue ? 'is-error' : ''}"><td data-label="Pos" data-sort-value="${esc(Number(f.position) || 0)}">${esc(f.position)}${modified ? ' <span class="vk-badge is-warn" style="margin-left:.25rem;">Mod.</span>' : ''}</td><td data-label="Tiempo" data-sort-value="${esc(Number(f.timeSeconds) || 0)}">${timeCell}</td><td data-label="ID / nombre" data-sort-value="${esc(runner || ((f.noQr || f.isUnknown) ? 'Sin QR / desconocido' : ''))}">${runnerCell}</td>${actionCell}</tr>`;
+    const actionCell = canEdit ? `<td data-label=""><div class="vk-actions vk-u-21">${modified && orig ? `<button class="vk-btn vk-btn--sm" type="button" data-admin-undo-pos="${esc(f.position)}">Deshacer</button>` : ''}<button class="vk-btn" type="button" data-admin-remove-pos="${esc(f.position)}">Quitar</button></div></td>` : '';
+    return `<tr class="${modified ? 'is-modified' : ''} ${warn ? 'is-warning' : ''} ${timeIssue ? 'is-error' : ''}"><td data-label="Pos" data-sort-value="${esc(Number(f.position) || 0)}">${esc(f.position)}${modified ? ' <span class="vk-badge is-warn vk-u-29">Mod.</span>' : ''}</td><td data-label="Tiempo" data-sort-value="${esc(Number(f.timeSeconds) || 0)}">${timeCell}</td><td data-label="ID / nombre" data-sort-value="${esc(runner || ((f.noQr || f.isUnknown) ? 'Sin QR / desconocido' : ''))}">${runnerCell}</td>${actionCell}</tr>`;
   }).join('');
   const changeInfo = original ? arrivalChangeSummary(finishers, original) : { changed: false, summary: '', details: [] };
   const hasAnyChanges = changeInfo.changed;
   const changeNote = canEdit && hasAnyChanges
-    ? `<div class="vk-admin-change-note" role="status"><strong>Cambios detectados:</strong> ${esc(changeInfo.summary)}.${changeInfo.details.length ? `<ul>${changeInfo.details.slice(0, 4).map((line) => `<li>${esc(line)}</li>`).join('')}${changeInfo.details.length > 4 ? `<li>… y ${changeInfo.details.length - 4} cambio(s) más.</li>` : ''}</ul>` : ''}${canEdit ? `<div class="vk-actions" style="margin-top:.4rem;"><button id="admin-undo-all-arrivals" class="vk-btn vk-btn--sm" type="button">Deshacer cambios</button></div>` : ''}</div>`
+    ? `<div class="vk-admin-change-note" role="status"><strong>Cambios detectados:</strong> ${esc(changeInfo.summary)}.${changeInfo.details.length ? `<ul>${changeInfo.details.slice(0, 4).map((line) => `<li>${esc(line)}</li>`).join('')}${changeInfo.details.length > 4 ? `<li>… y ${changeInfo.details.length - 4} cambio(s) más.</li>` : ''}</ul>` : ''}${canEdit ? `<div class="vk-actions vk-u-33"><button id="admin-undo-all-arrivals" class="vk-btn vk-btn--sm" type="button">Deshacer cambios</button></div>` : ''}</div>`
     : '';
   const nextAddPos = finishers.length + 1;
   const prevArrivalTime = Number(finishers[finishers.length - 1]?.timeSeconds) || 0;
@@ -5660,7 +5660,7 @@ function renderAdminPublishResults() {
     <td data-label="Pos" data-sort-value="${nextAddPos}">${nextAddPos}</td>
     <td data-label="Tiempo"><input class="vk-cell-input vk-cell-input--time" type="text" inputmode="numeric" id="admin-arrival-new-time" value="${finishers.length ? esc(fmtTime(prevArrivalTime)) : ''}" placeholder="mm:ss" aria-label="Tiempo nueva llegada"></td>
     <td data-label="ID / nombre"><input class="vk-cell-input" type="text" id="admin-arrival-new-runner" list="known-runners" placeholder="ID o nombre" aria-label="Participante nueva llegada"></td>
-    <td data-label=""><div class="vk-actions" style="gap:.35rem;"><button class="vk-btn vk-btn--sm" type="button" id="admin-arrival-add-btn">+ Añadir</button></div></td>
+    <td data-label=""><div class="vk-actions vk-u-20"><button class="vk-btn vk-btn--sm" type="button" id="admin-arrival-add-btn">+ Añadir</button></div></td>
   </tr>` : '';
   host.innerHTML = `
     ${changeNote}
@@ -5999,7 +5999,7 @@ function renderAdminVolunteers() {
 
   const normVol = (v) => ({ runnerId: String(v?.runnerId||'').trim(), name: String(v?.name||'').trim(), role: formatVolunteerRoles(v?.role || 'Voluntario') });
   const undoAllHtml = (original && canEdit && JSON.stringify(vols.map(normVol)) !== JSON.stringify((original || []).map(normVol)))
-    ? `<div class="vk-actions" style="margin-top:.5rem;"><button class="vk-btn vk-btn--sm" type="button" id="admin-vol-undo-all">Deshacer cambios</button></div>` : '';
+    ? `<div class="vk-actions vk-u-34"><button class="vk-btn vk-btn--sm" type="button" id="admin-vol-undo-all">Deshacer cambios</button></div>` : '';
 
   host.innerHTML = (rowsHtml || (!canEdit ? '<p class="vk-help">Sin voluntarios.</p>' : '')) + addHtml + undoAllHtml;
   host.querySelectorAll('.vk-role-picker').forEach((picker) => {
@@ -6187,7 +6187,7 @@ async function discardSubmittedDraft() {
     cancelText: 'Cancelar',
     requiredText: expected,
     bodyHtml: `
-      <p style="margin-top:0;">Esto retira la quedada #${esc(editionNumber)} de pendientes. No se publicará y quedará marcada como <strong>Descartada</strong>.</p>
+      <p class="vk-u-41">Esto retira la quedada #${esc(editionNumber)} de pendientes. No se publicará y quedará marcada como <strong>Descartada</strong>.</p>
       <p class="vk-help">Los datos se conservan y podrás revisarla de nuevo más tarde. Si hay un evento publicado en la misma fecha, no se permitirá restaurarla.</p>
       <div class="vk-dialog-field">
         <label for="discard-confirm-input">Escribe <strong>${esc(expected)}</strong> para confirmar</label>
@@ -6429,11 +6429,11 @@ function exportAdminDraftPdf() {
   <p class="muted">Enviado por: ${escH(String(d.submittedByName || '') + (d.submittedByRunnerId ? ` (${d.submittedByRunnerId})` : ''))} · ${escH(String(d.submittedForReviewAt || d.lastSyncedAt || ''))}</p>
   ${String(d.notes||'').trim() ? `<p><strong>Notas:</strong> ${escH(d.notes)}</p>` : ''}
   ${String(d.reviewerNotes||'').trim() ? `<p><strong>Nota revisor:</strong> ${escH(d.reviewerNotes)}</p>` : ''}
-  <h2 style="font-size:15px;margin:16px 0 6px">Antes de empezar</h2>
+  <h2 class="vk-u-18">Antes de empezar</h2>
   <table><thead><tr><th>Tarea</th><th>Estado</th><th>Fecha</th></tr></thead><tbody>${checklistRows}</tbody></table>
-  <h2 style="font-size:15px;margin:16px 0 6px">Voluntarios</h2>
+  <h2 class="vk-u-18">Voluntarios</h2>
   <table><thead><tr><th>ID</th><th>Nombre</th><th>Rol</th></tr></thead><tbody>${vols}</tbody></table>
-  <h2 style="font-size:15px;margin:16px 0 6px">Llegadas</h2>
+  <h2 class="vk-u-18">Llegadas</h2>
   <table><thead><tr><th>Pos</th><th>Tiempo</th><th>ID / nombre</th><th>Token</th></tr></thead><tbody>${fins}</tbody></table>
   <p class="muted">Exportado: ${escH(new Date().toLocaleString('es-ES'))}</p>
   <script src="/js/print-auto.js"></script>
@@ -6487,9 +6487,9 @@ function exportPublishedEventPdf(ev, courseSlug) {
   <p class="muted">${escH(String(ev?.locationName || courseSlug || '5K La Vuelta Verde'))} · Publicada</p>
   <p class="muted">Llegadas: ${finishers.length} · Voluntarios: ${vols.length}</p>
   ${String(ev?.notes || '').trim() ? `<p><strong>Notas:</strong> ${escH(ev.notes)}</p>` : ''}
-  <h2 style="font-size:15px;margin:16px 0 6px">Llegadas</h2>
+  <h2 class="vk-u-18">Llegadas</h2>
   <table><thead><tr><th>Pos</th><th>Tiempo</th><th>Participante</th><th>Género</th><th>Categoría</th><th>Club</th></tr></thead><tbody>${finsRows}</tbody></table>
-  <h2 style="font-size:15px;margin:16px 0 6px">Voluntarios</h2>
+  <h2 class="vk-u-18">Voluntarios</h2>
   <table><thead><tr><th>ID</th><th>Nombre</th><th>Rol</th></tr></thead><tbody>${volRows}</tbody></table>
   <p class="muted">Exportado: ${escH(new Date().toLocaleString('es-ES'))}</p>
   <script src="/js/print-auto.js"></script>
@@ -7231,18 +7231,18 @@ function renderPublishSummary() {
     <div class="vk-publish-summary-top">
       <div>
         <h3 class="vk-publish-title">${esc(course)} · Edición #${esc(d.editionNumber || '—')}</h3>
-        <p class="vk-help" style="margin:.15rem 0 0;">${esc(date ? fmtDateWithWeekday(date) : 'Sin fecha')} · ${esc(volCount)} ${volCount === 1 ? 'voluntario' : 'voluntarios'}${notes ? ` · ${esc(notes)}` : ''}</p>
+        <p class="vk-help vk-u-48">${esc(date ? fmtDateWithWeekday(date) : 'Sin fecha')} · ${esc(volCount)} ${volCount === 1 ? 'voluntario' : 'voluntarios'}${notes ? ` · ${esc(notes)}` : ''}</p>
         ${volunteerCreditLine(d)}
       </div>
       ${statusPill}
     </div>
-    <div class="vk-publish-stats" style="margin-top:.6rem;">
+    <div class="vk-publish-stats vk-u-37">
       <div class="vk-publish-stat ${pending === 0 && total > 0 ? 'is-ok' : ''}"><span>Asignados</span><strong>${assigned}/${total}</strong></div>
       ${pending > 0 ? `<div class="vk-publish-stat is-warn"><span>Sin asignar</span><strong>${pending}</strong></div>` : ''}
       ${noQr > 0 ? `<div class="vk-publish-stat"><span>Sin QR</span><strong>${noQr}</strong></div>` : ''}
     </div>
     ${checklistSummaryHtml(d)}
-    ${note ? `<p class="vk-help vk-publish-note" style="margin:.4rem 0 0;">${esc(note)}</p>` : ''}
+    ${note ? `<p class="vk-help vk-publish-note vk-u-54">${esc(note)}</p>` : ''}
   `;
   const view = $('publish-view-results');
   if (view) {
@@ -8030,7 +8030,7 @@ function exportDraftPdf() {
   <table><thead><tr><th>#</th><th>ID</th><th>Nombre</th><th>Rol</th></tr></thead><tbody>${volRows}</tbody></table>
   <h2>Participantes / Llegadas</h2>
   <table><thead><tr><th>Pos</th><th>ID</th><th>Tiempo</th><th>Desconocido</th></tr></thead><tbody>${finRows}</tbody></table>
-  <p class="muted" style="margin-top:20px;font-size:12px;">Generado desde 5K La Vuelta Verde</p>
+  <p class="muted vk-u-45">Generado desde 5K La Vuelta Verde</p>
   </body></html>`;
   const w = window.open('', '_blank');
   if (!w) { window.print(); return; }
@@ -8488,7 +8488,7 @@ function bindField() {
         title: 'Mi crédito de voluntario',
         confirmText: 'Guardar',
         cancelText: 'Cancelar',
-        bodyHtml: `<p class="vk-help" style="margin-top:0;">Tu ID se añade como crédito de voluntario al enviar los resultados.</p>
+        bodyHtml: `<p class="vk-help vk-u-41">Tu ID se añade como crédito de voluntario al enviar los resultados.</p>
           <div class="vk-dialog-field"><label>ID de voluntario</label><input type="text" data-field="runnerId" value="${esc(current)}" placeholder="Ej. V123456"></div>
           <div class="vk-dialog-field"><label>Rol</label><select data-field="role">${roles.map((r) => `<option value="${r}"${r === currentRole ? ' selected' : ''}>${r}</option>`).join('')}</select></div>
           <div class="vk-actions"><button type="button" class="vk-btn vk-btn--sm" id="vol-dlg-scan">Escanear mi QR</button>${isAdminField() ? '<button type="button" class="vk-btn vk-btn--sm vk-sim-scan" id="vol-dlg-sim-scan">Simular QR <span class="vk-badge vk-badge--admin">ADMIN</span></button>' : ''}</div>
@@ -8548,7 +8548,7 @@ function bindField() {
       if (draftCourseStatus.state === 'cancelled' && !swStart) {
         await showAdminActionDialog({
           title: 'Recorrido cancelado',
-          bodyHtml: `<p style="margin:0 0 .5rem 0;">Este recorrido está cancelado. No se puede iniciar el cronómetro.</p>${draftCourseStatus.message ? `<p style="margin:0 0 .75rem 0;"><strong>Aviso:</strong> ${esc(draftCourseStatus.message)}</p>` : ''}<p style="margin:0;"><a class="vk-btn vk-btn--sm" href="/contact">Contactar admin</a></p>`,
+          bodyHtml: `<p class="vk-u-61">Este recorrido está cancelado. No se puede iniciar el cronómetro.</p>${draftCourseStatus.message ? `<p class="vk-u-63"><strong>Aviso:</strong> ${esc(draftCourseStatus.message)}</p>` : ''}<p class="vk-u-64"><a class="vk-btn vk-btn--sm" href="/contact">Contactar admin</a></p>`,
           showCancel: false,
           confirmText: 'Cerrar',
         });
@@ -9007,7 +9007,7 @@ function bindField() {
     wrap.className = 'vk-card vk-publish-block vk-card--inset';
     wrap.id = 'admin-published-block';
     wrap.style.marginTop = '.75rem';
-    wrap.innerHTML = `<div class="vk-actions vk-actions--between" style="align-items:center;gap:.75rem;"><div><p class="vk-kicker" style="margin:0;">Recorrido</p><h3 style="margin:.15rem 0 0;">Quedadas y envíos</h3></div></div><p class="vk-help" data-status-note="1" style="margin:.35rem 0 0;">Pendientes de aprobación y quedadas publicadas. Los resultados quedan en el servidor; el informe y los emails se marcan en este dispositivo.</p><div id="admin-published-list" class="vk-publish-results" style="margin-top:.75rem;"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line" style="width:88%"></span><span class="vk-skeleton vk-skeleton-line" style="width:70%"></span><span class="vk-skeleton vk-skeleton-line" style="width:80%"></span></div></div>`;
+    wrap.innerHTML = `<div class="vk-actions vk-actions--between vk-u-5"><div><p class="vk-kicker vk-u-64">Recorrido</p><h3 class="vk-u-48">Quedadas y envíos</h3></div></div><p class="vk-help vk-u-52" data-status-note="1">Pendientes de aprobación y quedadas publicadas. Los resultados quedan en el servidor; el informe y los emails se marcan en este dispositivo.</p><div id="admin-published-list" class="vk-publish-results vk-u-38"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>`;
     anchor.parentNode.insertBefore(wrap, anchor);
     return $('admin-published-list');
   }
@@ -9116,10 +9116,10 @@ function bindField() {
         const reportDone = kind === 'published' && !!getPostAction(evCourse, ev.editionNumber, 'report');
         const emailsDone = kind === 'published' && !!getPostAction(evCourse, ev.editionNumber, 'emails');
         const actions = kind === 'pending'
-          ? `<div class="vk-actions" style="gap:.4rem;"><button class="vk-btn vk-btn--sm vk-btn-primary" type="button" data-review-pending="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}">Revisar</button></div>`
+          ? `<div class="vk-actions vk-u-22"><button class="vk-btn vk-btn--sm vk-btn-primary" type="button" data-review-pending="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}">Revisar</button></div>`
           : kind === 'discarded'
-          ? `<div class="vk-actions" style="gap:.4rem;flex-wrap:wrap;align-items:center;"><button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-review-discarded="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}">Revisar de nuevo</button></div>`
-          : `<div class="vk-actions" style="gap:.4rem;flex-wrap:wrap;align-items:center;">
+          ? `<div class="vk-actions vk-u-23"><button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-review-discarded="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}">Revisar de nuevo</button></div>`
+          : `<div class="vk-actions vk-u-23">
               <button class="vk-btn vk-btn--sm" type="button" data-generate-report="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">${reportDone ? 'Editar informe' : 'Crear informe'}</button>
               ${isAdminField() ? `<button class="vk-btn vk-btn--sm" type="button" data-send-emails="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">Emails</button>` : ''}
               <a class="vk-btn vk-btn--sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ver</a>
@@ -10621,7 +10621,7 @@ document.addEventListener('click', (e) => {
     title: 'Ayuda',
     showCancel: false,
     confirmText: 'Cerrar',
-    bodyHtml: `<ul style="margin:0;padding-left:1.2rem;line-height:1.6;">
+    bodyHtml: `<ul class="vk-u-70">
       <li><strong>Age Grade:</strong> porcentaje relativo a la marca estándar de tu edad y género.</li>
       <li><strong>Mejor marca:</strong> marca personal mejorada respecto a ediciones anteriores.</li>
       <li><strong>Primera vez:</strong> primera participación completada en 5K La Vuelta Verde.</li>
@@ -10644,9 +10644,9 @@ document.addEventListener('click', async (e) => {
     ongoing: 'Hay una quedada en curso para este recorrido.',
   };
   const contact = state === 'cancelled'
-    ? `<p style="margin:.75rem 0 0 0;"><a class="vk-btn vk-btn--sm" href="/contact">Contactar admin</a></p>`
+    ? `<p class="vk-u-57"><a class="vk-btn vk-btn--sm" href="/contact">Contactar admin</a></p>`
     : '';
-  const body = `<p style="margin:0 0 .5rem 0;">${esc(defaults[state] || defaults.normal)}</p>${message ? `<p style="margin:0;"><strong>Aviso:</strong> ${esc(message)}</p>` : ''}${contact}`;
+  const body = `<p class="vk-u-61">${esc(defaults[state] || defaults.normal)}</p>${message ? `<p class="vk-u-64"><strong>Aviso:</strong> ${esc(message)}</p>` : ''}${contact}`;
   await showAdminActionDialog({ title: titles[state] || 'Estado del recorrido', bodyHtml: body, showCancel: false, confirmText: 'Cerrar' });
 });
 
@@ -12160,7 +12160,7 @@ async function loadAdminVolunteerRequests() {
       <td data-label="Fecha" data-sort-value="${esc(String(r.date || '').slice(0, 10))}">${esc(fmtDateWithWeekday(r.date))}</td>
       <td data-label="Voluntario"><span class="vk-inline-id">${nameHtml}${runnerId && displayName !== runnerId ? ` <span class="vk-help">(${esc(runnerId)})</span>` : ''}</span></td>
       <td data-label="Nota">${esc(r.note || '—')}</td>
-      <td data-label="Acciones"><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;">
+      <td data-label="Acciones"><div class="vk-actions vk-u-21">
         <button class="vk-btn vk-btn--sm" type="button" data-vol-request-accept="${esc(r.id)}" data-vol-request-runnerid="${esc(runnerId)}" data-vol-request-date="${esc(r.date || '')}">Aceptar</button>
         <button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-vol-request-decline="${esc(r.id)}" data-vol-request-name="${esc(r.displayName || r.runnerId || 'Voluntario')}" data-vol-request-date="${esc(r.date || '')}">Rechazar</button>
         ${email ? `<a class="vk-btn vk-btn--sm" href="${esc(mailto)}">Contactar</a>` : ''}
@@ -12321,12 +12321,12 @@ async function loadAdminVolunteers({ refetch = true } = {}) {
         <td data-label="Voluntario">
           <div class="vk-vol-inline">
             <input class="vk-cell-input" data-vol-new="identity" type="text" maxlength="120" autocomplete="off" placeholder="ID (ej. V123456) o nombre">
-            <p class="vk-help" data-vol-new="lookup" style="margin:.15rem 0 0;"></p>
+            <p class="vk-help vk-u-48" data-vol-new="lookup"></p>
           </div>
         </td>
         <td data-label="Rol">${teamRolePickerHtml('vol-new', 'Voluntario')}</td>
         <td data-label="Asignadas" class="vk-help">—</td>
-        <td data-label="Acciones"><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;"><button class="vk-btn vk-btn-primary vk-btn--sm" type="button" data-volunteer-create="1">Añadir</button></div></td>
+        <td data-label="Acciones"><div class="vk-actions vk-u-21"><button class="vk-btn vk-btn-primary vk-btn--sm" type="button" data-volunteer-create="1">Añadir</button></div></td>
       </tr>`;
 
     const renderEditRow = (v) => {
@@ -12340,12 +12340,12 @@ async function loadAdminVolunteers({ refetch = true } = {}) {
         <td data-label="Voluntario">
           <div class="vk-vol-inline">
             <input class="vk-cell-input" data-vol-edit="identity" type="text" maxlength="120" autocomplete="off" value="${esc(identity)}" placeholder="ID (ej. V123456) o nombre">
-            <p class="vk-help" data-vol-edit="lookup" style="margin:.15rem 0 0;"></p>
+            <p class="vk-help vk-u-48" data-vol-edit="lookup"></p>
           </div>
         </td>
         <td data-label="Rol">${teamRolePickerHtml('vol-edit', v.defaultRole || 'Voluntario')}</td>
         <td data-label="Asignadas" data-sort-value="${esc(assignCount)}">${assignCount}</td>
-        <td data-label="Acciones"><div class="vk-actions" style="gap:.35rem;flex-wrap:wrap;"><button class="vk-btn vk-btn-primary vk-btn--sm" type="button" data-volunteer-save="${esc(v.id)}">Guardar</button><button class="vk-btn vk-btn--sm" type="button" data-volunteer-cancel-edit="1">Cancelar</button></div></td>
+        <td data-label="Acciones"><div class="vk-actions vk-u-21"><button class="vk-btn vk-btn-primary vk-btn--sm" type="button" data-volunteer-save="${esc(v.id)}">Guardar</button><button class="vk-btn vk-btn--sm" type="button" data-volunteer-cancel-edit="1">Cancelar</button></div></td>
       </tr>`;
     };
 
@@ -12366,7 +12366,7 @@ async function loadAdminVolunteers({ refetch = true } = {}) {
       return `<tr class="vk-vol-row" data-volunteer-row="${esc(v.id)}">
       <td data-label="Voluntario"><span class="vk-inline-id">${nameHtml}${metaHtml}</span></td>
       <td data-label="Rol"><span class="vk-role-compact" title="${esc(role.full)}">${esc(role.text)}</span></td>
-      <td data-label="Asignadas" data-sort-value="${esc(assignCount)}"><span class="vk-help" style="color:var(--ink);">${assignCount}</span></td>
+      <td data-label="Asignadas" data-sort-value="${esc(assignCount)}"><span class="vk-help vk-u-10">${assignCount}</span></td>
       <td data-label="Acciones">
         <details class="vk-actions-menu">
           <summary class="vk-btn vk-btn--sm vk-actions-menu-btn" aria-label="Más acciones">⋯</summary>

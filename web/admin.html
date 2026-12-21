@@ -103,7 +103,7 @@
               <button id="event-new" class="vk-btn vk-btn-primary" type="button" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>Crear nueva quedada</button>
               <a id="event-results-link" class="vk-btn" href="#" target="_blank" rel="noopener noreferrer" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg>Ver resultados</a>
               <button class="vk-btn vk-btn--danger-outline" type="button" data-clear-draft><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>Borrar borrador</button>
-              <details class="vk-actions-menu vk-field-more-menu" data-menu-bound="1" style="margin-left:auto;">
+              <details class="vk-actions-menu vk-field-more-menu vk-u-30" data-menu-bound="1">
                 <summary class="vk-btn vk-btn--sm vk-actions-menu-btn" aria-label="Más acciones">⋯</summary>
                 <div class="vk-actions-menu-pop">
                   <button type="button" class="vk-actions-menu-item" data-field-more-action="export-json">Exportar JSON</button>
@@ -204,14 +204,14 @@
 
           <div id="volunteers-panel" role="tabpanel" aria-label="Voluntarios" hidden>
             <section class="vk-card">
-              <div class="vk-actions vk-actions--between" style="align-items:flex-start; gap:.75rem; margin-bottom:.5rem;">
+              <div class="vk-actions vk-actions--between vk-u-9">
                 <div>
-                  <h2 class="vk-section-title" style="margin:0;"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Voluntarios</h2>
-                  <p class="vk-help" style="margin:.25rem 0 0;">Añade a quienes ayudan hoy (QR o ID).</p>
+                  <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Voluntarios</h2>
+                  <p class="vk-help vk-u-49">Añade a quienes ayudan hoy (QR o ID).</p>
                 </div>
               </div>
 
-              <div id="volunteer-add-form" class="vk-volunteer-add-row" style="margin-top:.65rem;" hidden>
+              <div id="volunteer-add-form" class="vk-volunteer-add-row vk-u-36" hidden>
                 <label class="vk-volunteer-add-field" for="volunteer-manual-id">
                   <span class="vk-help">ID o nombre</span>
                   <input id="volunteer-manual-id" type="text" list="known-runners" placeholder="Ej. V123456 o nombre" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" maxlength="60">
@@ -230,7 +230,7 @@
               </div>
               <p id="publish-volunteers-msg" class="vk-help" role="status"></p>
               <div id="publish-volunteers-list" class="vk-publish-volunteers-list"></div>
-              <div class="vk-actions vk-actions--tight" style="margin-top:.25rem;">
+              <div class="vk-actions vk-actions--tight vk-u-31">
                 <button id="volunteer-add-toggle" class="vk-btn" type="button" aria-expanded="false" aria-controls="volunteer-add-form">+ Añadir voluntario</button>
                 <button id="publish-add-volunteer-qr" class="vk-btn vk-btn-primary" type="button">Escanear QR</button>
               </div>
@@ -238,15 +238,15 @@
             </section>
 
             <section class="vk-card vk-volunteer-checklist">
-              <h2 class="vk-section-title" style="margin-bottom:.5rem;"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>Antes de empezar</h2>
-              <p class="vk-help" style="margin:0 0 .65rem;">Marca lo esencial antes de dar la salida.</p>
+              <h2 class="vk-section-title vk-u-28"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>Antes de empezar</h2>
+              <p class="vk-help vk-u-62">Marca lo esencial antes de dar la salida.</p>
               <div class="vk-checklist-grid">
                 <label class="vk-role-check"><input type="checkbox" id="check-route-reviewed"> Recorrido revisado</label>
                 <label class="vk-role-check"><input type="checkbox" id="check-volunteers-assigned"> Voluntarios asignados</label>
                 <label class="vk-role-check"><input type="checkbox" id="check-timer-assigned"> Responsable del tiempo</label>
                 <label class="vk-role-check"><input type="checkbox" id="check-scanner-ready"> Escáner/QR listo</label>
               </div>
-              <div class="vk-actions" style="margin-top:.85rem;">
+              <div class="vk-actions vk-u-39">
                 <button id="volunteers-continue" class="vk-btn vk-btn-primary" type="button">Continuar: cronómetro</button>
               </div>
             </section>
@@ -257,9 +257,9 @@
               <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></span>Revisar y enviar</h2>
               <p class="vk-help" id="publish-intro">Revisa el resumen, valida los datos y envía al admin.</p>
               <div id="publish-summary" class="vk-card vk-card--inset"></div>
-              <div class="vk-card vk-card--inset vk-reviewer-notes" style="margin-top:.5rem; padding:.6rem .75rem;">
-                <label class="vk-field" style="display:block; margin:0;">
-                  <span class="vk-field-label-row" style="margin-bottom:.25rem; font-size:.85rem;">Notas para el admin/revisor <span class="vk-help" style="margin:0; font-weight:500;">(opcional)</span></span>
+              <div class="vk-card vk-card--inset vk-reviewer-notes vk-u-35">
+                <label class="vk-field vk-u-15">
+                  <span class="vk-field-label-row vk-u-27">Notas para el admin/revisor <span class="vk-help vk-u-66">(opcional)</span></span>
                   <textarea id="draft-reviewer-notes" class="vk-reviewer-notes-input" rows="2" maxlength="1000" placeholder="Ej. faltó asignar 2 dorsales, hubo incidencia en meta..."></textarea>
                 </label>
               </div>
@@ -278,7 +278,7 @@
                   </div>
                 </details>
               </div>
-              <p id="publish-event-qr-msg" class="vk-help" role="status" style="margin-top:.6rem;"></p>
+              <p id="publish-event-qr-msg" class="vk-help vk-u-37" role="status"></p>
             </section>
           </div>
         </div>
@@ -302,7 +302,7 @@
               <a id="admin-course-view-link" class="vk-btn vk-btn--sm" href="/course/" target="_blank" rel="noopener noreferrer">Ver página</a>
             </div>
           </div>
-          <div id="course-status-editor" class="vk-card vk-card--inset" hidden style="margin-top:.75rem;">
+          <div id="course-status-editor" class="vk-card vk-card--inset vk-u-38" hidden>
             <div class="vk-form vk-form--wide">
               <label>Estado del recorrido<select id="news-status-state"><option value="normal">Normal (sin aviso)</option><option value="warning">Normal Con Avisos</option><option value="cancelled">Cancelada</option></select></label>
               <label>Mensaje (opcional)<input id="news-status-message" maxlength="500" placeholder="Ej. Cancelado por lluvia fuerte"></label>
@@ -314,7 +314,7 @@
             </div>
           </div>
           <div id="admin-course-summary" class="vk-admin-course-summary" aria-live="polite">
-            <div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line" style="width:88%"></span><span class="vk-skeleton vk-skeleton-line" style="width:70%"></span><span class="vk-skeleton vk-skeleton-line" style="width:80%"></span></div>
+            <div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div>
           </div>
           <p id="admin-pending-approval" class="vk-help" hidden></p>
         </section>
@@ -333,8 +333,8 @@
 
         <div id="admin-tab-news" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-news" data-admin-panel="news" hidden>
           <section class="vk-card">
-            <div class="vk-actions vk-actions--between" style="align-items:center; margin-bottom:.5rem;">
-              <h2 class="vk-section-title" style="margin:0;"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8z"/></svg></span>Noticias</h2>
+            <div class="vk-actions vk-actions--between vk-u-3">
+              <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8z"/></svg></span>Noticias</h2>
               <a id="admin-news-view-link" class="vk-btn vk-btn--sm" href="/news" target="_blank" rel="noopener noreferrer">Ver página</a>
             </div>
             <div class="vk-form vk-form--compact">
@@ -343,14 +343,14 @@
               <div class="vk-actions">
                 <button id="news-manual-publish" class="vk-btn vk-btn-primary" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>Publicar</button>
                 <button id="news-manual-cancel" class="vk-btn" type="button" hidden>Cancelar edición</button>
-                <span id="news-manual-msg" class="vk-help" role="status" style="margin:0;"></span>
+                <span id="news-manual-msg" class="vk-help vk-u-64" role="status"></span>
               </div>
             </div>
-            <div style="margin-top:1rem; padding-top:1rem; border-top:1px solid var(--line);">
-              <div class="vk-actions vk-actions--between" style="align-items:center; margin-bottom:.5rem;">
-                <h3 class="vk-section-title" style="margin:0; font-size:1rem;">Publicadas</h3>
+            <div class="vk-u-43">
+              <div class="vk-actions vk-actions--between vk-u-3">
+                <h3 class="vk-section-title vk-u-65">Publicadas</h3>
               </div>
-              <div id="admin-news-list"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line" style="width:88%"></span><span class="vk-skeleton vk-skeleton-line" style="width:70%"></span><span class="vk-skeleton vk-skeleton-line" style="width:80%"></span></div></div>
+              <div id="admin-news-list"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
             </div>
           </section>
         </div>
@@ -361,8 +361,8 @@
             <p class="vk-help">Elige una quedada próxima o una fecha. Cada guardado añade una nueva entrada al historial.</p>
             <div class="vk-form vk-form--wide">
               <div class="vk-field">
-                <span class="vk-help" style="font-weight:700;color:var(--ink);">Quedada</span>
-                <div id="event-status-date-picker" class="vk-date-picker" aria-label="Próximas quedadas" style="margin-top:.35rem;"></div>
+                <span class="vk-help vk-u-19">Quedada</span>
+                <div id="event-status-date-picker" class="vk-date-picker vk-u-32" aria-label="Próximas quedadas"></div>
                 <select id="event-status-pick" hidden aria-hidden="true"><option value="">Cargando fechas…</option></select>
               </div>
               <label id="event-status-date-manual-wrap" hidden>Otra fecha<input id="event-status-date" type="date"></label>
@@ -373,20 +373,20 @@
             </div>
           </section>
           <section class="vk-card">
-            <div class="vk-actions vk-actions--between" style="align-items:center;">
-              <h2 class="vk-section-title" style="margin:0;"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg></span>Historial de estados</h2>
+            <div class="vk-actions vk-actions--between vk-u-0">
+              <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg></span>Historial de estados</h2>
               <button id="event-status-history-refresh" class="vk-btn vk-btn--sm" type="button">Actualizar</button>
             </div>
             <p class="vk-help">Últimos cambios de estado guardados para este recorrido.</p>
-            <div id="event-status-history"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line" style="width:88%"></span><span class="vk-skeleton vk-skeleton-line" style="width:70%"></span><span class="vk-skeleton vk-skeleton-line" style="width:80%"></span></div></div>
+            <div id="event-status-history"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
           </section>
           <section class="vk-card">
-            <div class="vk-actions vk-actions--between" style="align-items:center;">
-              <h2 class="vk-section-title" style="margin:0;"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg></span>Avisos de estado publicados</h2>
+            <div class="vk-actions vk-actions--between vk-u-0">
+              <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg></span>Avisos de estado publicados</h2>
               <a id="admin-news-view-link-status" class="vk-btn vk-btn--sm" href="/news" target="_blank" rel="noopener noreferrer">Ver noticias</a>
             </div>
-            <p class="vk-help" style="margin:.15rem 0 .5rem;">Noticias creadas al guardar el estado de una quedada.</p>
-            <div id="admin-news-list-status"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line" style="width:88%"></span><span class="vk-skeleton vk-skeleton-line" style="width:70%"></span><span class="vk-skeleton vk-skeleton-line" style="width:80%"></span></div></div>
+            <p class="vk-help vk-u-46">Noticias creadas al guardar el estado de una quedada.</p>
+            <div id="admin-news-list-status"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
           </section>
         </div>
 
@@ -394,13 +394,13 @@
           <section class="vk-card">
             <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Solicitudes de voluntarios</h2>
             <p class="vk-help">Solicitudes pendientes de voluntarios para próximas quedadas.</p>
-            <div id="admin-volunteer-requests"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line" style="width:88%"></span><span class="vk-skeleton vk-skeleton-line" style="width:70%"></span><span class="vk-skeleton vk-skeleton-line" style="width:80%"></span></div></div>
+            <div id="admin-volunteer-requests"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
           </section>
           <section class="vk-card">
-            <div class="vk-actions vk-actions--between" style="align-items:center; margin-bottom:.25rem; gap:.5rem; flex-wrap:wrap;">
+            <div class="vk-actions vk-actions--between vk-u-2">
               <div>
-                <h2 class="vk-section-title" style="margin:0;"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Equipo Voluntario Permanente</h2>
-                <p class="vk-help" style="margin:.2rem 0 0;">Añade y edita directamente en la tabla.</p>
+                <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Equipo Voluntario Permanente</h2>
+                <p class="vk-help vk-u-50">Añade y edita directamente en la tabla.</p>
               </div>
               <details class="vk-actions-menu">
                 <summary class="vk-btn vk-btn--sm vk-actions-menu-btn" aria-label="Más acciones">⋯</summary>
@@ -410,23 +410,23 @@
                 </div>
               </details>
             </div>
-            <p id="volunteer-msg" class="vk-help" role="status" style="min-height:1.2em;"></p>
-            <div id="admin-volunteer-list"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line" style="width:88%"></span><span class="vk-skeleton vk-skeleton-line" style="width:70%"></span><span class="vk-skeleton vk-skeleton-line" style="width:80%"></span></div></div>
+            <p id="volunteer-msg" class="vk-help vk-u-72" role="status"></p>
+            <div id="admin-volunteer-list"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
           </section>
           <section class="vk-card">
-            <div class="vk-actions vk-actions--between" style="align-items:flex-start; gap:.75rem; margin-bottom:.25rem;">
+            <div class="vk-actions vk-actions--between vk-u-7">
               <div>
-                <h2 class="vk-section-title" style="margin:0;"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M8 6h13"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M3 12h.01"/><path d="M8 18h13"/><path d="M3 18h.01"/></svg></span>Asignar a fechas</h2>
-                <p class="vk-help" style="margin:.2rem 0 0;">Elige una persona, marca su rol y guarda las fechas. Se verá en Voluntariado.</p>
+                <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M8 6h13"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M3 12h.01"/><path d="M8 18h13"/><path d="M3 18h.01"/></svg></span>Asignar a fechas</h2>
+                <p class="vk-help vk-u-50">Elige una persona, marca su rol y guarda las fechas. Se verá en Voluntariado.</p>
               </div>
             </div>
-            <div class="vk-form vk-form--full" style="gap:1rem;">
+            <div class="vk-form vk-form--full vk-u-24">
               <div class="vk-form-row">
                 <label class="vk-field">Voluntario
                   <select id="roster-volunteer"><option value="">Cargando…</option></select>
                 </label>
                 <div class="vk-field">
-                  <span class="vk-help" style="display:block; margin-bottom:.35rem;">Rol</span>
+                  <span class="vk-help vk-u-13">Rol</span>
                   <details class="vk-role-picker" id="roster-role-picker">
                     <summary class="vk-role-picker-summary" id="roster-role-summary">Voluntario</summary>
                     <div class="vk-role-picker-popover" id="roster-role-options"></div>
@@ -451,16 +451,16 @@
                 </div>
               </fieldset>
 
-              <div class="vk-actions vk-actions--between" style="align-items:center; gap:.75rem; flex-wrap:wrap;">
-                <p id="roster-msg" class="vk-help" role="status" style="margin:0; min-height:1.2em;"></p>
+              <div class="vk-actions vk-actions--between vk-u-1">
+                <p id="roster-msg" class="vk-help vk-u-67" role="status"></p>
                 <button id="roster-add" class="vk-btn vk-btn-primary" type="button">Guardar fechas</button>
               </div>
               <div id="roster-volunteer-assignments" class="vk-roster-assignments"></div>
             </div>
           </section>
           <section class="vk-card">
-            <div class="vk-actions vk-actions--between" style="align-items:center; margin-bottom:.5rem;">
-              <h2 class="vk-section-title" style="margin:0;"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg></span>Roster futuro</h2>
+            <div class="vk-actions vk-actions--between vk-u-3">
+              <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg></span>Roster futuro</h2>
               <a id="admin-roster-view-link" class="vk-btn vk-btn--sm" href="/volunteer" target="_blank" rel="noopener noreferrer">Ver página pública</a>
             </div>
             <div id="admin-roster-list"><p class="vk-help">No hay voluntarios asignados a fechas futuras.</p></div>
@@ -474,7 +474,7 @@
               <p class="vk-help">Revisa el borrador enviado en este dispositivo, valida los datos y publica cuando esté listo.</p>
             </div>
 
-            <div class="vk-actions" style="margin:.75rem 0;" id="admin-publish-nav" hidden>
+            <div class="vk-actions vk-u-59" id="admin-publish-nav" hidden>
               <button id="admin-publish-back" class="vk-btn" type="button">← Volver a la lista</button>
             </div>
 
@@ -490,11 +490,11 @@
                 <div>
                   <code id="admin-event-qr-code" class="vk-runner-code"></code>
                   <p class="vk-help" id="admin-event-qr-label"></p>
-                  <label class="vk-admin-course-select" style="margin-top:.5rem;">
+                  <label class="vk-admin-course-select vk-u-34">
                     <span class="vk-admin-course-select-label">Edición</span>
                     <select id="admin-publish-edition" class="vk-admin-course-select-input"><option value="">Selecciona una edición…</option></select>
                   </label>
-                  <div class="vk-actions" style="margin-top:.6rem;">
+                  <div class="vk-actions vk-u-37">
                     <button id="admin-event-qr-download" class="vk-btn vk-btn--sm" type="button" disabled>Descargar QR PNG</button>
                     <button id="admin-event-qr-print" class="vk-btn vk-btn--sm" type="button" disabled>Imprimir QR</button>
                   </div>
@@ -504,17 +504,17 @@
 
             <div id="admin-pending-inline" class="vk-card vk-publish-block vk-card--inset" hidden></div>
 
-            <div class="vk-card vk-publish-block vk-card--inset" id="admin-published-block" style="margin-top:.75rem;">
-              <div class="vk-actions vk-actions--between" style="align-items:center;gap:.75rem;">
+            <div class="vk-card vk-publish-block vk-card--inset vk-u-38" id="admin-published-block">
+              <div class="vk-actions vk-actions--between vk-u-5">
                 <div>
-                  <p class="vk-kicker" style="margin:0;">Recorrido</p>
-                  <h3 style="margin:.15rem 0 0;">Quedadas y envíos</h3>
+                  <p class="vk-kicker vk-u-64">Recorrido</p>
+                  <h3 class="vk-u-48">Quedadas y envíos</h3>
                 </div>
               </div>
-              <p class="vk-help" data-status-note="1" style="margin:.35rem 0 .7rem;">Pendientes de aprobación y quedadas publicadas. Los resultados quedan en el servidor; el informe y los emails se marcan en este dispositivo.</p>
+              <p class="vk-help vk-u-51" data-status-note="1">Pendientes de aprobación y quedadas publicadas. Los resultados quedan en el servidor; el informe y los emails se marcan en este dispositivo.</p>
               <details class="vk-import-drop-details">
                 <summary class="vk-btn vk-btn--sm" type="button">Importar envío recibido por email</summary>
-                <div class="vk-import-drop" id="admin-event-import" style="margin-top:.5rem;">
+                <div class="vk-import-drop vk-u-34" id="admin-event-import">
                   <div>
                     <strong>Importar envío recibido por email</strong>
                     <p class="vk-help">Arrastra aquí el archivo JSON o selecciónalo. Se cargará como borrador local para revisar; no se publica.</p>
@@ -526,11 +526,11 @@
                 <label>Buscar<input id="admin-published-search" type="search" placeholder="Edición o fecha (ej. #12, 2026-06)" autocomplete="off"></label>
                 <label>Estado<select id="admin-published-filter"><option value="">Todas</option><option value="pending">Pendientes</option><option value="discarded">Descartadas</option><option value="published">Publicadas</option></select></label>
               </div>
-              <div id="admin-published-list" class="vk-publish-results" style="margin-top:.75rem;"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line" style="width:88%"></span><span class="vk-skeleton vk-skeleton-line" style="width:70%"></span><span class="vk-skeleton vk-skeleton-line" style="width:80%"></span></div></div>
+              <div id="admin-published-list" class="vk-publish-results vk-u-38"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
             </div>
 
             <div id="admin-publish-detail" hidden>
-            <div id="admin-publish-summary" class="vk-card vk-publish-summary vk-card--inset"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line" style="width:88%"></span><span class="vk-skeleton vk-skeleton-line" style="width:70%"></span><span class="vk-skeleton vk-skeleton-line" style="width:80%"></span></div></div>
+            <div id="admin-publish-summary" class="vk-card vk-publish-summary vk-card--inset"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
 
             <section class="vk-card vk-publish-block" id="admin-volunteers-block">
               <h3>Voluntarios</h3>
@@ -570,7 +570,7 @@
             </div>
             </div>
             <div id="publish-pending-server" hidden>
-              <span id="admin-pending-count" class="vk-badge" style="display:none"></span>
+              <span id="admin-pending-count" class="vk-badge vk-u-17"></span>
               <button id="admin-load-pending" class="vk-btn" type="button" hidden>Cargar pendientes</button>
               <div id="admin-pending-list" class="vk-publish-results" hidden></div>
               <p id="admin-pending-msg" class="vk-help" role="status" hidden></p>
@@ -692,7 +692,7 @@
               <h3 class="vk-maint-title">Restaurar base de datos</h3>
             <p class="vk-help">Sube un backup completo (<code>.json.gz</code> o <code>.json</code>) generado con <code>npm run backup</code> o la tarea de VS Code. Se reemplazarán todas las colecciones del backup y se borrarán los datos actuales de esas colecciones. Esta acción no se puede deshacer.</p>
             <div class="vk-form vk-form--wide">
-              <div class="vk-actions" style="align-items:center;gap:.5rem;flex-wrap:wrap;">
+              <div class="vk-actions vk-u-4">
                 <label class="vk-btn vk-btn--sm" for="restore-file">Seleccionar backup</label>
                 <input id="restore-file" type="file" accept=".gz,.json,application/gzip,application/json" autocomplete="off" hidden>
                 <span id="restore-file-name" class="vk-help">Ningún archivo seleccionado</span>
@@ -717,7 +717,7 @@
               <label>Buscar<input id="audit-search" type="search" placeholder="Resumen, fecha o acción" autocomplete="off"></label>
               <label>Acción<select id="audit-action-filter"><option value="">Todas</option></select></label>
             </div>
-            <div id="audit-logs"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line" style="width:88%"></span><span class="vk-skeleton vk-skeleton-line" style="width:70%"></span><span class="vk-skeleton vk-skeleton-line" style="width:80%"></span></div></div>
+            <div id="audit-logs"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
             <div class="vk-actions"><button id="audit-prune-btn" class="vk-btn vk-btn--danger-outline" type="button">Limpiar registros antiguos</button></div>
             <p id="audit-prune-msg" class="vk-help" role="status"></p>
           </section>
