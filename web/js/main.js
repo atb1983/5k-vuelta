@@ -2601,6 +2601,7 @@ function applyAuthUi(authed) {
   try { loadHomeVolunteerCard(); } catch {}
 }
 const PROFILE_BANNER_DISMISS_KEY = 'fkv_profile_banner_dismissed';
+const VOLUNTEER_REQUEST_ANSWER_DISMISS_KEY = 'fkv_volunteer_request_answer_dismissed';
 function missingProfileFields(u) {
   const missing = [];
   if (!u) return missing;
@@ -2636,6 +2637,47 @@ function renderProfileBanner() {
   el.querySelector('.vk-profile-banner-close')?.addEventListener('click', () => {
     try { localStorage.setItem(PROFILE_BANNER_DISMISS_KEY, String(currentUser?.runnerId || '')); } catch {}
     el.remove();
+  });
+  main.prepend(el);
+}
+
+function renderVolunteerRequestAnswerBanner(requests) {
+  const existing = $('volunteer-request-answer-banner');
+  if (existing) existing.remove();
+  const main = document.querySelector('main#main') || document.querySelector('main');
+  if (!main || !currentUser) return;
+  const answered = (Array.isArray(requests) ? requests : []).filter((r) => r?.status === 'accepted' || r?.status === 'declined');
+  if (!answered.length) return;
+  let dismissed = [];
+  try { dismissed = JSON.parse(localStorage.getItem(VOLUNTEER_REQUEST_ANSWER_DISMISS_KEY) || '[]'); } catch { dismissed = []; }
+  const pendingToShow = answered.filter((r) => !dismissed.includes(String(r.id)));
+  if (!pendingToShow.length) return;
+  const el = document.createElement('section');
+  el.id = 'volunteer-request-answer-banner';
+  el.className = 'vk-card vk-profile-banner';
+  el.setAttribute('role', 'status');
+  const items = pendingToShow.map((r) => {
+    const dateLabel = fmtDate(r.date);
+    const accepted = r.status === 'accepted';
+    const note = r.reviewNote ? ` ${esc(r.reviewNote)}` : '';
+    const text = accepted
+      ? `Tu solicitud de voluntariado para el ${esc(dateLabel)} ha sido aceptada.${note}`
+      : `Tu solicitud de voluntariado para el ${esc(dateLabel)} ha sido rechazada.${note}`;
+    return `<div class="vk-volunteer-answer-item"><p>${text}</p><button type="button" class="vk-btn vk-profile-banner-close" data-dismiss-id="${esc(String(r.id))}" aria-label="Cerrar aviso" title="Cerrar aviso"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>`;
+  }).join('');
+  el.innerHTML = items;
+  el.querySelectorAll('[data-dismiss-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-dismiss-id');
+      try {
+        const cur = JSON.parse(localStorage.getItem(VOLUNTEER_REQUEST_ANSWER_DISMISS_KEY) || '[]');
+        if (!cur.includes(id)) cur.push(id);
+        localStorage.setItem(VOLUNTEER_REQUEST_ANSWER_DISMISS_KEY, JSON.stringify(cur));
+      } catch {}
+      const item = btn.closest('.vk-volunteer-answer-item');
+      if (item) item.remove();
+      if (!el.querySelector('.vk-volunteer-answer-item')) el.remove();
+    });
   });
   main.prepend(el);
 }
@@ -11766,6 +11808,7 @@ async function loadHomeVolunteerCard() {
     window.__vkVolunteerAssignedDates = new Set(assignedDates);
     window.__vkVolunteerAssignedRoles = new Map(assigned.map((a) => [a.date, String(a.role || '').trim()]));
     window.__vkVolunteerPendingDates = pending;
+    try { renderVolunteerRequestAnswerBanner(reqData?.requests || []); } catch {}
     if (host && !_homeVolBound) {
       _homeVolBound = true;
       host.addEventListener('click', (e) => {
@@ -11791,6 +11834,7 @@ async function loadHomeVolunteerCard() {
     _homeVolData = null;
     if (host) { host.hidden = true; host.innerHTML = ''; }
     resetVolunteerGlobals();
+    try { $('volunteer-request-answer-banner')?.remove(); } catch {}
     try { window.__vkPlannerRefresh?.(); } catch {}
   }
 }
