@@ -32,15 +32,17 @@ VERSION_NAME="${VERSION_NAME:-1.0}"
 # otherwise new APKs or browsers can be rejected right after publishing.
 if [ "$MODE" = "prod" ]; then
   WEB_VERSION="$(sed -nE "s/^export const WEB_VERSION = '([^']+)'.*/\1/p" "$ROOT_DIR/web/js/main.js" | head -1)"
+  SERVER_MIN="$(sed -nE "s/^export const MIN_CLIENT_VERSION = '([^']+)'.*/\1/p" "$ROOT_DIR/server/app-version.mjs" | head -1)"
   RENDER_MIN="$(grep -A1 'FIVEK_VERDE_MIN_CLIENT_VERSION' "$ROOT_DIR/render.yaml" | grep 'value:' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
   ENV_MIN="$(grep -E '^FIVEK_VERDE_MIN_CLIENT_VERSION=' "$ROOT_DIR/.env.example" | head -1 | cut -d= -f2 | tr -d '[:space:]')"
-  if [ "$WEB_VERSION" != "$VERSION_NAME" ] || [ "$RENDER_MIN" != "$VERSION_NAME" ] || [ "$ENV_MIN" != "$VERSION_NAME" ]; then
+  if [ "$WEB_VERSION" != "$VERSION_NAME" ] || [ "$SERVER_MIN" != "$VERSION_NAME" ] || [ "$RENDER_MIN" != "$VERSION_NAME" ] || [ "$ENV_MIN" != "$VERSION_NAME" ]; then
     echo "error: versions are not in sync for a prod release." >&2
     echo "  android/app/build.gradle versionName: ${VERSION_NAME}" >&2
     echo "  web/js/main.js WEB_VERSION: ${WEB_VERSION:-missing}" >&2
+    echo "  server/app-version.mjs MIN_CLIENT_VERSION: ${SERVER_MIN:-missing}" >&2
     echo "  render.yaml minimum version: ${RENDER_MIN:-missing}" >&2
     echo "  .env.example minimum version: ${ENV_MIN:-missing}" >&2
-    echo "Update web/js/main.js (WEB_VERSION), render.yaml, and .env.example to ${VERSION_NAME} and retry." >&2
+    echo "Update web/js/main.js (WEB_VERSION), server/app-version.mjs, render.yaml, and .env.example to ${VERSION_NAME} and retry." >&2
     exit 1
   fi
 fi

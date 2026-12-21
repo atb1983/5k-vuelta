@@ -89,7 +89,7 @@ El inicio de sesión con Google en Android usa Credential Manager nativo (`Googl
 
 Play Protect puede avisar al instalar el APK fuera de Play Store («App bloqueada para proteger tu dispositivo»). Es normal si la app no se publica en Play Store. En la página `/instalar` se indican los pasos: «Más detalles» → «Instalar de todos modos». Para quitar el aviso de forma definitiva, publica la app en Google Play (prueba interna/cerrada) con la misma firma y `applicationId`.
 
-Versiones de la app: usa incrementos de parche a partir de 1.3.1 (`1.3.1`, `1.3.2`, `1.3.3`…). En cada release sube `versionCode` en 1 y actualiza a la misma versión `versionName` (`android/app/build.gradle`), `WEB_VERSION` (`web/js/main.js`), `FIVEK_VERDE_MIN_CLIENT_VERSION` (`render.yaml` y `.env.example`). El script de release comprueba que coinciden.
+Versiones de la app: usa incrementos de parche a partir de 1.3.1 (`1.3.1`, `1.3.2`, `1.3.3`…). En cada release sube `versionCode` en 1 y actualiza a la misma versión `versionName` (`android/app/build.gradle`), `WEB_VERSION` (`web/js/main.js`), `MIN_CLIENT_VERSION` (`server/app-version.mjs`), `FIVEK_VERDE_MIN_CLIENT_VERSION` (`render.yaml` y `.env.example`). El script de release comprueba que coinciden. El servidor usa `MIN_CLIENT_VERSION` si la variable de Render falta, está vacía o es anterior a la versión actual, así que la app antigua queda bloqueada aunque Render no tenga la variable.
 
 ## Pruebas
 

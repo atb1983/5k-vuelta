@@ -4,6 +4,7 @@ import { createPublicRoutes } from './routes/public.routes.mjs';
 import { createFieldRoutes } from './routes/field.routes.mjs';
 import { createPageRoutes } from './routes/pages.routes.mjs';
 import { invalidatePublicApiCache } from './services/cache.service.mjs';
+import { MIN_CLIENT_VERSION } from './app-version.mjs';
 
 function compareVersions(a, b) {
   const pa = String(a || '').split('.').map((n) => parseInt(n, 10) || 0);
@@ -27,7 +28,9 @@ export function createFiveKVerdeApiRouter(deps = {}) {
   const env = deps.env || process.env;
   // Reject clients older than the minimum supported version (when configured).
   router.use((req, res, next) => {
-    const min = String(env.FIVEK_VERDE_MIN_CLIENT_VERSION || deps.minClientVersion || '').trim();
+    const configuredMin = String(env.FIVEK_VERDE_MIN_CLIENT_VERSION || deps.minClientVersion || '').trim();
+    // Never let a missing or stale env var allow clients older than the current release.
+    const min = configuredMin && compareVersions(configuredMin, MIN_CLIENT_VERSION) >= 0 ? configuredMin : MIN_CLIENT_VERSION;
     if (!min) return next();
     const platform = String(req.headers['x-app-platform'] || '').trim().toLowerCase();
     const nativeClient = platform === 'android' || platform === 'ios' || isAndroidWebView(req);

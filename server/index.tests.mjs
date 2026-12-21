@@ -105,6 +105,23 @@ test('client version gate blocks old and unversioned Android WebView clients', a
   }, { NODE_ENV: 'test', FIVEK_VERDE_MIN_CLIENT_VERSION: '1.3.8' });
 });
 
+test('client version gate stays active when the minimum env var is missing or stale', async () => {
+  await withServer(async (base) => {
+    const webViewUA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36';
+    const noHeader = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA } });
+    assert.equal(noHeader.status, 426);
+    const oldApp = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.5' } });
+    assert.equal(oldApp.status, 426);
+    const currentApp = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.8' } });
+    assert.equal(currentApp.status, 200);
+  }, { NODE_ENV: 'test' });
+  await withServer(async (base) => {
+    const webViewUA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36';
+    const oldApp = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.5' } });
+    assert.equal(oldApp.status, 426);
+  }, { NODE_ENV: 'test', FIVEK_VERDE_MIN_CLIENT_VERSION: '1.3.1' });
+});
+
 test('5K config exposes a visible dev Turnstile test site key when only the secret is set', async () => {
   await withServer(async (base) => {
     const res = await fetch(`${base}/api/5k-verde/config`);
