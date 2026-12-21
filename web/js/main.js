@@ -12811,7 +12811,7 @@ async function loadAdminVolunteerRequests() {
           const subject = encodeURIComponent(`5K La Vuelta Verde · Solicitud de voluntariado (${r.date || ''})`);
           const body = encodeURIComponent(`Hola ${r.displayName || 'voluntario/a'},\n\nTe escribimos sobre tu solicitud para la quedada del ${r.date || ''}.\n\n`);
           const mailto = email ? `mailto:${encodeURIComponent(email)}?subject=${subject}&body=${body}` : '';
-          return `<tr>
+          return `<tr class="vk-vol-request-row">
           <td data-label="Fecha" data-sort-value="${esc(String(r.date || '').slice(0, 10))}">${esc(fmtDateWithWeekday(r.date))}</td>
           <td data-label="Nota">${esc(r.note || '—')}</td>
           <td data-label="Acciones"><div class="vk-actions vk-u-21">
