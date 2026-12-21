@@ -3,7 +3,7 @@ import { qrSvgDataUrl, qrPngDataUrl } from './qr.js';
 import { geojsonToLatLngs, parseGpxTrack, decodePolyline, cumulativeDistances, pointAtDistance, haversineMeters } from './course-track.js';
 import { buildSimulatedFinishers, SIMULATED_FINISHER_COUNT, SIMULATED_RUNNER_RANGE } from './simulate-event.js';
 import { parseTimeInput, arrivalSplitSeconds, linkArrivalToRunner } from './field-timing.js';
-export const WEB_VERSION = '1.3.4';
+export const WEB_VERSION = '1.3.5';
 const _nativeAppInfo = (typeof window !== 'undefined' && window.__FIVEK_APP_INFO__ && typeof window.__FIVEK_APP_INFO__ === 'object') ? window.__FIVEK_APP_INFO__ : null;
 // Native Android shell injects its real APK version; browsers use the web build version.
 export const APP_VERSION = String(_nativeAppInfo?.version || WEB_VERSION);
@@ -5473,16 +5473,15 @@ function renderEventSetup(d) {
     }
   };
   $('draft-course')?.addEventListener('change', () => { syncEventFields({ autoFixEdition: true }); void renderDraftDatePicker(); });
-  ['draft-date', 'draft-notes'].forEach((id) => $(id)?.addEventListener('change', () => { syncEventFields(); if (id === 'draft-date') void renderDraftDatePicker(); }));
+  ['draft-date', 'draft-notes'].forEach((id) => $(id)?.addEventListener('change', () => { syncEventFields({ autoFixEdition: id === 'draft-date' }); if (id === 'draft-date') void renderDraftDatePicker(); }));
   $('draft-edition')?.addEventListener('change', () => syncEventFields());
   $('draft-edition')?.addEventListener('input', () => { void refreshEditionWarning({ autoFix: false }); });
   $('event-accept')?.addEventListener('click', async () => {
     syncEventFields();
     await acceptEventSetup();
   });
-  void refreshEditionWarning({ autoFix: true });
   void refreshDraftCourseStatus(selectedCourse?.slug || selectedCourse?.id || d.courseSlug || currentCourseSlug());
-  syncEventFields();
+  syncEventFields({ autoFixEdition: true });
   void renderDraftDatePicker();
 }
 
