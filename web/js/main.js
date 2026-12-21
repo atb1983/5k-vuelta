@@ -4610,7 +4610,7 @@ function applyEventMode(d) {
   if (formWrap) formWrap.hidden = confirmed;
   const summary = $('event-setup-summary');
   if (summary) summary.hidden = !confirmed;
-  const published = !!d.publishedAt;
+  const published = !!d.publishedAt && !d.pendingReview;
   const submittedPending = isDraftSubmitted(d) && !published;
   const stepper = document.querySelector('.vk-stepper');
   if (stepper) stepper.hidden = published;
@@ -4630,7 +4630,10 @@ function applyEventMode(d) {
     if (published) {
       text.innerHTML = `<span class="vk-event-main">${esc(d.locationName || '5K La Vuelta Verde')}${esc(distance)} · Edición #${esc(d.editionNumber || 1)} · ${esc(fmtDateWithWeekday(d.date))}</span><span class="vk-event-recap"><span class="vk-recap-pill is-ok">Publicado</span><span class="vk-recap-pill">${esc(finishers)} llegada(s)</span></span>${notesHtml}`;
     } else {
-      text.innerHTML = `<span class="vk-event-main">${esc(d.locationName || '5K La Vuelta Verde')}${esc(distance)} · Edición #${esc(d.editionNumber || 1)} · ${esc(fmtDateWithWeekday(d.date))}</span>${renderEventRecapHtml(d)}${notesHtml}`;
+      const statusPill = (d.pendingReview || d.lastSyncedAt)
+        ? `<span class="vk-recap-pill is-warn">${esc(d.pendingReview ? 'Pendiente de revisión' : 'Enviado')}</span>`
+        : '';
+      text.innerHTML = `<span class="vk-event-main">${esc(d.locationName || '5K La Vuelta Verde')}${esc(distance)} · Edición #${esc(d.editionNumber || 1)} · ${esc(fmtDateWithWeekday(d.date))}</span>${statusPill}${renderEventRecapHtml(d)}${notesHtml}`;
     }
   }
   const summaryWrap = $('event-setup-summary');
@@ -4679,7 +4682,7 @@ function applyEventMode(d) {
     const date = String(d.date || '').slice(0, 10);
     resultsLink.href = `${courseResultsBase(d.courseSlug || currentCourseSlug())}/${encodeURIComponent(date)}/`;
     // Only show when published/approved by admin (not just submitted for review).
-    resultsLink.hidden = !d.publishedAt;
+    resultsLink.hidden = !published;
   }
   const newBtn = $('event-new');
   if (newBtn) newBtn.hidden = !submitted;
