@@ -11035,7 +11035,7 @@ function initPlanner() {
         </div>` : ''}
         ${otherCourse ? `<p class="vk-planner-alert">En tu plan: <strong>${esc(otherCourseName)}</strong> este día. Solo puedes apuntarte a una quedada por día.</p>` : ''}
         ${stateText ? `<p class="vk-planner-alert${cancelled ? ' is-cancelled' : ' is-warning'}">${esc(stateText)}</p>` : ''}
-        ${attendHtml || volunteerLinkHtml || volunteerAssignedActionsHtml ? `<div class="vk-planner-detail-actions${volunteer ? ' is-volunteer' : ''}">${attendHtml}${volunteerLinkHtml}${volunteerAssignedActionsHtml}</div>` : ''}
+        ${attendHtml || volunteerLinkHtml || volunteerAssignedActionsHtml ? `<div class="vk-planner-choice${volunteer ? ' is-volunteer' : ''}">${attendHtml && volunteerLinkHtml ? '<p class="vk-help vk-planner-choice-label">¿Quieres correr o ayudar como voluntario?</p>' : ''}<div class="vk-planner-detail-actions">${attendHtml}${volunteerLinkHtml}${volunteerAssignedActionsHtml}</div></div>` : ''}
       </div>` : '';
     host.innerHTML = `
       <div class="vk-planner-head">
