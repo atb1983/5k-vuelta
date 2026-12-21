@@ -4654,11 +4654,8 @@ function applyEventMode(d) {
     if (published) {
       text.innerHTML = `<span class="vk-event-main">${esc(d.locationName || '5K La Vuelta Verde')}${esc(distance)} · Edición #${esc(d.editionNumber || 1)} · ${esc(fmtDateWithWeekday(d.date))}</span><span class="vk-event-recap"><span class="vk-recap-pill is-ok">Publicado</span><span class="vk-recap-pill">${esc(finishers)} llegada(s)</span></span>${notesHtml}`;
     } else {
-      const statusPill = (d.pendingReview || d.lastSyncedAt)
-        ? `<span class="vk-recap-pill is-warn">${esc(d.pendingReview ? 'Pendiente de revisión' : 'Enviado')}</span>`
-        : '';
       const recapInner = renderEventRecapHtml(d).replace(/^<span class="vk-event-recap">/, '').replace(/<\/span>$/, '');
-      text.innerHTML = `<span class="vk-event-main">${esc(d.locationName || '5K La Vuelta Verde')}${esc(distance)} · Edición #${esc(d.editionNumber || 1)} · ${esc(fmtDateWithWeekday(d.date))}</span><span class="vk-event-recap">${statusPill}${recapInner}</span>${notesHtml}`;
+      text.innerHTML = `<span class="vk-event-main">${esc(d.locationName || '5K La Vuelta Verde')}${esc(distance)} · Edición #${esc(d.editionNumber || 1)} · ${esc(fmtDateWithWeekday(d.date))}</span><span class="vk-event-recap">${recapInner}</span>${notesHtml}`;
     }
   }
   const summaryWrap = $('event-setup-summary');
@@ -7349,7 +7346,11 @@ function renderEventRecapHtml(d = loadDraft(), ms = (swElapsed + (swStart ? Date
   const checklistClass = r.checklistDone >= r.checklistTotal ? ' is-ok' : (r.checklistDone > 0 ? ' is-warn' : ' is-warn');
   const checklistLabel = r.checklistDone >= r.checklistTotal ? 'Checklist completa' : `Checklist ${r.checklistDone}/${r.checklistTotal}`;
   const volLabel = r.volCount > 0 ? `${r.volCount} voluntario${r.volCount === 1 ? '' : 's'}` : 'Sin voluntarios';
-  return `<span class="vk-event-recap"><span class="vk-recap-pill">${svgIcon('timer')} ${esc(r.swLabel)}</span><span class="vk-recap-pill${pendingClass}">${svgIcon('flag')} ${esc(r.arrivalsLabel)}</span><span class="vk-recap-pill${volClass}">${svgIcon('users')} ${esc(volLabel)}</span><span class="vk-recap-pill${checklistClass}">${svgIcon('checkCircle')} ${esc(checklistLabel)}</span></span>`;
+  const _submitted = (typeof isDraftSubmitted === 'function') ? isDraftSubmitted(d) : !!d.lastSyncedAt;
+  const _statusPill = d.publishedAt
+    ? '<span class="vk-recap-pill is-ok">Publicado</span>'
+    : (_submitted ? '<span class="vk-recap-pill is-warn">Pendiente de aprobación</span>' : '<span class="vk-recap-pill">Borrador</span>');
+  return `<span class="vk-event-recap">${_statusPill}<span class="vk-recap-pill">${svgIcon('timer')} ${esc(r.swLabel)}</span><span class="vk-recap-pill${pendingClass}">${svgIcon('flag')} ${esc(r.arrivalsLabel)}</span><span class="vk-recap-pill${volClass}">${svgIcon('users')} ${esc(volLabel)}</span><span class="vk-recap-pill${checklistClass}">${svgIcon('checkCircle')} ${esc(checklistLabel)}</span></span>`;
 }
 function syncGoAssignButton() {
   const btn = $('sw-go-assign');
