@@ -9135,6 +9135,15 @@ function bindField() {
   $('publish-submit-review')?.addEventListener('click', async () => {
     const msg = $('publish-msg');
     const btn = $('publish-submit-review');
+    // Stop the stopwatch when submitting for review.
+    if (swStart) {
+      swElapsed += Date.now() - swStart;
+      swStart = 0;
+      if (swTimer) { clearInterval(swTimer); swTimer = null; }
+      const startBtn = $('sw-start'); if (startBtn) startBtn.textContent = 'Continuar';
+      syncStopwatchUi();
+      toast('Aviso: se ha parado el cronómetro al enviar para revisión.');
+    }
     const d = loadDraft();
     if (isDraftCaptureBlocked(d)) { if (msg) msg.textContent = 'Este borrador ya está enviado/publicado.'; return; }
     const pkg = buildPublishPackage();
