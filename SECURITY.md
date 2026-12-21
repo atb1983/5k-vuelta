@@ -37,14 +37,14 @@ Current controls (see `docs/security-audit.md` for details):
 - CSRF/origin protection on `/api`; signed time-limited CSRF tokens.
 - Rate limits: IP-based buckets (shared Mongo store) plus per-account guards on password login, Google sign-in, and password reset.
 - Role-based authorization (public / runner / volunteer / director / admin).
-- CSP: `script-src` and `style-src-elem` have no `unsafe-inline`; HSTS (prod), nosniff, frame-ancestors, and other security headers.
+- CSP: `script-src` has no `unsafe-inline`; `style-src-elem` allows `unsafe-inline` (needed for Google sign-in); HSTS (prod), nosniff, frame-ancestors, and other security headers.
 - Turnstile required in production for register, forgot-password, and volunteer forms.
 - Minimum client version gate (rejects outdated clients with 426).
 - Google sign-in stores and matches `googleSub`; mismatched accounts are rejected.
 - Backups encrypted in CI; admin export strips password/reset hashes.
 
 Known limitations (accepted):
-- CSP allows `'unsafe-inline'` for inline `style=` attributes (`style-src-attr`) because 7 dynamic width/margin values cannot be static classes. Injected `<style>` tags are blocked.
+- CSP allows `'unsafe-inline'` in `style-src-elem` and `style-src-attr` (needed for Google sign-in and dynamic inline styles).
 - Per-account rate limits are in-memory (per instance); IP-based limits use the shared Mongo store.
 - Google account linking is by email plus stored `googleSub`; email verification is required before login.
 
