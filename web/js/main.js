@@ -5988,7 +5988,12 @@ function draftFromServerEvent(ev, courseSlug = '') {
 async function discardSubmittedDraft() {
   const d = loadDraft();
   const editionNumber = Number(d.editionNumber);
-  const courseSlug = String(d.courseSlug || adminCourseSlug() || '').trim().toLowerCase();
+  let courseSlug = String(d.courseSlug || '').trim().toLowerCase();
+  if (!courseSlug) {
+    const match = [...(Array.isArray(_adminPendingEventsCache) ? _adminPendingEventsCache : []), ...(Array.isArray(_adminDiscardedEventsCache) ? _adminDiscardedEventsCache : [])].find((ev) => Number(ev?.editionNumber) === editionNumber);
+    if (match) courseSlug = String(match.courseSlug || '').trim().toLowerCase();
+  }
+  if (!courseSlug) courseSlug = adminCourseSlug();
   if (!Number.isInteger(editionNumber) || editionNumber < 1) { toast('No hay edición para descartar.'); return false; }
   const expected = `DESCARTAR #${editionNumber}`;
   const dlg = await showAdminActionDialog({

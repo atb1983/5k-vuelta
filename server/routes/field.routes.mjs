@@ -374,7 +374,10 @@ export function createFieldRoutes(deps = {}) {
     const parsed = adminEventUpdateSchema.safeParse({ ...req.body, editionNumber });
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY', issues: parsed.error.issues?.slice(0, 20) });
     const courseSlug = String(parsed.data?.courseSlug || req.query?.courseSlug || req.body?.courseSlug || '').trim().toLowerCase();
-    if (courseSlug && !(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (courseSlug && !(await isValidCourseSlug(courseSlug))) {
+        const existing = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
+        if (!existing) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      }
     try {
       const ev = await eventsRepo.findByEditionNumber(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
@@ -558,7 +561,10 @@ export function createFieldRoutes(deps = {}) {
     const editionNumber = Number(req.params.editionNumber);
     if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
     const courseSlug = String(req.query?.courseSlug || req.body?.courseSlug || '').trim().toLowerCase();
-    if (courseSlug && !(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (courseSlug && !(await isValidCourseSlug(courseSlug))) {
+        const existing = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
+        if (!existing) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      }
     try {
       const ev = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
@@ -795,7 +801,10 @@ export function createFieldRoutes(deps = {}) {
       const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
       if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
       if (!courseSlug) return res.status(400).json({ ok: false, error: 'COURSE_REQUIRED' });
-      if (!(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      if (!(await isValidCourseSlug(courseSlug))) {
+        const existing = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
+        if (!existing) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      }
       const expected = `DESCARTAR #${editionNumber}`;
       const typed = String(req.body?.confirmation || '').trim().toUpperCase();
       if (typed !== expected) return res.status(400).json({ ok: false, error: 'CONFIRMATION_REQUIRED', expected });
@@ -834,7 +843,10 @@ export function createFieldRoutes(deps = {}) {
       const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
       if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
       if (!courseSlug) return res.status(400).json({ ok: false, error: 'COURSE_REQUIRED' });
-      if (!(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      if (!(await isValidCourseSlug(courseSlug))) {
+        const existing = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
+        if (!existing) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      }
       const ev = await eventsRepo.findByEditionNumber(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
       if (ev.status === 'published' || ev.status === 'corrected') return res.status(409).json({ ok: false, error: 'ALREADY_PUBLISHED' });
@@ -875,7 +887,10 @@ export function createFieldRoutes(deps = {}) {
       const editionNumber = Number(req.body?.editionNumber);
       let courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
       if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
-      if (courseSlug && !(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      if (courseSlug && !(await isValidCourseSlug(courseSlug))) {
+        const existing = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
+        if (!existing) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      }
       let ev = null;
       if (!courseSlug) {
         const matches = await eventsRepo.listPendingByEditionNumber(editionNumber);
@@ -942,7 +957,10 @@ export function createFieldRoutes(deps = {}) {
     const editionNumber = Number(req.body?.editionNumber);
     if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
     const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
-    if (courseSlug && !(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (courseSlug && !(await isValidCourseSlug(courseSlug))) {
+        const existing = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
+        if (!existing) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      }
     try {
       const ev = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
@@ -957,7 +975,10 @@ export function createFieldRoutes(deps = {}) {
     const editionNumber = Number(req.body?.editionNumber);
     if (!Number.isInteger(editionNumber) || editionNumber < 1) return res.status(400).json({ ok: false, error: 'INVALID_EDITION' });
     const courseSlug = String(req.body?.courseSlug || '').trim().toLowerCase();
-    if (courseSlug && !(await isValidCourseSlug(courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+    if (courseSlug && !(await isValidCourseSlug(courseSlug))) {
+        const existing = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
+        if (!existing) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
+      }
     try {
       const ev = await eventsRepo.findByEditionNumberLean(editionNumber, courseSlug);
       if (!ev) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
