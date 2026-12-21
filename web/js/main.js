@@ -10938,7 +10938,7 @@ function initPlanner() {
         </div>
         ${volunteerAssigned ? `<div class="vk-planner-volunteer-detail">
                   <p>Llega a la zona de salida unos 20-30 minutos antes del inicio. ¡Gracias por ayudar!</p>
-          <p class="vk-help">Si necesitas algo, ${volContactLine}.</p>
+          <p class="vk-help">Si necesitas algo, <span class="vk-vol-contact-slot"></span>.</p>
         </div>` : pendingVol ? `<div class="vk-planner-volunteer-detail vk-planner-volunteer-detail--pending">
           <div class="vk-planner-pending-main">
             <span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>
@@ -10949,7 +10949,7 @@ function initPlanner() {
           </div>
           <div class="vk-planner-pending-actions">
             <button type="button" class="vk-btn vk-btn--sm" data-planner-vol-cancel="${esc(viewIso)}">Cancelar solicitud</button>
-            <p class="vk-help">Si necesitas algo, ${volContactLine}.</p>
+            <p class="vk-help">Si necesitas algo, <span class="vk-vol-contact-slot"></span>.</p>
           </div>
         </div>` : ''}
         ${otherCourse ? `<p class="vk-planner-alert">En tu plan: <strong>${esc(otherCourseName)}</strong> este día. Solo puedes apuntarte a una quedada por día.</p>` : ''}
@@ -10967,6 +10967,25 @@ function initPlanner() {
       <p class="vk-help vk-planner-hint">Toca un sábado para ver los detalles. Desde ahí puedes apuntarte o quitar la fecha de tu agenda.</p>
       <div class="vk-planner-strip" role="group" aria-label="Próximos sábados">${chips}</div>
       ${detailHtml}`;
+    host.querySelectorAll('.vk-vol-contact-slot').forEach((slot) => {
+      const frag = document.createDocumentFragment();
+      if (volContact.contactEmail) {
+        frag.appendChild(document.createTextNode('contacta con el director de carrera: '));
+        const a = document.createElement('a');
+        a.href = volContact.contactHref;
+        a.textContent = volContact.contactEmail;
+        a.dataset.contactMailto = '1';
+        frag.appendChild(a);
+      } else {
+        frag.appendChild(document.createTextNode('contacta con la organización desde '));
+        const a = document.createElement('a');
+        a.href = '/contact';
+        a.textContent = 'la página de contacto';
+        a.dataset.contactMailto = '1';
+        frag.appendChild(a);
+      }
+      slot.replaceWith(frag);
+    });
   };
   let loadSeq = 0;
   const load = async () => {
