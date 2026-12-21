@@ -786,12 +786,27 @@ function renderHeaderCoursePicker(catalog = null, slug = currentCourseSlug()) {
       : [{ slug, name: headerCourseFallbackName(slug) }]);
   const active = list.find((c) => c.slug === slug) || list[0];
   const activeSlug = active?.slug || slug;
+  const single = list.length === 1;
+  const activeName = active?.name || headerCourseFallbackName(activeSlug);
   const options = list
     .map((c) => `<option value="${esc(c.slug)}"${c.slug === activeSlug ? ' selected' : ''}>${esc(c.name)}</option>`)
     .join('');
   if (select.innerHTML !== options) select.innerHTML = options;
   select.value = activeSlug;
-  return { activeSlug, name: active?.name || headerCourseFallbackName(activeSlug) };
+  select.hidden = single;
+  const label = $('header-course-select-label');
+  if (label) label.hidden = single;
+  const link = $('header-course-link');
+  if (link) {
+    link.hidden = !single;
+    if (single) {
+      link.href = `${courseBase()}/?courseSlug=${encodeURIComponent(activeSlug)}`;
+      link.setAttribute('aria-label', `Ir a la página del recorrido: ${activeName}`);
+    }
+  }
+  const linkName = $('header-course-link-name');
+  if (linkName) linkName.textContent = activeName;
+  return { activeSlug, name: activeName };
 }
 function setHeaderCourseStatus(state, message, courseName) {
   const host = $('header-course-picker');
@@ -808,11 +823,15 @@ function setHeaderCourseStatus(state, message, courseName) {
     select.title = tip;
     select.setAttribute('aria-label', `Elegir recorrido. ${tip}`);
   }
-  const dot = $('header-course-status-dot');
-  if (dot) {
+  const link = $('header-course-link');
+  if (link) {
+    link.title = tip;
+    link.setAttribute('aria-label', `Ir a la página del recorrido. ${tip}`);
+  }
+  host.querySelectorAll('.vk-header-course-dot').forEach((dot) => {
     dot.className = `vk-header-course-dot ${dotClass}`;
     dot.title = tip;
-  }
+  });
   const statusText = $('header-course-status-text');
   if (statusText) statusText.textContent = tip;
 }
@@ -857,7 +876,7 @@ function syncHeaderCoursePicker(authed) {
     host = document.createElement('div');
     host.id = 'header-course-picker';
     host.className = 'vk-header-course vk-user-only';
-    host.innerHTML = '<label class="vk-header-course-label" for="header-course-select"><span class="vk-header-course-dot is-normal" id="header-course-status-dot" aria-hidden="true"></span><span class="vk-sr-only">Recorrido</span><select id="header-course-select" class="vk-header-course-select" aria-label="Elegir recorrido" aria-describedby="header-course-status-text"></select></label><span class="vk-sr-only" id="header-course-status-text" role="status"></span>';
+    host.innerHTML = '<label class="vk-header-course-label" id="header-course-select-label" for="header-course-select"><span class="vk-header-course-dot is-normal" id="header-course-status-dot" aria-hidden="true"></span><span class="vk-sr-only">Recorrido</span><select id="header-course-select" class="vk-header-course-select" aria-label="Elegir recorrido" aria-describedby="header-course-status-text"></select></label><a class="vk-header-course-label vk-header-course-link" id="header-course-link" href="/course/" hidden><span class="vk-header-course-dot is-normal" aria-hidden="true"></span><span class="vk-sr-only">Recorrido</span><span id="header-course-link-name" class="vk-header-course-link-name"></span></a><span class="vk-sr-only" id="header-course-status-text" role="status"></span>';
     brand.insertAdjacentElement('afterend', host);
     host.addEventListener('change', (e) => {
       if (e.target?.id !== 'header-course-select') return;
@@ -1191,7 +1210,7 @@ async function loadHome() {
       if (heroLink) heroLink.href = `${courseBase(slug)}/`;
       nextEl.hidden = !ev;
       if (ev) {
-        nextEl.innerHTML = `<p class="vk-eyebrow"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1"/><path d="M17 6h3a2 2 0 0 1-2 4h-1"/></svg>Última edición</p><h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1"/><path d="M17 6h3a2 2 0 0 1-2 4h-1"/></svg></span><a href="${courseResultsBase(evSlug)}/${String(ev.date).slice(0,10)}/">Edición #${ev.editionNumber}</a></h2><p class="vk-help">${esc(evCourseName)} · ${fmtDate(ev.date)} · ${ev.finishersCount} llegadas · <a href="${courseResultsBase(evSlug)}/${String(ev.date).slice(0,10)}/">Ver resultados</a></p>`;
+        nextEl.innerHTML = `<h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1"/><path d="M17 6h3a2 2 0 0 1-2 4h-1"/></svg></span><a href="${courseResultsBase(evSlug)}/${String(ev.date).slice(0,10)}/">Última edición</a></h2><p class="vk-help">Edición #${ev.editionNumber} · ${esc(evCourseName)} · ${fmtDate(ev.date)} · ${ev.finishersCount} llegadas · <a href="${courseResultsBase(evSlug)}/${String(ev.date).slice(0,10)}/">Ver resultados</a></p>`;
       } else {
         nextEl.innerHTML = '';
       }
@@ -10821,8 +10840,10 @@ function initPlanner() {
       .filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso) && iso >= todayIso);
     const extraPlanned = [...new Set([...planned, ...otherPlannedKeys, ...volunteerPendingKeys])].filter((iso) => !dates.includes(iso) && iso >= todayIso);
     const allChips = [...new Set([...dates, ...extraPlanned])].sort();
-    const nextIso = dates[0] || allChips[0] || '';
-    const viewIso = (selectedIso && allChips.includes(selectedIso)) ? selectedIso : nextIso;
+    const isNextBlocked = (iso) => state.doneDates.has(iso) || isBlockedState(effectiveStatus(iso)) || state.courseState?.state === 'cancelled';
+    const nextIso = allChips.find((iso) => !isNextBlocked(iso)) || dates[0] || allChips[0] || '';
+    const selectedValid = selectedIso && allChips.includes(selectedIso) && !state.doneDates.has(selectedIso);
+    const viewIso = selectedValid ? selectedIso : nextIso;
     const chips = allChips.map((iso) => {
       const d = new Date(`${iso}T12:00:00`);
       const st = effectiveStatus(iso);
@@ -10886,7 +10907,7 @@ function initPlanner() {
         ? `${flag || 'Aviso'}${st.message ? ` — ${st.message}` : '.'}`
         : '';
     const actionItems = [];
-    if (viewIso && !cancelled) {
+    if (viewIso && !cancelled && !state.doneDates.has(viewIso)) {
       const calendarCourse = otherCourse ? { name: otherCourseName, location: otherCourseName } : state.course;
       actionItems.push(`<a class="vk-btn vk-btn--sm" href="${esc(googleCalendarUrl(viewIso, calendarCourse))}" target="_blank" rel="noopener noreferrer">Google Calendar</a>`);
     }
@@ -10896,7 +10917,7 @@ function initPlanner() {
     const attendHtml = viewIso && !cancelled && !volunteer && !state.doneDates.has(viewIso) && state.courseState?.state !== 'cancelled'
       ? `<button type="button" class="vk-planner-attend${on ? ' is-checked' : ''}" role="checkbox" aria-checked="${on ? 'true' : 'false'}" data-planner-toggle="${viewIso}"${otherCourse ? ` title="Quitar de tu plan en ${esc(otherCourseName)}"` : ''}><span class="vk-planner-attend-box" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg></span><span>Me apunto a correr</span></button>`
       : '';
-    const volunteerLinkHtml = viewIso && !cancelled && !volunteer && !on && !otherCourse
+    const volunteerLinkHtml = viewIso && !cancelled && !volunteer && !on && !otherCourse && !state.doneDates.has(viewIso)
       ? `<a class="vk-btn vk-btn--sm vk-planner-volunteer-link" href="/volunteer?date=${encodeURIComponent(viewIso)}#volunteer-request-section"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Quiero ayudar como voluntario</a>`
       : '';
     const volunteerAssignedActionsHtml = volunteerAssigned
@@ -11810,6 +11831,7 @@ async function initVolunteerRequest() {
   let mineNoteByDate = new Map();
   let statusByDate = new Map();
   let conflictsByDate = new Map();
+  let doneDates = new Set();
   const myId = String(currentUser?.runnerId || '').trim().toLowerCase();
 
   async function loadData() {
@@ -11820,6 +11842,7 @@ async function initVolunteerRequest() {
     mineNoteByDate = new Map();
     statusByDate = new Map();
     conflictsByDate = new Map();
+    doneDates = new Set();
     clearFetchJsonCache('/api/5k-verde/volunteer-requests/mine');
     clearFetchJsonCache('/api/5k-verde/volunteer-roster');
     try {
@@ -11836,6 +11859,11 @@ async function initVolunteerRequest() {
           myRoleByDate.set(key, String(myVol.role || '').trim());
         }
       }
+    } catch {}
+    try {
+      const resultsData = await fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(currentCourseSlug())}`);
+      const rows = Array.isArray(resultsData?.results) ? resultsData.results : [];
+      doneDates = new Set(rows.map((r) => String(r?.date || '').slice(0, 10)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)));
     } catch {}
     try {
       const mine = await fetchJson(`/api/5k-verde/volunteer-requests/mine?courseSlug=${encodeURIComponent(currentCourseSlug())}`, { credentials: 'same-origin' });
@@ -11887,15 +11915,19 @@ async function initVolunteerRequest() {
       const conflictVolunteer = conflictType === 'volunteer';
       const conflictVolunteerRequest = conflictType === 'volunteer_request';
       const blocked = Boolean(conflictType);
-      const isSelected = selected.has(d) && !blocked && !cancelled;
+      const isDone = doneDates.has(d);
+      const isSelected = selected.has(d) && !blocked && !cancelled && !isDone;
       const flags = [];
-      if (running) flags.push('Corriendo');
-      else if (assigned) flags.push('Asignado');
-      else if (conflictVolunteer) flags.push('Voluntario');
-      else if (mine === 'accepted') flags.push('Retirada');
-      else if (mine === 'pending' || conflictVolunteerRequest) flags.push('Pendiente');
-      else if (mine === 'declined') flags.push('Rechazada');
-      flags.push(`${count} vol.`);
+      if (isDone) flags.push('Realizada');
+      else {
+        if (running) flags.push('Corriendo');
+        else if (assigned) flags.push('Asignado');
+        else if (conflictVolunteer) flags.push('Voluntario');
+        else if (mine === 'accepted') flags.push('Retirada');
+        else if (mine === 'pending' || conflictVolunteerRequest) flags.push('Pendiente');
+        else if (mine === 'declined') flags.push('Rechazada');
+        flags.push(`${count} vol.`);
+      }
       const removed = !assigned && mine === 'accepted' && !blocked;
       const isPending = !assigned && mine === 'pending' && !blocked;
       const isDeclined = !assigned && mine === 'declined' && !blocked;
@@ -11906,7 +11938,7 @@ async function initVolunteerRequest() {
           : conflictVolunteerRequest
             ? 'Ese día ya tienes una solicitud de voluntariado en otro recorrido.'
             : '';
-      return `<button type="button" class="vk-planner-chip${isSelected ? ' is-active' : ''}${assigned ? ' is-confirmed' : ''}${removed ? ' is-warning' : ''}${isPending ? ' is-pending' : ''}${isDeclined ? ' is-warning' : ''}${blocked ? ' is-blocked' : ''}" data-vol-request-date="${esc(d)}" aria-pressed="${isSelected ? 'true' : 'false'}"${blocked || cancelled ? ` disabled aria-disabled="true" title="${esc(cancelled ? (dateState.message || flag || 'Cancelada') : conflictTitle)}"` : ''}>
+      return `<button type="button" class="vk-planner-chip${isSelected ? ' is-active' : ''}${assigned ? ' is-confirmed' : ''}${removed ? ' is-warning' : ''}${isPending ? ' is-pending' : ''}${isDeclined ? ' is-warning' : ''}${blocked || isDone ? ' is-blocked' : ''}${isDone ? ' is-done' : ''}" data-vol-request-date="${esc(d)}" aria-pressed="${isSelected ? 'true' : 'false'}"${blocked || cancelled || isDone ? ` disabled aria-disabled="true" title="${esc(isDone ? 'Esta quedada ya se ha realizado' : cancelled ? (dateState.message || flag || 'Cancelada') : conflictTitle)}"` : ''}>
         <span class="vk-planner-day">${esc(wd)}</span>
         <span class="vk-planner-num">${dt.getDate()}</span>
         <span class="vk-planner-mon">${esc(mon)}</span>
@@ -11925,10 +11957,11 @@ async function initVolunteerRequest() {
               const label = r.assigned ? 'Asignado' : (r.mine === 'accepted' ? 'Eliminada por el equipo' : r.mine === 'declined' ? 'Rechazada' : 'Pendiente');
               const badgeClass = r.assigned ? '' : (r.mine === 'accepted' ? ' vk-badge--warning' : r.mine === 'declined' ? ' vk-badge--danger' : r.mine === 'pending' ? ' vk-badge--pending' : '');
               const canCancel = !!r.mine && r.mine !== 'accepted' && !r.assigned;
-              const needsContact = r.mine === 'accepted' || r.assigned;
+              const isRemoved = !r.assigned && r.mine === 'accepted';
+              const needsContact = !!r.assigned || isRemoved;
               const contactEmail = String(window.__vkContactEmail || '').trim();
               const contactHref = contactEmail ? `mailto:${encodeURIComponent(contactEmail)}` : '/contact';
-              const contact = needsContact ? `<span class="vk-help">¿No puedes venir?</span> <a class="vk-btn vk-btn--sm" data-contact-mailto="1" href="${esc(contactHref)}">Contactar con la organización</a>` : '';
+              const contact = needsContact ? `<span class="vk-help">${isRemoved ? '¿Tienes dudas?' : '¿No puedes venir?'}</span> <a class="vk-btn vk-btn--sm" data-contact-mailto="1" href="${esc(contactHref)}">Contactar con la organización</a>` : '';
               const note = r.reviewNote ? `<span class="vk-volunteer-status-note">— ${esc(r.reviewNote)}</span>` : '';
               const rowState = r.assigned ? ' is-assigned' : (r.mine === 'accepted' ? ' is-removed' : r.mine === 'declined' ? ' is-declined' : r.mine === 'pending' ? ' is-pending' : '');
               if (r.assigned) {
@@ -11945,11 +11978,17 @@ async function initVolunteerRequest() {
         : '';
     }
     const submitBtn = form.querySelector('button[type="submit"]');
-    if (submitBtn) submitBtn.disabled = selected.size === 0;
+    if (submitBtn) {
+      submitBtn.disabled = selected.size === 0;
+      submitBtn.textContent = selected.size ? `Enviar solicitud (${selected.size})` : 'Enviar solicitud';
+    }
   }
 
   await loadData();
-  for (const d of [...selected]) if (conflictsByDate.has(d)) selected.delete(d);
+  for (const d of [...selected]) {
+    const st = statusByDate.get(d) || statusByDate.get('__course__') || { state: 'normal' };
+    if (conflictsByDate.has(d) || doneDates.has(d) || st.state === 'cancelled') selected.delete(d);
+  }
   render();
 
   datesHost.addEventListener('click', (e) => {
@@ -11957,7 +11996,7 @@ async function initVolunteerRequest() {
     if (!btn) return;
     const d = String(btn.getAttribute('data-vol-request-date') || '');
     if (!d) return;
-    if (conflictsByDate.has(d)) return;
+    if (conflictsByDate.has(d) || doneDates.has(d)) return;
     // allow toggling selection; assigned/pending are still selectable to re-request/change? keep simple: toggle
     if (selected.has(d)) selected.delete(d); else selected.add(d);
     render();
