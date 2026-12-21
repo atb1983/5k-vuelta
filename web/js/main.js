@@ -11158,14 +11158,30 @@ async function initWebPush() {
   const statusEl = $('web-push-status');
   const btn = $('web-push-enable');
   const setStatus = (text) => { if (statusEl) statusEl.textContent = text || ''; };
-  if (btn) btn.addEventListener('click', async () => {
-    if (!('Notification' in window)) return;
-    if (Notification.permission === 'default') {
-      try { await Notification.requestPermission(); } catch {}
+  if (btn) {
+    btn.hidden = false;
+    const markGranted = () => { btn.textContent = 'Notificaciones activadas'; btn.disabled = true; };
+    const markDenied = () => { btn.hidden = true; setStatus('Las notificaciones están bloqueadas en este navegador. Actívalas en los ajustes del sitio.'); };
+    btn.addEventListener('click', async () => {
+      if (!('Notification' in window)) return;
+      if (Notification.permission === 'default') {
+        try { await Notification.requestPermission(); } catch {}
+      }
+      if (Notification.permission === 'denied') { markDenied(); return; }
+      const ok = await subscribeWebPush(publicKey, setStatus);
+      if (ok) markGranted();
+    });
+    if (Notification.permission === 'granted') {
+      btn.textContent = 'Activando…';
+      btn.disabled = true;
+      void subscribeWebPush(publicKey, setStatus).then((ok) => {
+        if (ok) markGranted();
+        else { btn.textContent = 'Activar notificaciones en este navegador'; btn.disabled = false; }
+      });
+    } else if (Notification.permission === 'denied') {
+      markDenied();
     }
-    await subscribeWebPush(publicKey, setStatus);
-  });
-  if (Notification.permission === 'granted') void subscribeWebPush(publicKey, setStatus);
+  }
 }
 try { void initWebPush(); } catch {}
 
@@ -11219,9 +11235,13 @@ async function initPushPreferences() {
   const toggle = $('push-pref-toggle');
   if (!toggle) return;
   const statusEl = $('push-pref-status');
+  const webPushRow = $('web-push-row');
   try {
     const data = await fetchJson('/api/5k-verde/me', { credentials: 'same-origin' }).catch(() => null);
-    if (data?.user) toggle.checked = !data.user.pushNotificationsDisabled;
+    if (data?.user) {
+      toggle.checked = !data.user.pushNotificationsDisabled;
+      if (webPushRow) webPushRow.hidden = !!data.user.pushNotificationsDisabled;
+    }
   } catch { /* keep default */ }
   toggle.addEventListener('change', async () => {
     const enabled = !!toggle.checked;
@@ -11237,6 +11257,7 @@ async function initPushPreferences() {
       if (!res.ok) throw new Error('NOTIFICATION_PREFS_FAILED');
       if (statusEl) statusEl.textContent = enabled ? 'Notificaciones push activadas.' : 'Notificaciones push desactivadas.';
       toast(enabled ? 'Notificaciones activadas.' : 'Notificaciones desactivadas.');
+      if (webPushRow) webPushRow.hidden = !enabled;
       try { if (currentUser) currentUser.pushNotificationsDisabled = !enabled; } catch {}
     } catch {
       toggle.checked = !enabled;

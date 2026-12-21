@@ -5740,6 +5740,17 @@ html:not([data-theme]) .vk-card, html:not([data-theme]) .vk-auth-card { backgrou
   to { transform: rotate(360deg); }
 }
 
+/* Profile: Seguridad tab */
+.vk-security-grid { display: grid; gap: 1rem; }
+@media (min-width: 1000px) {
+  .vk-security-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+}
+.vk-security-panel { min-width: 0; padding: .9rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+.vk-security-panel .vk-section-title { margin-top: 0; }
+.vk-security-panel .vk-help { margin: 0 0 .5rem; }
+.vk-security-panel .vk-form { max-width: 100%; }
+.vk-push-toggle { margin: .25rem 0 .4rem; }
+
 /* Post-login web push prompt */
 .vk-push-prompt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem 1rem; margin-bottom: 1rem; padding: .85rem 1rem; }
 .vk-push-prompt-text { min-width: 0; }
