@@ -5521,7 +5521,8 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-planner-detail .vk-planner-plan-info { gap: .15rem; }
 .vk-planner-detail .vk-planner-plan-title { margin: 0; font-size: 1.05rem; font-weight: 800; text-transform: none; letter-spacing: 0; color: var(--text); }
 .vk-planner-detail .vk-planner-alert { margin: 0; }
-.vk-planner-volunteer-detail { display: grid; gap: .35rem; font-size: .9rem; line-height: 1.45; }
+.vk-planner-volunteer-detail { display: grid; gap: .35rem; font-size: .9rem; line-height: 1.45; padding-left: .75rem; border-left: 3px solid var(--sky, #2563eb); }
+.vk-planner-choice.is-volunteer { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid var(--line); }
 .vk-planner-volunteer-detail p { margin: 0; }
 .vk-planner-vol-role { display: flex; align-items: center; gap: .45rem; }
 .vk-planner-vol-role .vk-icon-badge { width: 1.55rem; height: 1.55rem; flex: 0 0 auto; }
