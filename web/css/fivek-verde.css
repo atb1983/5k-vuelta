@@ -5524,47 +5524,51 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 }
 
 /* Global page loader (all pages) */
-body:not(.vk-loaded)::before {
+body::before {
   content: '';
   position: fixed;
   inset: 0;
   z-index: 9999;
   background: var(--bg, #f6f8f6);
+  opacity: 1;
+  visibility: visible;
   pointer-events: all;
+  transition: opacity .35s ease, visibility .35s ease;
 }
-body:not(.vk-loaded)::after {
-  content: 'Cargando…';
+body.vk-loaded::before {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+body::after {
+  content: '';
   position: fixed;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
   z-index: 10000;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: .75rem;
-  padding: 1rem 1.25rem;
-  border-radius: 12px;
-  background: var(--surface, #fff);
-  color: var(--muted, #5a6b5e);
-  font-size: .9rem;
-  box-shadow: 0 8px 24px rgba(0,0,0,.08);
-}
-body:not(.vk-loaded)::after {
-  content: '';
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   border: 3px solid var(--line, #d6ddd6);
   border-top-color: var(--accent, #1f7a45);
   border-radius: 50%;
-  animation: vk-page-loader-spin 1s linear infinite;
-  padding: 0;
+  animation: vk-global-loader-spin .8s linear infinite;
   background: transparent;
-  box-shadow: none;
-  color: transparent;
-  font-size: 0;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .35s ease, visibility .35s ease;
 }
-/* text label via separate? keep simple: spinner only */
+body.vk-loaded::after {
+  opacity: 0;
+  visibility: hidden;
+  animation: none;
+}
+@keyframes vk-page-loader-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes vk-global-loader-spin {
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
 
 /* Print: export results only */
 @media print {
