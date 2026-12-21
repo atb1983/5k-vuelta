@@ -51,7 +51,7 @@ Date: 2026-12-20
 - Run integration tests with a real MongoDB instance.
 - Review backup export PII handling before sharing backups externally.
 - Verify the CSP in a real browser/device after each new external integration (Turnstile, tiles, wallet links).
-- Email verification tokens are now generated and emailed on registration; `/api/5k-verde/auth/verify-email` verifies them. Enforcement of verified status before login is not yet active (backward compat).
+- Email verification tokens are generated and emailed on registration; `/api/5k-verde/auth/verify-email` verifies them. Login is blocked until verified for accounts with a pending token (legacy accounts treated as verified).
 - Per-account rate limits are active for password login, Google sign-in, and password reset.
 - CSP `script-src` no longer allows `'unsafe-inline'`; inline theme/init and print scripts were externalized.
 - CSP splits styles: `style-src-elem` is `'self'` only (no injected `<style>` tags); `style-src-attr 'unsafe-inline'` remains for inline `style=` attributes (widespread in the UI).

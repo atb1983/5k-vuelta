@@ -41,7 +41,7 @@ Current controls (see `docs/security-audit.md` for details):
 - Backups encrypted in CI; admin export strips password/reset hashes.
 
 Known limitations:
-- Registration does not verify email ownership yet (account pre-hijacking risk).
+- Registration verifies email ownership via a token; login is blocked until verified (legacy accounts without a pending token are treated as verified).
 - CSP uses `'unsafe-inline'` for scripts/styles.
 - Rate limits are per-IP; distributed abuse possible.
 - Google account linking is by email plus stored `googleSub`.

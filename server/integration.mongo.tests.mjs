@@ -9,6 +9,7 @@ import { eventsRepo } from './repositories/events.repo.mjs';
 import { auditRepo } from './repositories/audit.repo.mjs';
 import {
   registerUser,
+  verifyEmailToken,
   authenticateUser,
   createPasswordResetToken,
   resetPasswordWithToken,
@@ -46,6 +47,7 @@ test.after(async () => {
 test('auth registration, login and one-time password reset work with MongoDB', { skip }, async () => {
   const created = await registerUser({ email: 'int@example.com', password: 'password123' });
   assert.match(created.runnerId, /^V\d+$/);
+  if (created.verificationToken) await verifyEmailToken(created.verificationToken);
   assert.equal((await authenticateUser({ email: 'int@example.com', password: 'password123' }))?.runnerId, created.runnerId);
   assert.equal(await authenticateUser({ email: 'int@example.com', password: 'wrongpass1' }), null);
 
@@ -64,6 +66,7 @@ test('auth registration, login and one-time password reset work with MongoDB', {
 
 test('sync idempotency, conflicts and admin overwrite work with MongoDB', { skip }, async () => {
   const runner = await registerUser({ email: 'sync@example.com', password: 'password123' });
+  if (runner.verificationToken) await verifyEmailToken(runner.verificationToken);
   const payload = {
     draftId: 'int-draft-1',
     editionNumber: 9001,

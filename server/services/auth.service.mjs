@@ -128,6 +128,12 @@ export async function authenticateUser({ email, password }) {
   if (!user) return null;
   const ok = await bcrypt.compare(String(password), String(user.passwordHash || ''));
   if (!ok) return null;
+  // Require email verification for accounts that have a pending verification token.
+  if (user.emailVerificationTokenHash) {
+    const err = new Error('EMAIL_NOT_VERIFIED');
+    err.code = 'EMAIL_NOT_VERIFIED';
+    throw err;
+  }
   return typeof user.toObject === 'function' ? user.toObject() : user;
 }
 

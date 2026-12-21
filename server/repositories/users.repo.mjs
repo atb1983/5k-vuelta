@@ -12,7 +12,7 @@ export function createUsersRepo(Model = FiveKVerdeUser) {
       ).lean();
     },
     findByNormalizedRunnerIdWithPassword(normalizedRunnerId) {
-      return Model.findOne({ normalizedRunnerId }).select('+passwordHash');
+      return Model.findOne({ normalizedRunnerId }).select('+passwordHash +emailVerificationTokenHash');
     },
     findByEmail(email) {
       const normalized = String(email || '').trim().toLowerCase();
@@ -32,7 +32,7 @@ export function createUsersRepo(Model = FiveKVerdeUser) {
     findByEmailWithPassword(email) {
       const normalized = String(email || '').trim().toLowerCase();
       if (!normalized) return Promise.resolve(null);
-      return Model.findOne({ email: normalized }).select('+passwordHash');
+      return Model.findOne({ email: normalized }).select('+passwordHash +emailVerificationTokenHash');
     },
     async createUser(data) {
       const doc = await Model.create(data);

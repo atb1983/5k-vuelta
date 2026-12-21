@@ -163,9 +163,14 @@ export function createAuthRoutes(deps = {}) {
       res.cookie(COOKIE, sessionPayload(user, env), cookieOptions(env));
       return res.json({ ok: true, user: publicUser(user) });
     } catch (err) {
-      if (String(err?.message) === 'JWT_SECRET_MISSING') {
+      const code = String(err?.message || '');
+      if (code === 'JWT_SECRET_MISSING') {
         logFiveKEvent('auth.login_failed', { code: 'AUTH_CONFIG_ERROR' });
         return res.status(500).json({ ok: false, error: 'AUTH_CONFIG_ERROR' });
+      }
+      if (code === 'EMAIL_NOT_VERIFIED') {
+        logFiveKEvent('auth.login_rejected', { code: 'EMAIL_NOT_VERIFIED' });
+        return res.status(403).json({ ok: false, error: 'EMAIL_NOT_VERIFIED' });
       }
       logFiveKEvent('auth.login_failed', { code: 'LOGIN_FAILED' });
       return res.status(500).json({ ok: false, error: 'LOGIN_FAILED' });
