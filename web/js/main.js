@@ -7340,7 +7340,15 @@ function syncStopwatchUi() {
         prev = f.timeSeconds || prev;
         return `<tr class="${isUnassigned ? 'is-unassigned' : ''}"><td>#${pos}</td><td>${esc(id)}</td><td class="vk-sw-arrival-time">${esc(t)}</td><td class="vk-sw-arrival-split">+${esc(swFormat(split * 1000))}</td></tr>`;
       }).join('');
-      miniArr.innerHTML = `<table class="vk-sw-arrivals-table"><tbody>${rows}</tbody></table>`;
+      const collapsed = (localStorage.getItem('fkv_timer_arrivals_collapsed') === '1');
+      miniArr.innerHTML = `<details class="vk-sw-arrivals-details" ${collapsed ? '' : 'open'}>
+        <summary class="vk-sw-arrivals-summary">Llegadas (${total})</summary>
+        <table class="vk-sw-arrivals-table"><tbody>${rows}</tbody></table>
+      </details>`;
+      const det = miniArr.querySelector('details');
+      if (det) det.addEventListener('toggle', () => {
+        try { localStorage.setItem('fkv_timer_arrivals_collapsed', det.open ? '0' : '1'); } catch {}
+      });
     }
   }
   const canLap = !!(swStart || swElapsed > 0);
