@@ -10993,9 +10993,7 @@ function initPlanner() {
       const calendarCourse = otherCourse ? { name: otherCourseName, location: otherCourseName } : state.course;
       actionItems.push(`<a class="vk-btn vk-btn--sm" href="${esc(googleCalendarUrl(viewIso, calendarCourse))}" target="_blank" rel="noopener noreferrer">Google Calendar</a>`);
     }
-    const actionsMenuHtml = actionItems.length
-      ? `<details class="vk-planner-plan-menu"><summary class="vk-btn vk-btn--sm vk-planner-plan-menu-btn" aria-label="Opciones"><span class="vk-planner-ellipsis">…</span></summary><div class="vk-planner-plan-menu-panel">${actionItems.join('')}</div></details>`
-      : '';
+    const calendarHtml = actionItems.length ? actionItems.join('') : '';
     const attendHtml = viewIso && !cancelled && !volunteer && !state.doneDates.has(viewIso) && state.courseState?.state !== 'cancelled'
       ? `<button type="button" class="vk-planner-attend${on ? ' is-checked' : ''}" role="checkbox" aria-checked="${on ? 'true' : 'false'}" data-planner-toggle="${viewIso}"${otherCourse ? ` title="Quitar de tu plan en ${esc(otherCourseName)}"` : ''}><span class="vk-planner-attend-box" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg></span><span>Me apunto a correr</span></button>`
       : '';
@@ -11015,7 +11013,7 @@ function initPlanner() {
           </div>
           <div class="vk-planner-detail-tools">
             ${pendingVol ? '<span class="vk-badge vk-badge--pending">Pendiente</span>' : volunteerAssigned ? `<span class="vk-badge">Asignado · ${esc(volRole)}</span>` : ''}
-            ${actionsMenuHtml}
+            ${calendarHtml}
           </div>
         </div>
         ${volunteerAssigned ? `<div class="vk-planner-volunteer-detail">
@@ -11047,6 +11045,7 @@ function initPlanner() {
         ${planCount ? `<div class="vk-planner-head-actions"><span class="vk-badge vk-planner-count">${planCount} en tu plan</span></div>` : ''}
       </div>
       <p class="vk-help vk-planner-hint">Toca un sábado para ver los detalles. Desde ahí puedes apuntarte o quitar la fecha de tu agenda.</p>
+      <div class="vk-planner-legend" aria-hidden="true"><span class="vk-planner-legend-item vk-planner-legend-item--plan">En tu plan</span><span class="vk-planner-legend-item vk-planner-legend-item--volunteer">Voluntario</span></div>
       <div class="vk-planner-strip" role="group" aria-label="Próximos sábados">${chips}</div>
       ${detailHtml}`;
     host.querySelectorAll('.vk-vol-contact-slot').forEach((slot) => {
