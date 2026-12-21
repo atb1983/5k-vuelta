@@ -1267,30 +1267,32 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
   text-transform: uppercase;
   color: var(--brand-strong);
 }
-.vk-stepper { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.55rem; margin: 0.25rem 0 1rem; }
+.vk-stepper { display: flex; align-items: flex-start; justify-content: space-between; gap: 0; margin: 0.5rem 0 1.25rem; position: relative; padding: 0 .25rem; }
+.vk-stepper::before { content: ''; position: absolute; top: 1.05rem; left: 1.2rem; right: 1.2rem; height: 2px; background: var(--line); z-index: 0; }
 .vk-step {
   position: relative;
-  min-height: 44px;
+  z-index: 1;
+  flex: 1 1 0;
   min-width: 0;
-  padding: 0.7rem 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
+  padding: 0 .25rem;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: color 0.15s ease;
 }
 .vk-step:hover { border-color: var(--brand); }
 .vk-step-num {
   display: inline-grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
-  margin-bottom: 0.35rem;
+  width: 2.1rem;
+  height: 2.1rem;
+  margin: 0 auto 0.35rem;
   border-radius: 999px;
   background: var(--brand-soft);
   color: var(--brand-strong);
@@ -1891,7 +1893,8 @@ body.vk-dialog-open { overflow: hidden; }
   .vk-publish-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 800px) {
-  .vk-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vk-stepper { flex-wrap: wrap; gap: .5rem 0; }
+  .vk-step { flex: 1 1 45%; }
 }
 @media (max-width: 760px) {
   .vk-header { position: static; padding-inline: 1rem; }
@@ -2040,8 +2043,8 @@ body.vk-dialog-open { overflow: hidden; }
   .vk-draft-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 460px) {
-  .vk-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
-  .vk-step { padding: .6rem .55rem; }
+  .vk-stepper { flex-wrap: wrap; gap: .4rem 0; }
+  .vk-step { padding: .4rem .25rem; }
   .vk-step small { display: none; }
   .vk-publish-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
