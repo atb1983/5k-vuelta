@@ -12227,28 +12227,45 @@ async function loadAdminVolunteerRequests() {
       return;
     }
     if (card) card.hidden = false;
-    host.innerHTML = `<div class="vk-table-wrap"><table class="vk-table"><thead><tr><th>Fecha</th><th>Voluntario</th><th>Nota</th><th>Acciones</th></tr></thead><tbody>${items.map((r) => {
-      const email = String(r.email || '').trim();
+    const groups = new Map();
+    for (const r of items) {
       const runnerId = String(r.runnerId || '').trim();
-      const profileHref = runnerId ? `/parkrunner/${encodeURIComponent(runnerId)}/` : '';
       const displayName = r.displayName || runnerId || 'Voluntario';
+      const key = (runnerId || displayName).toLowerCase();
+      if (!groups.has(key)) groups.set(key, { runnerId, displayName, email: String(r.email || '').trim(), items: [] });
+      const g = groups.get(key);
+      g.items.push(r);
+      if (!g.email && r.email) g.email = String(r.email).trim();
+    }
+    const groupList = [...groups.values()].sort((a, b) => String(a.displayName || a.runnerId).localeCompare(String(b.displayName || b.runnerId), 'es'));
+    const rowsHtml = groupList.map((g) => {
+      const runnerId = g.runnerId;
+      const profileHref = runnerId ? `/parkrunner/${encodeURIComponent(runnerId)}/` : '';
       const nameHtml = profileHref
-        ? `<a href="${esc(profileHref)}" target="_blank" rel="noopener noreferrer">${esc(displayName)}</a>`
-        : esc(displayName);
-      const subject = encodeURIComponent(`5K La Vuelta Verde · Solicitud de voluntariado (${r.date || ''})`);
-      const body = encodeURIComponent(`Hola ${r.displayName || 'voluntario/a'},\n\nTe escribimos sobre tu solicitud para la quedada del ${r.date || ''}.\n\n`);
-      const mailto = email ? `mailto:${encodeURIComponent(email)}?subject=${subject}&body=${body}` : '';
-      return `<tr>
-      <td data-label="Fecha" data-sort-value="${esc(String(r.date || '').slice(0, 10))}">${esc(fmtDateWithWeekday(r.date))}</td>
-      <td data-label="Voluntario"><span class="vk-inline-id">${nameHtml}${runnerId && displayName !== runnerId ? ` <span class="vk-help">(${esc(runnerId)})</span>` : ''}</span></td>
-      <td data-label="Nota">${esc(r.note || '—')}</td>
-      <td data-label="Acciones"><div class="vk-actions vk-u-21">
-        <button class="vk-btn vk-btn--sm" type="button" data-vol-request-accept="${esc(r.id)}" data-vol-request-runnerid="${esc(runnerId)}" data-vol-request-date="${esc(r.date || '')}">Aceptar</button>
-        <button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-vol-request-decline="${esc(r.id)}" data-vol-request-name="${esc(r.displayName || r.runnerId || 'Voluntario')}" data-vol-request-date="${esc(r.date || '')}">Rechazar</button>
-        ${email ? `<a class="vk-btn vk-btn--sm" href="${esc(mailto)}">Contactar</a>` : ''}
-      </div></td>
-    </tr>`;
-    }).join('')}</tbody></table></div>`;
+        ? `<a href="${esc(profileHref)}" target="_blank" rel="noopener noreferrer">${esc(g.displayName)}</a>`
+        : esc(g.displayName);
+      const header = `<tr class="vk-vol-request-group"><td colspan="3"><strong>${nameHtml}</strong>${runnerId && g.displayName !== runnerId ? ` <span class="vk-help">(${esc(runnerId)})</span>` : ''}</td></tr>`;
+      const itemRows = g.items
+        .slice()
+        .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))
+        .map((r) => {
+          const email = String(r.email || g.email || '').trim();
+          const subject = encodeURIComponent(`5K La Vuelta Verde · Solicitud de voluntariado (${r.date || ''})`);
+          const body = encodeURIComponent(`Hola ${r.displayName || 'voluntario/a'},\n\nTe escribimos sobre tu solicitud para la quedada del ${r.date || ''}.\n\n`);
+          const mailto = email ? `mailto:${encodeURIComponent(email)}?subject=${subject}&body=${body}` : '';
+          return `<tr>
+          <td data-label="Fecha" data-sort-value="${esc(String(r.date || '').slice(0, 10))}">${esc(fmtDateWithWeekday(r.date))}</td>
+          <td data-label="Nota">${esc(r.note || '—')}</td>
+          <td data-label="Acciones"><div class="vk-actions vk-u-21">
+            <button class="vk-btn vk-btn--sm" type="button" data-vol-request-accept="${esc(r.id)}" data-vol-request-runnerid="${esc(runnerId)}" data-vol-request-date="${esc(r.date || '')}">Aceptar</button>
+            <button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-vol-request-decline="${esc(r.id)}" data-vol-request-name="${esc(r.displayName || r.runnerId || 'Voluntario')}" data-vol-request-date="${esc(r.date || '')}">Rechazar</button>
+            ${email ? `<a class="vk-btn vk-btn--sm" href="${esc(mailto)}">Contactar</a>` : ''}
+          </div></td>
+        </tr>`;
+        }).join('');
+      return header + itemRows;
+    }).join('');
+    host.innerHTML = `<div class="vk-table-wrap"><table class="vk-table"><thead><tr><th>Fecha</th><th>Nota</th><th>Acciones</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
     host.querySelectorAll('[data-vol-request-accept],[data-vol-request-decline]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = btn.dataset.volRequestAccept || btn.dataset.volRequestDecline;
