@@ -6782,7 +6782,7 @@ async function prefillDraftVolunteersFromRoster(d) {
         return xk && xk === key;
       });
       if (exists) continue;
-      list.push({ runnerId, name, role: formatVolunteerRoles(v?.role || 'Voluntario') });
+      list.push({ runnerId, name, role: formatVolunteerRoles(v?.role || 'Voluntario'), addedAt: Date.now() });
       changed = true;
     }
     if (changed) {
@@ -6826,6 +6826,8 @@ function renderPublishVolunteers() {
   const opRaw = [getVolunteerId(), sessionVolunteerId()].filter(Boolean);
   const operatorIds = new Set(opRaw.map((s) => String(s).toLowerCase()));
   const vols = mergeOperatorVolunteer(draftVols);
+  // Order volunteers by the date they were added (oldest first).
+  const _ordered = vols.map((v, i) => ({ v, i })).sort((a, b) => (Number(a.v?.addedAt) || a.i) - (Number(b.v?.addedAt) || b.i)).map((x) => x.v);
   // Defensive: ensure current operator appears even if merge missed it.
   for (const opId of opRaw) {
     const k = String(opId).trim().toLowerCase();
@@ -6841,7 +6843,7 @@ function renderPublishVolunteers() {
     list.innerHTML = '<p class="vk-help">Sin voluntarios todavía. Añade el primero con su QR.</p>';
     return;
   }
-  list.innerHTML = vols.map((v) => {
+  list.innerHTML = _ordered.map((v) => {
     const id = String(v.runnerId || '').trim();
     const name = String(v.name || '').trim();
     const key = id || `name:${name.toLowerCase()}`;
@@ -6938,7 +6940,7 @@ function addVolunteerId(rawId, { fromQr = false, role: roleArg = '' } = {}) {
     if (msg) msg.textContent = `${runnerId || name} ya está en la lista.`;
     return false;
   }
-  list.push({ runnerId, name, role });
+  list.push({ runnerId, name, role, addedAt: Date.now() });
   d.volunteers = list;
   d.volunteersCount = Math.max(Number(d.volunteersCount) || 0, mergeOperatorVolunteer(list).length);
   saveDraft(d);
@@ -7173,17 +7175,18 @@ function mergeOperatorVolunteer(list) {
     const name = String(v?.name || '').trim();
     if (!runnerId && !name) continue;
     const role = formatVolunteerRoles(v?.role || 'Voluntario');
+    const addedAt = v?.addedAt;
     const key = runnerId ? runnerId.toLowerCase() : `name:${name.toLowerCase()}`;
     const i = arr.findIndex((x) => (x.runnerId ? x.runnerId.toLowerCase() : `name:${String(x.name||'').toLowerCase()}`) === key);
-    if (i >= 0) { if (!arr[i].role) arr[i].role = role; if (!arr[i].name && name) arr[i].name = name; }
-    else arr.push({ runnerId, name, role });
+    if (i >= 0) { if (!arr[i].role) arr[i].role = role; if (!arr[i].name && name) arr[i].name = name; if (arr[i].addedAt == null && addedAt != null) arr[i].addedAt = addedAt; }
+    else arr.push({ runnerId, name, role, addedAt });
   }
   const add = (runnerId, role) => {
     const id = String(runnerId || '').trim();
     if (!id) return;
     const i = arr.findIndex((v) => String(v.runnerId || '').toLowerCase() === id.toLowerCase());
     if (i >= 0) { if (!arr[i].role) arr[i].role = formatVolunteerRoles(role); }
-    else arr.push({ runnerId: id, name: '', role: formatVolunteerRoles(role) });
+    else arr.push({ runnerId: id, name: '', role: formatVolunteerRoles(role), addedAt: Date.now() });
   };
   const storedRole = (() => { try { return localStorage.getItem(VOL_ROLE_KEY) || 'Voluntario'; } catch { return 'Voluntario'; } })();
   const localId = getVolunteerId();
