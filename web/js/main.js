@@ -3946,7 +3946,7 @@ async function loadEventStatusChoices() {
   try {
     const upcoming = upcomingSaturdays(8).map(isoDate);
     const [pubData, pendingRes, rosterData, attendanceData] = await Promise.all([
-      fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(course)}`),
+      fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(course)}`).catch(() => ({})),
       fetchAdminPending(course),
       fetchJson(`/api/5k-verde/admin/volunteer-roster?courseSlug=${encodeURIComponent(course)}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).catch(() => ({})),
       fetchJson(`/api/5k-verde/admin/attendance/counts?courseSlug=${encodeURIComponent(course)}&dates=${encodeURIComponent(upcoming.join(','))}`).catch(() => ({})),
@@ -9881,7 +9881,7 @@ function bindField() {
         await loadAdminSimEvents();
         await loadEventStatusHistory();
         await loadAdminNews();
-        void loadEventStatusChoices();
+        await loadEventStatusChoices();
         void loadEventStatusForDate(eventDate);
         void loadAdminCourseSummary(true);
         void loadAuditLogs();
