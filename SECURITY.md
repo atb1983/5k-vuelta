@@ -32,12 +32,15 @@ Please do not open a public issue for a security problem.
 
 Current controls (see `docs/security-audit.md` for details):
 - Passwords stored as bcrypt hashes; reset tokens hashed with expiry and single use.
+- Email verification required before login (legacy accounts without a pending token are treated as verified).
 - Session cookie is `httpOnly`, `SameSite=Lax`, `Secure` in production, 30 days.
 - CSRF/origin protection on `/api`; signed time-limited CSRF tokens.
-- Rate limits: IP-based buckets plus a per-account guard on password login.
+- Rate limits: IP-based buckets (shared Mongo store) plus per-account guards on password login, Google sign-in, and password reset.
 - Role-based authorization (public / runner / volunteer / director / admin).
-- CSP, HSTS (prod), nosniff, frame-ancestors, and other security headers.
+- CSP: `script-src` and `style-src-elem` have no `unsafe-inline`; HSTS (prod), nosniff, frame-ancestors, and other security headers.
 - Turnstile required in production for register, forgot-password, and volunteer forms.
+- Minimum client version gate (rejects outdated clients with 426).
+- Google sign-in stores and matches `googleSub`; mismatched accounts are rejected.
 - Backups encrypted in CI; admin export strips password/reset hashes.
 
 Known limitations (accepted):

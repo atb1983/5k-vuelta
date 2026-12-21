@@ -1,6 +1,6 @@
 # 5K Verde — Security audit (admin and user data)
 
-Date: 2026-12-20
+Date: 2026-12-21
 
 ## Admin, director and field access
 
@@ -31,7 +31,7 @@ Date: 2026-12-20
 ## Transport and browser headers
 
 - `server/middleware/security-headers.mjs` sets on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(self), geolocation=(self), microphone=()`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, a Content-Security-Policy, and HSTS in production (`max-age=15552000`).
-- CSP allows only self-hosted shell files, Leaflet tiles (Esri/OpenStreetMap), Cloudflare Turnstile, and the inline scripts/styles the static pages use (`'unsafe-inline'` in `script-src` and `style-src`). Also sets `worker-src 'self' blob:`, `manifest-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'self'`, `form-action 'self'`; production adds `upgrade-insecure-requests`.
+- CSP: `script-src` is `'self'` plus Cloudflare Turnstile and Google (no `unsafe-inline`); `style-src-elem` is `'self'` plus Google (no `unsafe-inline`); `style-src-attr 'unsafe-inline'` remains for a few dynamic inline styles. Also sets `worker-src 'self' blob:`, `manifest-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'self'`, `form-action 'self'`; production adds `upgrade-insecure-requests`.
 - Static file serving ignores dotfiles; `X-Powered-By` is disabled.
 - The Android APK serves the bundled shell locally (same remote origin) so the UI still renders during a cold start; API calls and cookies still go to the deployed server.
 
