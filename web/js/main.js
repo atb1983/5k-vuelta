@@ -154,7 +154,7 @@ function initMobileBottomNav() {
       document.getElementById('tab-field')?.click();
       if (n === 1) {
         const nd = (typeof loadDraft === 'function') ? loadDraft() : null;
-        if (nd && isDraftSubmitted(nd)) { toast('Evento enviado: los datos están bloqueados mientras espera aprobación.'); return; }
+        if (nd && isDraftSubmitted(nd)) { toast('Quedada enviada: los datos quedan bloqueados hasta que se apruebe.'); return; }
         if (nd) { nd.eventConfirmed = false; nd.editRequested = true; saveDraft(nd); renderDraft(); }
       } else if (n === 2) { renderPublishVolunteers(); setFieldSubTab('volunteers'); }
       else if (n === 3) setFieldSubTab('timer');
@@ -655,7 +655,7 @@ function statCardIcon(label) {
     '5ks completados': '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
     'mejor tiempo': '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/>',
     'mejor posición': '<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/>',
-    'mejor age grade': '<path d="M3 3v18h18"/><path d="M18 9l-5 5-4-4-3 3"/>',
+    'mejor grado de edad': '<path d="M3 3v18h18"/><path d="M18 9l-5 5-4-4-3 3"/>',
     'próximo hito': '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
     'hito': '<path d="M12 2l3 7 7 .6-5.3 4.6 1.6 6.8L12 17l-6.3 4 1.6-6.8L2 9.6 9 9z"/>',
     'ediciones': '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
@@ -981,7 +981,7 @@ async function fetchJson(url, opts) {
 }
 
 function courseStatusLabel(state) {
-  return state === 'cancelled' ? 'Cancelada' : state === 'warning' ? 'En curso con avisos' : state === 'ongoing' ? 'En curso' : 'Normal';
+  return state === 'cancelled' ? 'Cancelada' : state === 'warning' ? 'Normal con avisos' : state === 'ongoing' ? 'En curso' : 'Normal';
 }
 function courseStatusClass(state) {
   return state === 'cancelled' ? 'vk-status--cancelled' : state === 'warning' ? 'vk-status--warning' : state === 'ongoing' ? 'vk-status--ongoing' : '';
@@ -1006,11 +1006,11 @@ function renderHomeUpdates(host, posts, status, slug) {
   const stateText = state === 'cancelled'
     ? (status?.message || 'La próxima quedada está cancelada.')
     : state === 'ongoing'
-      ? (status?.message || 'La quedada está en curso ahora mismo.')
+      ? (status?.message || 'La quedada está en marcha ahora mismo.')
       : state === 'warning'
-        ? (status?.message || 'La quedada está en curso con avisos activos.')
-        : 'No hay avisos activos. El recorrido está en estado normal.';
-  const statusUpdated = status?.updatedAt ? `Actualizado ${fmtDate(status.updatedAt)}` : '';
+        ? (status?.message || 'La quedada tiene avisos activos.')
+        : 'No hay avisos. El recorrido está en estado normal.';
+  const statusUpdated = status?.updatedAt ? `Actualizado el ${fmtDate(status.updatedAt)}` : '';
   const latestPosts = unreadPosts.slice(0, 2);
   const newsTabCount = latestPosts.length > 1 ? ` · ${latestPosts.length}` : '';
   const postsHtml = latestPosts.length ? latestPosts.map((p) => {
@@ -1168,11 +1168,11 @@ async function loadHome() {
             : warning
               ? '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>'
               : '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>';
-          const eyebrow = cancelled ? 'Aviso importante' : warning ? 'En curso' : 'Ahora mismo';
-          const title = cancelled ? 'Quedada cancelada' : warning ? 'En curso con avisos' : 'Quedada en curso';
-          const fallback = cancelled ? 'La próxima quedada está cancelada.' : warning ? 'La quedada está en curso con avisos activos.' : 'La quedada está en curso ahora mismo.';
+          const eyebrow = cancelled ? 'Aviso importante' : warning ? 'Aviso' : 'Ahora mismo';
+          const title = cancelled ? 'Quedada cancelada' : warning ? 'Normal con avisos' : 'Quedada en curso';
+          const fallback = cancelled ? 'La próxima quedada está cancelada.' : warning ? 'La quedada tiene avisos activos.' : 'La quedada está en marcha ahora mismo.';
           const involved = cancelled && (readPlanner(slug).length > 0 || (window.__vkVolunteerAssignedDates && window.__vkVolunteerAssignedDates.size > 0) || (window.__vkVolunteerPendingDates && window.__vkVolunteerPendingDates.size > 0));
-          const extraWarn = involved ? `<p class="vk-help vk-u-53">Aviso: estabas apuntado como participante o voluntario en esta quedada. Revisa las noticias para más detalles.</p>` : '';
+          const extraWarn = involved ? `<p class="vk-help vk-u-53">Aviso: te habías apuntado a esta quedada como participante o voluntario. Revisa las noticias para más detalles.</p>` : '';
           homeStatus.hidden = false;
           homeStatus.setAttribute('role', 'status');
           homeStatus.className = `vk-card vk-status vk-home-status-banner ${courseStatusClass(st.state)}`;
@@ -1191,7 +1191,7 @@ async function loadHome() {
       if (heroLink) heroLink.href = `${courseBase(slug)}/`;
       nextEl.hidden = !ev;
       if (ev) {
-        nextEl.innerHTML = `<p class="vk-eyebrow"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1"/><path d="M17 6h3a2 2 0 0 1-2 4h-1"/></svg>Última edición</p><h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1"/><path d="M17 6h3a2 2 0 0 1-2 4h-1"/></svg></span><a href="${courseResultsBase(evSlug)}/${String(ev.date).slice(0,10)}/">Edición #${ev.editionNumber}</a></h2><p class="vk-help">${esc(evCourseName)} · ${fmtDate(ev.date)} · ${ev.finishersCount} finishers · <a href="${courseResultsBase(evSlug)}/${String(ev.date).slice(0,10)}/">Ver resultados</a></p>`;
+        nextEl.innerHTML = `<p class="vk-eyebrow"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1"/><path d="M17 6h3a2 2 0 0 1-2 4h-1"/></svg>Última edición</p><h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1"/><path d="M17 6h3a2 2 0 0 1-2 4h-1"/></svg></span><a href="${courseResultsBase(evSlug)}/${String(ev.date).slice(0,10)}/">Edición #${ev.editionNumber}</a></h2><p class="vk-help">${esc(evCourseName)} · ${fmtDate(ev.date)} · ${ev.finishersCount} llegadas · <a href="${courseResultsBase(evSlug)}/${String(ev.date).slice(0,10)}/">Ver resultados</a></p>`;
       } else {
         nextEl.innerHTML = '';
       }
@@ -1253,11 +1253,11 @@ async function loadNews() {
       } else if (st.state === 'warning') {
         statusEl.hidden = false;
         statusEl.className = 'vk-card vk-status vk-status--warning';
-        statusEl.innerHTML = `<h2>Quedada en curso con avisos</h2><p>${esc(st.message || 'La quedada está en curso con avisos activos.')}</p>`;
+        statusEl.innerHTML = `<h2>Quedada en curso con avisos</h2><p>${esc(st.message || 'La quedada está en marcha con avisos activos.')}</p>`;
       } else if (st.state === 'ongoing') {
         statusEl.hidden = false;
         statusEl.className = 'vk-card vk-status vk-status--ongoing';
-        statusEl.innerHTML = `<h2>Quedada en curso</h2><p>${esc(st.message || 'La quedada está en curso ahora mismo.')}</p>`;
+        statusEl.innerHTML = `<h2>Quedada en curso</h2><p>${esc(st.message || 'La quedada está en marcha ahora mismo.')}</p>`;
       } else {
         statusEl.hidden = true;
         statusEl.innerHTML = '';
@@ -1636,7 +1636,7 @@ async function loadRunner() {
         ['Voluntariados', r.volunteerCount ?? 0],
         ['Recorridos', r.totalLocations ?? 0],
         ['Mejor posición', r.bestPosition ?? '—'],
-        ['Mejor age grade', r.bestAgeGrade ? `${Number(r.bestAgeGrade).toFixed(2)}%` : '—'],
+        ['Mejor grado de edad', r.bestAgeGrade ? `${Number(r.bestAgeGrade).toFixed(2)}%` : '—'],
       ];
       summary.innerHTML = `${goals.length ? `<div class="vk-runner-goals">${goals.join('')}</div>` : ''}<div class="vk-runner-stats-grid">${stats.map(([k, v]) => statCard(k, v)).join('')}</div>`;
     }
@@ -1651,7 +1651,7 @@ async function loadRunner() {
       const courseHref = courseSlug ? `/course/?courseSlug=${encodeURIComponent(courseSlug)}` : '/course/';
       const eventHref = `/events/${encodeURIComponent(h.editionNumber)}`;
       const eventPb = h.isEventPB ? '<span class="vk-badge vk-badge--pb">Mejor en recorrido</span>' : '—';
-      return `<tr><td data-label="Fecha">${esc(fmtDate(h.date))}</td><td data-label="Evento"><a href="${eventHref}">#${h.editionNumber}</a></td><td data-label="Recorrido"><a href="${courseHref}">${esc(courseName)}</a></td><td data-label="Posición">${h.position ?? '—'}</td><td data-label="Tiempo">${fmtTime(h.timeSeconds)}</td><td data-label="Ritmo">${fmtPace(paceFallback)}</td><td data-label="Age Grade">${esc(ageText)}</td><td data-label="Mejor en recorrido">${eventPb}</td><td data-label="Mejor marca">${pb}</td></tr>`;
+      return `<tr><td data-label="Fecha">${esc(fmtDate(h.date))}</td><td data-label="Quedada"><a href="${eventHref}">#${h.editionNumber}</a></td><td data-label="Recorrido"><a href="${courseHref}">${esc(courseName)}</a></td><td data-label="Posición">${h.position ?? '—'}</td><td data-label="Tiempo">${fmtTime(h.timeSeconds)}</td><td data-label="Ritmo">${fmtPace(paceFallback)}</td><td data-label="Grado de edad">${esc(ageText)}</td><td data-label="Mejor en recorrido">${eventPb}</td><td data-label="Mejor marca">${pb}</td></tr>`;
     }).join('') : '<tr><td colspan="9">Sin historial.</td></tr>';
     const volSection = $('runner-volunteer-section');
     const volHost = $('runner-volunteer');
@@ -2012,7 +2012,7 @@ async function loadCourse() {
       if (coffeeCard) coffeeCard.hidden = pieces.length === 0;
     }
     if (historyBody) {
-      historyBody.innerHTML = rows.length ? `<div class="vk-table-wrap"><table class="vk-table"><thead><tr><th>Quedada #</th><th>Fecha</th><th>Llegadas</th><th>Voluntarios</th><th>Primer hombre</th><th>Primera mujer</th></tr></thead><tbody>${rows.map((ev)=>{ const date=String(ev.date).slice(0,10); const male=ev.maleFirstFinisher?`${esc(ev.maleFirstFinisher.name)} ${fmtTime(ev.maleFirstFinisher.timeSeconds)}`:'—'; const female=ev.femaleFirstFinisher?`${esc(ev.femaleFirstFinisher.name)} ${fmtTime(ev.femaleFirstFinisher.timeSeconds)}`:'—'; return `<tr><td><a href="/results/${esc(date)}/">#${ev.editionNumber}</a></td><td>${esc(fmtDate(ev.date))}</td><td>${ev.finishersCount}</td><td>${ev.volunteersCount}</td><td>${male}</td><td>${female}</td></tr>`; }).join('')}</tbody></table></div>`         : (resultsLoadFailed ? '<p class="vk-help">No se pudo cargar el historial.</p>' : '<p>No hay eventos todavía.</p>');
+      historyBody.innerHTML = rows.length ? `<div class="vk-table-wrap"><table class="vk-table"><thead><tr><th>Quedada #</th><th>Fecha</th><th>Llegadas</th><th>Voluntarios</th><th>Primer hombre</th><th>Primera mujer</th></tr></thead><tbody>${rows.map((ev)=>{ const date=String(ev.date).slice(0,10); const male=ev.maleFirstFinisher?`${esc(ev.maleFirstFinisher.name)} ${fmtTime(ev.maleFirstFinisher.timeSeconds)}`:'—'; const female=ev.femaleFirstFinisher?`${esc(ev.femaleFirstFinisher.name)} ${fmtTime(ev.femaleFirstFinisher.timeSeconds)}`:'—'; return `<tr><td><a href="/results/${esc(date)}/">#${ev.editionNumber}</a></td><td>${esc(fmtDate(ev.date))}</td><td>${ev.finishersCount}</td><td>${ev.volunteersCount}</td><td>${male}</td><td>${female}</td></tr>`; }).join('')}</tbody></table></div>`         : (resultsLoadFailed ? '<p class="vk-help">No se pudo cargar el historial.</p>' : '<p>Todavía no hay quedadas.</p>');
     }
     try {
       initCourseMap(cfg);
@@ -2329,7 +2329,7 @@ function bindAuth() {
         if (code === 'EMAIL_TAKEN') message = 'Ese email ya tiene cuenta. Prueba a iniciar sesión.';
         else if (code === 'RUNNER_ID_TAKEN') message = 'No se pudo generar tu ID. Inténtalo de nuevo.';
         else if (code === 'TURNSTILE_FAILED') message = 'No se pudo completar la verificación anti-bots. Recarga la página e inténtalo de nuevo.';
-        else if (code === 'TURNSTILE_NOT_CONFIGURED') message = 'La verificación anti-bots no está configurada en el servidor. Avisa al administrador.';
+        else if (code === 'TURNSTILE_NOT_CONFIGURED') message = 'La verificación anti-bots no está configurada en el servidor. Avisa a administración.';
         else if (code === 'INVALID_BODY') message = 'Revisa el email y la contraseña (mínimo 8 caracteres).';
         else if (code === 'AUTH_CONFIG_ERROR') message = 'El registro no está configurado correctamente en el servidor.';
         else if (err?.status === 429) message = 'Demasiados intentos. Espera un poco y vuelve a probar.';
@@ -3711,7 +3711,7 @@ async function loadAdminSimEvents() {
         const isoDate = String(ev.date || '').slice(0, 10);
         const st = ev.publicStatus && ev.publicStatus !== 'normal' ? ` · ${ev.publicStatus}` : '';
         const sim = ev.simulated ? ' · SIM' : '';
-        return `<option value="${esc(n)}" data-date="${esc(isoDate)}">#${esc(n)} · ${esc(date)} (${esc(ev.finishersCount ?? 0)} finishers)${esc(st)}${esc(sim)}</option>`;
+        return `<option value="${esc(n)}" data-date="${esc(isoDate)}">#${esc(n)} · ${esc(date)} (${esc(ev.finishersCount ?? 0)} llegadas)${esc(st)}${esc(sim)}</option>`;
       }).join('');
       if (current && Array.from(sel.options).some((o) => o.value === current)) sel.value = current;
     };
@@ -3756,7 +3756,7 @@ async function loadSimulatedCounts() {
     const events = Number(c.events) || 0;
     const unit = (n, one, many) => `${n} ${n === 1 ? one : many}`;
     if (usersEl) usersEl.textContent = unit(users, 'usuario', 'usuarios');
-    if (volEl) volEl.textContent = `${unit(volunteers, 'voluntario', 'voluntarios')} · ${unit(roster, 'fecha en roster', 'fechas en roster')}`;
+    if (volEl) volEl.textContent = `${unit(volunteers, 'voluntario', 'voluntarios')} · ${unit(roster, 'fecha asignada', 'fechas asignadas')}`;
     if (coursesEl) coursesEl.textContent = `${unit(courses, 'recorrido', 'recorridos')} · ${unit(events, 'quedada', 'quedadas')}`;
     const setDisabled = (id, count) => { const b = $(id); if (b) b.disabled = count === 0; };
     setDisabled('delete-sim-users-btn', users);
@@ -4121,8 +4121,8 @@ const AUDIT_ACTION_LABELS = {
   'news.update': 'Noticia actualizada',
   'news.generate_report': 'Informe generado',
   'news.update_report': 'Informe actualizado',
-  'roster.add': 'Voluntario añadido al roster',
-  'roster.remove': 'Voluntario quitado del roster',
+  'roster.add': 'Voluntario añadido a las próximas asignaciones',
+  'roster.remove': 'Voluntario quitado de las próximas asignaciones',
   'users.delete_simulated': 'Usuarios simulados borrados',
   'admin.backup_export': 'Backup exportado',
   'admin.audit_pruned': 'Auditoría depurada',
@@ -4995,7 +4995,7 @@ function renderEventSetup(d) {
         </div>
       </div>
 
-      <label class="vk-field">Notas (opcional)<textarea id="draft-notes" rows="2" placeholder="Ej. Evento normal, clima suave…">${esc(d.notes || '')}</textarea></label>
+      <label class="vk-field">Notas (opcional)<textarea id="draft-notes" rows="2" placeholder="Ej. quedada normal, clima suave…">${esc(d.notes || '')}</textarea></label>
       <div class="vk-actions">
         <button id="event-accept" class="vk-btn vk-btn-primary" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>Guardar y continuar</button>
         <button class="vk-btn vk-btn--danger-outline" type="button" data-clear-draft ${isDraftCaptureBlocked(d) ? 'hidden' : ''}>${svgIcon('trash')}Borrar borrador</button>
@@ -5285,7 +5285,7 @@ function publishDraftSignature(d = loadDraft()) {
 
 function applyPublishRoleUi() {
   const intro = $('publish-intro');
-  if (intro) intro.textContent = 'Revisa el resumen, valida los datos y envía al admin.';
+  if (intro) intro.textContent = 'Revisa el resumen, valida los datos y envíalo a revisión.';
 }
 
 function invalidatePublishReview() {
@@ -5459,7 +5459,7 @@ function renderAdminPendingApproval() {
     else {
       const date = String(d.date || '').slice(0, 10);
       el.hidden = false;
-      el.innerHTML = `<span class="vk-warning-count">Pendiente de aprobación</span> Evento #${esc(d.editionNumber || '—')} · ${esc(d.locationName || 'Recorrido')} · ${esc(date || 'sin fecha')} enviado para revisión. <button type="button" class="vk-btn vk-btn--sm" data-open-pending-review>Revisar</button>`;
+      el.innerHTML = `<span class="vk-warning-count">Pendiente de aprobación</span> Quedada #${esc(d.editionNumber || '—')} · ${esc(d.locationName || 'Recorrido')} · ${esc(date || 'sin fecha')} enviada para revisión. <button type="button" class="vk-btn vk-btn--sm" data-open-pending-review>Revisar</button>`;
     }
   }
   setAdminPendingBadge(pending ? 1 : 0);
@@ -6834,7 +6834,7 @@ function renderAdminPublishSummary() {
     ${String(d.notes || '').trim() || String(d.reviewerNotes || '').trim() ? `
     <div class="vk-publish-notes">
       ${String(d.notes || '').trim() ? `<p class="vk-note-callout"><span class="vk-note-callout-label">Notas</span><span>${esc(String(d.notes || '').trim())}</span></p>` : ''}
-      ${String(d.reviewerNotes || '').trim() ? `<p class="vk-note-callout is-review"><span class="vk-note-callout-label">Nota para admin/revisor</span><span>${esc(String(d.reviewerNotes || '').trim())}</span></p>` : ''}
+      ${String(d.reviewerNotes || '').trim() ? `<p class="vk-note-callout is-review"><span class="vk-note-callout-label">Nota para quien revise</span><span>${esc(String(d.reviewerNotes || '').trim())}</span></p>` : ''}
     </div>` : ''}
     <div class="vk-publish-stats">
       <div class="vk-publish-stat ${pending === 0 && total > 0 ? 'is-ok' : ''}"><span>Asignados</span><strong>${assigned}/${total}</strong></div>
@@ -6937,20 +6937,20 @@ function renderAdminEventQr() {
   host.textContent = '';
   if (!code) {
     if (codeEl) codeEl.textContent = '';
-    if (labelEl) labelEl.textContent = 'Indica una edición y una fecha para generar el QR del evento.';
+    if (labelEl) labelEl.textContent = 'Indica una edición y una fecha para generar el QR de la quedada.';
     return;
   }
   try {
     const img = document.createElement('img');
     img.src = qrSvgDataUrl(code);
-    img.alt = `QR del evento edición ${edition}`;
+    img.alt = `QR de la quedada, edición ${edition}`;
     img.className = 'vk-event-qr-img';
     host.appendChild(img);
     if (codeEl) codeEl.textContent = code;
     if (labelEl) labelEl.textContent = `Edición #${edition} · ${fmtDate(date)}. El voluntario lo escanea en “Revisar y enviar”.`;
   } catch {
     if (codeEl) codeEl.textContent = code;
-    if (labelEl) labelEl.textContent = 'No se pudo generar el QR del evento.';
+    if (labelEl) labelEl.textContent = 'No se pudo generar el QR de la quedada.';
   }
 }
 function downloadEventQrPng() {
@@ -6971,7 +6971,7 @@ function printEventQr() {
   const w = window.open('', '_blank', 'width=520,height=680');
   if (!w) { toast('El navegador bloqueó la ventana de impresión.'); return; }
   const title = document.title || '5K La Vuelta Verde';
-  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>QR del evento</title><link rel="stylesheet" href="/css/print-qr.css"></head><body><h1>5K La Vuelta Verde · QR del evento</h1><p>El equipo de campo lo escanea en “Revisar y enviar”.</p><img src="${png}" alt="QR del evento"><p><code>${lastEventQrCode}</code></p><script src="/js/print-auto-close.js"></script></body></html>`);
+  w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>QR de la quedada</title><link rel="stylesheet" href="/css/print-qr.css"></head><body><h1>5K La Vuelta Verde · QR de la quedada</h1><p>El equipo de campo lo escanea en “Revisar y enviar”.</p><img src="${png}" alt="QR de la quedada"><p><code>${lastEventQrCode}</code></p><script src="/js/print-auto-close.js"></script></body></html>`);
   w.document.close();
 }
 
@@ -7758,7 +7758,7 @@ function handleArrivalScan(raw) {
   const parsed = parseScanCode(raw);
   if (!parsed) return;
   if (parsed.kind === 'event') {
-    setScanFeedback('Este es el QR del evento. Úsalo en “Revisar y enviar” → “Escanear QR del evento”.', false);
+    setScanFeedback('Este es el QR de la quedada. Úsalo en “Revisar y enviar” → “Escanear QR de la quedada”.', false);
     playBeep('scanErr');
     return;
   }
@@ -7775,7 +7775,7 @@ function handleArrivalScan(raw) {
     if (scanPending.tokenCode && finishAssign(parsed.runnerId, scanPending.tokenCode)) return;
     if (finishAssign(parsed.runnerId, '')) return;
     scanPending.runnerId = parsed.runnerId;
-    setScanFeedback(`Corredor ${parsed.runnerId} guardado. Escanea el token de posición.`, null);
+    setScanFeedback(`Corredor ${parsed.runnerId} guardado. Escanea el código de posición.`, null);
     playBeep('token');
     return;
   }
@@ -7973,7 +7973,7 @@ function eventQrCode(editionNumber, dateIso) {
 }
 async function scanEventQrForPublish() {
   const msg = $('publish-event-qr-msg');
-  const raw = await scanOneQr({ title: 'QR del evento', hint: 'Escanea el QR que muestra el admin en el panel.' });
+  const raw = await scanOneQr({ title: 'QR de la quedada', hint: 'Escanea el QR que muestra administración en el panel.' });
   if (!raw) return;
   const m = String(raw).trim().match(/^5KE:(\d+):(\d{8})$/i);
   if (!m) {
@@ -7986,7 +7986,7 @@ async function scanEventQrForPublish() {
   const d = loadDraft();
   const same = Number(d.editionNumber) === editionNumber && String(d.date || '').slice(0, 10) === date;
   if (same) {
-    if (msg) msg.textContent = `QR del evento correcto: edición #${editionNumber} · ${fmtDate(date)}.`;
+    if (msg) msg.textContent = `QR de la quedada correcto: edición #${editionNumber} · ${fmtDate(date)}.`;
     playBeep('scanOk');
     return;
   }
@@ -8258,7 +8258,7 @@ async function syncDraft({ silent = false, _retried = false } = {}) {
     if (msg) msg.textContent = data.idempotent
       ? 'Borrador ya sincronizado (idempotente).'
       : data.corrected
-        ? 'Evento existente actualizado correctamente.'
+        ? 'Quedada existente actualizada correctamente.'
         : data.pendingReview
           ? 'Enviado para revisión.'
           : 'Resultados publicados correctamente.';
@@ -8395,7 +8395,7 @@ function bindField() {
       const step = Number(btn.getAttribute('data-step'));
       if (step === 1) {
         const nd = loadDraft();
-        if (isDraftSubmitted(nd)) { toast('Evento enviado: los datos están bloqueados mientras espera aprobación.'); return; }
+        if (isDraftSubmitted(nd)) { toast('Quedada enviada: los datos quedan bloqueados hasta que se apruebe.'); return; }
         nd.eventConfirmed = false;
         nd.editRequested = true;
         saveDraft(nd);
@@ -8411,7 +8411,7 @@ function bindField() {
   });
   $('event-edit')?.addEventListener('click', () => {
     const nd = loadDraft();
-    if (isDraftSubmitted(nd)) { toast('Evento enviado: los datos están bloqueados mientras espera aprobación.'); return; }
+    if (isDraftSubmitted(nd)) { toast('Quedada enviada: los datos quedan bloqueados hasta que se apruebe.'); return; }
     nd.eventConfirmed = false;
     nd.editRequested = true;
     saveDraft(nd);
@@ -8557,7 +8557,7 @@ function bindField() {
       if (draftCourseStatus.state === 'cancelled' && !swStart) {
         await showAdminActionDialog({
           title: 'Recorrido cancelado',
-          bodyHtml: `<p class="vk-u-61">Este recorrido está cancelado. No se puede iniciar el cronómetro.</p>${draftCourseStatus.message ? `<p class="vk-u-63"><strong>Aviso:</strong> ${esc(draftCourseStatus.message)}</p>` : ''}<p class="vk-u-64"><a class="vk-btn vk-btn--sm" href="/contact">Contactar admin</a></p>`,
+          bodyHtml: `<p class="vk-u-61">Este recorrido está cancelado. No se puede iniciar el cronómetro.</p>${draftCourseStatus.message ? `<p class="vk-u-63"><strong>Aviso:</strong> ${esc(draftCourseStatus.message)}</p>` : ''}<p class="vk-u-64"><a class="vk-btn vk-btn--sm" href="/contact">Contactar con administración</a></p>`,
           showCancel: false,
           confirmText: 'Cerrar',
         });
@@ -8865,15 +8865,15 @@ function bindField() {
 
     if (admin && pendingApproval) {
       if (d.simulated && !isAdminField()) {
-        if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.textContent = 'Solo un administrador puede publicar eventos simulados.'; }
+        if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.textContent = 'Solo administración puede publicar quedadas simuladas.'; }
         return;
       }
       const ok = await showDialog({
-        title: d.simulated ? 'Aprobar y publicar evento simulado' : 'Aprobar y publicar',
+        title: d.simulated ? 'Aprobar y publicar quedada simulada' : 'Aprobar y publicar',
         message: pkg.warnings.length
           ? `¿Aprobar y publicar la edición #${d.editionNumber || '—'}${d.simulated ? ' (SIMULADA)' : ''} con ${pkg.warnings.length} aviso(s)? Pasará a ser visible en resultados públicos.`
           : `¿Aprobar y publicar la edición #${d.editionNumber || '—'}${d.simulated ? ' (SIMULADA)' : ''}? Pasará a ser visible en resultados públicos.`,
-        details: d.simulated ? ['Este evento está marcado como SIMULADO y será visible con esa etiqueta.'] : [],
+        details: d.simulated ? ['Esta quedada está marcada como SIMULADA y se verá con esa etiqueta.'] : [],
         details: pkg.warnings,
         confirmText: 'Aprobar y publicar',
         cancelText: 'Cancelar',
@@ -8903,12 +8903,12 @@ function bindField() {
     }
 
     if (d.simulated && !isAdminField()) {
-      if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.textContent = 'Solo un administrador puede publicar eventos simulados.'; }
+      if (msg) { msg.hidden = false; msg.className = 'vk-publish-status is-warn'; msg.textContent = 'Solo administración puede publicar quedadas simuladas.'; }
       return;
     }
     const warningCount = pkg.warnings.length;
     const ok = await showDialog({
-      title: admin ? (d.simulated ? 'Publicar evento simulado' : 'Publicar quedada') : 'Enviar para revisión',
+      title: admin ? (d.simulated ? 'Publicar quedada simulada' : 'Publicar quedada') : 'Enviar para revisión',
       message: warningCount
         ? `Vas a ${admin ? 'publicar' : 'enviar para aprobación'} la edición #${pkg.editionNumber}${d.simulated ? ' (SIMULADA)' : ''} con ${warningCount} aviso(s). ${admin ? '' : 'No se publicará hasta que se apruebe.'}`
         : `Vas a ${admin ? 'publicar' : 'enviar para aprobación'} la edición #${pkg.editionNumber}${d.simulated ? ' (SIMULADA)' : ''} (${pkg.date}). ${admin ? '' : 'No se publicará hasta que se apruebe.'}`,
@@ -8981,7 +8981,7 @@ function bindField() {
       && (!d.courseSlug || !course || String(d.courseSlug).toLowerCase() === String(course).toLowerCase())
       && inPublishedList;
     const isPublished = draftPublished || inPublishedList;
-    [['publish-generate-report','report','Informe generado','Generar informe'],['publish-send-emails','emails','Emails enviados','Enviar emails a finishers']].forEach(([id, action, label, idleLabel]) => {
+    [['publish-generate-report','report','Informe generado','Generar informe'],['publish-send-emails','emails','Emails enviados','Enviar emails a participantes']].forEach(([id, action, label, idleLabel]) => {
       const btn = $(id); if (!btn) return;
       const at = isPublished ? getPostAction(course, edition, action) : null;
       btn.title = at ? `${label} (${fmtDateTime(at)})` : (btn.disabled ? 'Publica la edición primero' : '');
@@ -9109,7 +9109,7 @@ function bindField() {
       if (importBox) importBox.hidden = false;
 
       const statusCell = (kind, ev) => kind === 'pending'
-        ? `<span class="vk-recap-pill is-warn">Pendiente</span>${ev.simulated ? ' <span class="vk-recap-pill is-danger" title="Evento simulado">SIM</span>' : ''}`
+        ? `<span class="vk-recap-pill is-warn">Pendiente</span>${ev.simulated ? ' <span class="vk-recap-pill is-danger" title="Quedada simulada">SIM</span>' : ''}`
         : (kind === 'discarded'
           ? `<span class="vk-recap-pill is-danger" title="${esc(fmtDateTime(ev.discardedAt))}">Descartada</span>`
           : '<span class="vk-recap-pill is-ok">Publicada</span>');
@@ -9623,7 +9623,7 @@ function bindField() {
           if (msg) msg.textContent = err;
           return;
         }
-        if (msg) msg.textContent = `Evento simulado #${edition} eliminado.`;
+        if (msg) msg.textContent = `Quedada simulada #${edition} eliminada.`;
         invalidateAdminPendingFetch();
         void loadPendingServerEvents(true);
         await renderAdminPublishedList();
@@ -10631,7 +10631,7 @@ document.addEventListener('click', (e) => {
     showCancel: false,
     confirmText: 'Cerrar',
     bodyHtml: `<ul class="vk-u-70">
-      <li><strong>Age Grade:</strong> porcentaje relativo a la marca estándar de tu edad y género.</li>
+      <li><strong>Grado de edad:</strong> porcentaje relativo a la marca estándar de tu edad y género.</li>
       <li><strong>Mejor marca:</strong> marca personal mejorada respecto a ediciones anteriores.</li>
       <li><strong>Primera vez:</strong> primera participación completada en 5K La Vuelta Verde.</li>
       <li><strong>Hitos:</strong> 10, 25, 50, 100 y cada 50 hasta 500 quedadas completadas.</li>
@@ -10653,7 +10653,7 @@ document.addEventListener('click', async (e) => {
     ongoing: 'Hay una quedada en curso para este recorrido.',
   };
   const contact = state === 'cancelled'
-    ? `<p class="vk-u-57"><a class="vk-btn vk-btn--sm" href="/contact">Contactar admin</a></p>`
+    ? `<p class="vk-u-57"><a class="vk-btn vk-btn--sm" href="/contact">Contactar con administración</a></p>`
     : '';
   const body = `<p class="vk-u-61">${esc(defaults[state] || defaults.normal)}</p>${message ? `<p class="vk-u-64"><strong>Aviso:</strong> ${esc(message)}</p>` : ''}${contact}`;
   await showAdminActionDialog({ title: titles[state] || 'Estado del recorrido', bodyHtml: body, showCancel: false, confirmText: 'Cerrar' });
@@ -10897,7 +10897,7 @@ function initPlanner() {
       ? `<button type="button" class="vk-planner-attend${on ? ' is-checked' : ''}" role="checkbox" aria-checked="${on ? 'true' : 'false'}" data-planner-toggle="${viewIso}"${otherCourse ? ` title="Quitar de tu plan en ${esc(otherCourseName)}"` : ''}><span class="vk-planner-attend-box" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg></span><span>Me apunto a correr</span></button>`
       : '';
     const volunteerLinkHtml = viewIso && !cancelled && !volunteer && !on && !otherCourse
-      ? `<a class="vk-btn vk-btn--sm vk-planner-volunteer-link" href="/volunteer?date=${encodeURIComponent(viewIso)}#volunteer-request-section"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Quiero ir como voluntario</a>`
+      ? `<a class="vk-btn vk-btn--sm vk-planner-volunteer-link" href="/volunteer?date=${encodeURIComponent(viewIso)}#volunteer-request-section"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Quiero ayudar como voluntario</a>`
       : '';
     const volunteerAssignedActionsHtml = volunteerAssigned
       ? `<span class="vk-help">¿No puedes venir?</span><a class="vk-btn vk-btn--sm" data-contact-mailto="1" href="${esc(volContact.contactHref)}">Contactar con la organización</a>`
@@ -10923,7 +10923,7 @@ function initPlanner() {
             <span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>
             <div class="vk-planner-pending-copy">
               <p class="vk-planner-vol-role"><strong>Tu solicitud está pendiente de aprobación.</strong></p>
-              <p class="vk-help">El equipo de organización la revisará y te avisará cuando esté confirmada.</p>
+              <p class="vk-help">El equipo la revisará y te avisará cuando esté confirmada.</p>
             </div>
           </div>
           <div class="vk-planner-pending-actions">
@@ -10943,7 +10943,7 @@ function initPlanner() {
         </div>
         ${planCount ? `<div class="vk-planner-head-actions"><span class="vk-badge vk-planner-count">${planCount} en tu plan</span></div>` : ''}
       </div>
-      <p class="vk-help vk-planner-hint">Toca un sábado para ver los detalles. Desde ahí puedes apuntarte o quitar la fecha de tu plan.</p>
+      <p class="vk-help vk-planner-hint">Toca un sábado para ver los detalles. Desde ahí puedes apuntarte o quitar la fecha de tu agenda.</p>
       <div class="vk-planner-strip" role="group" aria-label="Próximos sábados">${chips}</div>
       ${detailHtml}`;
   };
@@ -11219,7 +11219,7 @@ function renderActivities() {
     return [h.locationName, fmtDate(h.date), String(h.editionNumber), h.courseSlug, role].some((v) => String(v || '').toLowerCase().includes(q));
   }).sort((a, b) => String(b?.date || '').localeCompare(String(a?.date || '')));
   const count = $('activities-count');
-  if (count) count.textContent = `${rows.length} de ${all.length} elementos`;
+  if (count) count.textContent = `${rows.length} de ${all.length} resultados`;
   host.innerHTML = rows.length ? rows.map((h) => {
     const eventHref = `/events/${encodeURIComponent(h.editionNumber)}`;
     const slug = String(h.courseSlug || '').trim().toLowerCase();
@@ -11243,12 +11243,12 @@ function renderActivities() {
         <div><span>Tiempo</span><strong>${fmtTime(h.timeSeconds)}</strong></div>
         <div><span>Posición</span><strong>${h.position ?? '—'}</strong></div>
         <div><span>Ritmo</span><strong>${fmtPace(h.paceSecondsPerKm)}</strong></div>
-        <div><span>Age Grade</span><strong>${h.ageGrade ? Number(h.ageGrade).toFixed(2) + '%' : '—'}</strong></div>
-        <div><span>Evento</span><strong>#${esc(h.editionNumber)}</strong></div>
+        <div><span>Grado de edad</span><strong>${h.ageGrade ? Number(h.ageGrade).toFixed(2) + '%' : '—'}</strong></div>
+        <div><span>Quedada</span><strong>#${esc(h.editionNumber)}</strong></div>
       </div>
       <div class="vk-activity-badges">${h.isEventPB ? '<span class="vk-badge vk-badge--pb">Mejor en recorrido</span>' : ''}${h.isPB ? '<span class="vk-badge vk-badge--pb">Mejor marca</span>' : ''}${h.isFirstTimer ? '<span class="vk-badge vk-badge--first">Primera vez</span>' : ''}</div>
     </article>`;
-  }).join('') : '<div class="vk-card"><p class="vk-help">No hay actividades que coincidan.</p></div>';
+  }).join('') : '<div class="vk-card"><p class="vk-help">No hay actividades que coincidan con la búsqueda.</p></div>';
 }
 async function loadActivities() {
   const host = $('activities-list');
@@ -11544,7 +11544,7 @@ function volunteerAssignedRowHtml({ date, role, isOpen = false, note = '', idPre
     </button>
     <span class="vk-volunteer-status-actions"><span class="vk-help">¿No puedes venir?</span> <a class="vk-btn vk-btn--sm" data-contact-mailto="1" href="${esc(contactHref)}">Contactar con la organización</a></span>
     <div class="vk-volunteer-status-detail" id="${esc(detailId)}"${isOpen ? '' : ' hidden'}>
-      <p>¡Gracias por venir! Tu rol en esta quedada es <strong>${esc(role || 'Voluntario')}</strong>. Llega a la zona de salida unos 20-30 minutos antes del inicio.</p>
+      <p>¡Gracias por tu ayuda! Tu rol en esta quedada es <strong>${esc(role || 'Voluntario')}</strong>. Llega a la zona de salida unos 20-30 minutos antes del inicio.</p>
       ${courseDetail}
       <p>Si necesitas algo, ${contactLine}.</p>
     </div>
@@ -11727,7 +11727,7 @@ async function loadVolunteerRoster() {
     }).join('');
     host.innerHTML = `<div class="vk-roster-date-grid">${cards}</div>`;
     const help = $('volunteer-roster-help');
-    if (help) help.textContent = `Equipo previsto para las próximas quedadas (${datesWithPeople.length} ${datesWithPeople.length === 1 ? 'fecha' : 'fechas'}).`;
+    if (help) help.textContent = `Personas apuntadas para las próximas quedadas (${datesWithPeople.length} ${datesWithPeople.length === 1 ? 'fecha' : 'fechas'}).`;
     section.hidden = false;
   } catch {
     section.hidden = true;
@@ -11852,8 +11852,19 @@ async function initVolunteerRequest() {
     } catch {}
     try {
       const st = await fetchJson(`/api/5k-verde/news?courseSlug=${encodeURIComponent(currentCourseSlug())}`);
-      // no per-date status from this endpoint; keep best-effort empty
-      if (st?.status?.date) statusByDate.set(String(st.status.date).slice(0, 10), st.status);
+      const courseState = st?.status?.state;
+      if (courseState && courseState !== 'normal') {
+        statusByDate.set('__course__', { state: String(courseState), message: String(st?.status?.message || '') });
+      }
+    } catch {}
+    try {
+      await Promise.all(dates.map(async (iso) => {
+        try {
+          const data = await fetchJson(`/api/5k-verde/event-status?courseSlug=${encodeURIComponent(currentCourseSlug())}&date=${encodeURIComponent(iso)}`);
+          const st = data?.status;
+          if (st?.state && st.state !== 'normal') statusByDate.set(iso, { state: String(st.state), message: String(st.message || '') });
+        } catch {}
+      }));
     } catch {}
   }
 
@@ -11866,12 +11877,17 @@ async function initVolunteerRequest() {
       const mine = mineByDate.get(d) || '';
       const assigned = assignedDates.has(d);
       const conflict = conflictsByDate.get(d);
+      const st = statusByDate.get(d) || { state: 'normal', message: '' };
+      const courseSt = statusByDate.get('__course__') || { state: 'normal', message: '' };
+      const dateState = st.state && st.state !== 'normal' ? st : courseSt;
+      const cancelled = dateState.state === 'cancelled';
+      const flag = cancelled ? 'Cancelada' : dateState.state === 'warning' ? 'Aviso' : dateState.state === 'ongoing' ? 'En curso' : '';
       const conflictType = typeof conflict === 'string' ? conflict : (conflict?.type || '');
       const running = conflictType === 'running';
       const conflictVolunteer = conflictType === 'volunteer';
       const conflictVolunteerRequest = conflictType === 'volunteer_request';
       const blocked = Boolean(conflictType);
-      const isSelected = selected.has(d) && !blocked;
+      const isSelected = selected.has(d) && !blocked && !cancelled;
       const flags = [];
       if (running) flags.push('Corriendo');
       else if (assigned) flags.push('Asignado');
@@ -11890,7 +11906,7 @@ async function initVolunteerRequest() {
           : conflictVolunteerRequest
             ? 'Ese día ya tienes una solicitud de voluntariado en otro recorrido.'
             : '';
-      return `<button type="button" class="vk-planner-chip${isSelected ? ' is-active' : ''}${assigned ? ' is-confirmed' : ''}${removed ? ' is-warning' : ''}${isPending ? ' is-pending' : ''}${isDeclined ? ' is-warning' : ''}${blocked ? ' is-blocked' : ''}" data-vol-request-date="${esc(d)}" aria-pressed="${isSelected ? 'true' : 'false'}"${blocked || cancelled ? ` disabled aria-disabled="true" title="${esc(cancelled ? (flag || 'Cancelada') : conflictTitle)}"` : ''}>
+      return `<button type="button" class="vk-planner-chip${isSelected ? ' is-active' : ''}${assigned ? ' is-confirmed' : ''}${removed ? ' is-warning' : ''}${isPending ? ' is-pending' : ''}${isDeclined ? ' is-warning' : ''}${blocked ? ' is-blocked' : ''}" data-vol-request-date="${esc(d)}" aria-pressed="${isSelected ? 'true' : 'false'}"${blocked || cancelled ? ` disabled aria-disabled="true" title="${esc(cancelled ? (dateState.message || flag || 'Cancelada') : conflictTitle)}"` : ''}>
         <span class="vk-planner-day">${esc(wd)}</span>
         <span class="vk-planner-num">${dt.getDate()}</span>
         <span class="vk-planner-mon">${esc(mon)}</span>
