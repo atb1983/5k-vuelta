@@ -4736,6 +4736,7 @@ async function renderDraftDatePicker() {
   let rosterByDate = new Map();
   let statusByDate = new Map();
   let doneDates = new Set();
+  let existingDates = new Set();
   let attendanceByDate = new Map();
   try {
     const reqs = [
@@ -4756,7 +4757,23 @@ async function renderDraftDatePicker() {
     const results = Array.isArray(resultsData?.results) ? resultsData.results : [];
     for (const ev of results) {
       const key = String(ev?.date || '').slice(0, 10);
-      if (key) doneDates.add(key);
+      if (key) { doneDates.add(key); existingDates.add(key); }
+    }
+    // Admin/director: also catch pending events so a duplicate can't be started.
+    if (isAdminField() || isRaceDirectorField()) {
+      try {
+        const token = getFieldToken();
+        const headers = { Accept: 'application/json' };
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const res = await fetch(`/api/5k-verde/admin/events/pending?courseSlug=${encodeURIComponent(course)}`, { credentials: 'same-origin', headers });
+        const data = await res.json().catch(() => ({}));
+        if (req !== _draftDatePickerReq) return;
+        const evs = Array.isArray(data?.events) ? data.events : [];
+        for (const ev of evs) {
+          const key = String(ev?.date || '').slice(0, 10);
+          if (key) existingDates.add(key);
+        }
+      } catch {}
     }
     const counts = (attendanceData && typeof attendanceData.counts === 'object' && attendanceData.counts) ? attendanceData.counts : {};
     for (const [k, v] of Object.entries(counts)) attendanceByDate.set(String(k).slice(0, 10), Number(v) || 0);
@@ -4814,8 +4831,11 @@ async function renderDraftDatePicker() {
     const statusLabel = st.state === 'cancelled' ? 'Cancelada' : st.state === 'warning' ? 'Aviso' : st.state === 'ongoing' ? 'En curso' : '';
     const statusClass = st.state === 'cancelled' ? 'is-cancelled' : (st.state === 'warning' ? 'is-warning' : (st.state === 'ongoing' ? 'is-ongoing' : ''));
     const isDone = doneDates.has(date);
+    const exists = existingDates.has(date);
+    const blocked = exists && !isDone;
     const metaParts = [];
     if (isDone) metaParts.push(`<span class="vk-date-pill is-done">Realizada</span>`);
+    else if (blocked) metaParts.push(`<span class="vk-date-pill is-warn">Ya existe</span>`);
     else if (date === nextSat) metaParts.push(`<span class="vk-date-pill is-ok">Próxima</span>`);
     if (statusLabel) metaParts.push(`<span class="vk-date-pill ${statusClass}">${esc(statusLabel)}</span>`);
     metaParts.push(`<span class="vk-date-pill ${volCount ? 'is-ok' : ''}">${volCount ? `${volCount} voluntario${volCount===1?'':'s'}` : 'Sin voluntarios'}</span>`);
@@ -4823,7 +4843,7 @@ async function renderDraftDatePicker() {
     if (typeof expected === 'number' && expected > 0) metaParts.push(`<span class="vk-date-pill is-ok">${expected} participante${expected===1?'':'s'} previsto${expected===1?'':'s'}</span>`);
     const detail = names ? `<span class="vk-date-picker-names">${names}${more}</span>` : '';
     const warning = (st.state === 'warning' || st.state === 'cancelled') && st.message ? `<span class="vk-date-picker-warning">${esc(st.message)}</span>` : '';
-    return `<button type="button" class="vk-date-pick ${isSelected ? 'is-selected' : ''} ${statusClass} ${isDone ? 'is-done' : ''}" data-pick-date="${esc(date)}">
+    return `<button type="button" class="vk-date-pick ${isSelected ? 'is-selected' : ''} ${statusClass} ${isDone ? 'is-done' : ''} ${blocked ? 'is-blocked' : ''}" data-pick-date="${esc(date)}" ${blocked ? 'disabled' : ''} title="${blocked ? 'Ya existe una quedada en esta fecha' : ''}">
       <span class="vk-date-pick-main">
         <span class="vk-date-pick-date">${esc(fmtDateWithWeekday(date))}</span>
         ${detail}
