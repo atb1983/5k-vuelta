@@ -12265,7 +12265,7 @@ async function loadAdminVolunteerRequests() {
         }).join('');
       return header + itemRows;
     }).join('');
-    host.innerHTML = `<div class="vk-table-wrap"><table class="vk-table"><thead><tr><th>Fecha</th><th>Nota</th><th>Acciones</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
+    host.innerHTML = `<div class="vk-table-wrap"><table class="vk-table"><thead><tr><th scope="col" aria-sort="none"><button type="button" class="vk-sort-btn" data-dir="">Fecha</button></th><th scope="col" aria-sort="none"><button type="button" class="vk-sort-btn" data-dir="">Nota</button></th><th scope="col" aria-sort="none"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
     host.querySelectorAll('[data-vol-request-accept],[data-vol-request-decline]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = btn.dataset.volRequestAccept || btn.dataset.volRequestDecline;
@@ -12731,9 +12731,12 @@ async function loadAdminRoster() {
       renderSelectedVolunteerAssignments();
       return;
     }
-    const rows = groups.flatMap((d) => {
+    const rows = groups.map((d) => {
       const volunteers = d.volunteers || [];
-      return volunteers.map((v, idx) => {
+      const dateLabel = esc(fmtDateWithWeekday(d.date));
+      const count = volunteers.length;
+      const header = `<tr class="vk-roster-date-group"><td colspan="4"><strong>${dateLabel}</strong> · ${count} ${count === 1 ? 'voluntario' : 'voluntarios'}</td></tr>`;
+      const itemRows = volunteers.map((v, idx) => {
         const id = String(v.runnerId || '').trim();
         const email = String(v.email || '').trim();
         const profileHref = id ? `/parkrunner/${encodeURIComponent(id)}/` : '';
@@ -12742,7 +12745,6 @@ async function loadAdminRoster() {
           : esc(v.displayName);
         const idHtml = id ? ` <span class="vk-help">(${esc(id)})</span>` : '';
         const role = condenseRoles(v.role || 'Voluntario');
-        const dateLabel = esc(fmtDateWithWeekday(d.date));
         const mailto = email ? `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('5K La Vuelta Verde · Voluntariado')}` : '';
         return `<tr>
         <td data-label="Fecha" data-sort-value="${esc(String(d.date || '').slice(0, 10))}">${idx === 0 ? dateLabel : `<span class="vk-roster-date-repeat">${dateLabel}</span>`}</td>
@@ -12759,9 +12761,10 @@ async function loadAdminRoster() {
           </details>
         </td>
       </tr>`;
-      });
-    });
-    host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Fecha</th><th scope="col">Voluntario</th><th scope="col">Rol</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+      }).join('');
+      return header + itemRows;
+    }).join('');
+    host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Fecha</th><th scope="col">Voluntario</th><th scope="col">Rol</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
     renderSelectedVolunteerAssignments();
 
     // Bind action menus (same behavior as team table).

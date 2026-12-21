@@ -998,7 +998,7 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
   background: var(--surface);
   font-variant-numeric: tabular-nums;
 }
-.vk-vol-request-group td { background: var(--surface-2); font-weight: 700; padding-top: .5rem; }
+.vk-vol-request-group td, .vk-roster-date-group td { background: var(--surface-2); font-weight: 700; padding-top: .5rem; }
 .vk-table th, .vk-table td {
   padding: 0.8rem 1rem;
   border-bottom: 1px solid var(--line);
