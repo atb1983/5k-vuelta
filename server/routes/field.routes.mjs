@@ -8,6 +8,7 @@ import { syncEventSchema, adminEventUpdateSchema, isValidCalendarDate } from '..
 import { createFieldAuthMiddleware } from '../middleware/field-auth.mjs';
 import { syncEventDraft, assertUniqueFinishers, buildFinisherDocs, safeName } from '../services/sync.service.mjs';
 import { recalcAllStats } from '../services/recalc.service.mjs';
+import { milestone, volunteerMilestone } from '../services/stats.service.mjs';
 import { eventsRepo } from '../repositories/events.repo.mjs';
 import { usersRepo } from '../repositories/users.repo.mjs';
 import { auditRepo } from '../repositories/audit.repo.mjs';
@@ -49,6 +50,7 @@ const newsStatusSchema = z.object({
   state: z.enum(['normal', 'ongoing', 'warning', 'cancelled']),
   message: z.string().trim().max(500).optional().default(''),
   courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
+  notify: z.boolean().optional().default(false),
 });
 const generateReportSchema = z.object({
   editionNumber: z.number().int().min(1),
@@ -67,6 +69,7 @@ const eventStatusByDateSchema = z.object({
   editionNumber: z.number().int().min(1).optional().nullable(),
   state: z.enum(['normal', 'warning', 'cancelled']),
   message: z.string().trim().max(500).optional().default(''),
+  notify: z.boolean().optional().default(false),
 });
 const rosterEntrySchema = z.object({
   courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
@@ -109,34 +112,110 @@ function maskEmail(email) {
   return `${e.slice(0, 1)}***${e.slice(at - 1)}`;
 }
 
-async function notifyDateCancellationPush({ courseSlug, eventDate, message = '', deps = {} } = {}) {
+async function getDisabledPushSet() {
+  const rows = await usersRepo.listPushDisabledRunnerIds().catch(() => []);
+  return new Set((rows || []).map((r) => String(r.normalizedRunnerId || '').toLowerCase()).filter(Boolean));
+}
+
+async function deliverPush(tokenList, webSubs, { title, body, url = '/', type = 'event' }, env) {
+  let sent = 0;
+  let failed = 0;
+  if (tokenList.length) {
+    const result = await sendPush(tokenList, { title, body, data: { url, type } }, env);
+    if (result?.invalidTokens?.length) await pushTokensRepo.deleteByTokens(result.invalidTokens).catch(() => {});
+    sent += result?.sent ?? 0;
+    failed += result?.failed ?? 0;
+  }
+  if (webSubs.length) {
+    const wresult = await sendWebPush(webSubs, { title, body, url }, env);
+    if (wresult?.invalidEndpoints?.length) await webPushSubsRepo.deleteByEndpoints(wresult.invalidEndpoints).catch(() => {});
+    sent += wresult?.sent ?? 0;
+    failed += wresult?.failed ?? 0;
+  }
+  return { sent, failed, devices: tokenList.length + webSubs.length, androidDevices: tokenList.length, webDevices: webSubs.length };
+}
+
+async function sendPushToRunnerIds(ids, payload, env = process.env) {
+  try {
+    const disabled = await getDisabledPushSet();
+    const list = [...new Set((ids || []).map((id) => String(id || '').trim().toLowerCase()).filter((id) => id && !disabled.has(id)))];
+    if (!list.length) return { sent: 0, failed: 0, devices: 0, androidDevices: 0, webDevices: 0 };
+    const [tokens, subs] = await Promise.all([
+      pushTokensRepo.listByRunnerIds(list).catch(() => []),
+      webPushSubsRepo.listByRunnerIds(list).catch(() => []),
+    ]);
+    const tokenList = (tokens || []).filter((t) => t.token && !disabled.has(String(t.normalizedRunnerId || '').toLowerCase())).map((t) => t.token);
+    const webSubs = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth && !disabled.has(String(s.normalizedRunnerId || '').toLowerCase()));
+    return await deliverPush(tokenList, webSubs, payload, env);
+  } catch {
+    return { sent: 0, failed: 0, devices: 0, androidDevices: 0, webDevices: 0 };
+  }
+}
+
+async function sendPushToAll(payload, env = process.env) {
+  try {
+    const disabled = await getDisabledPushSet();
+    const [tokens, subs] = await Promise.all([
+      pushTokensRepo.listAll().catch(() => []),
+      webPushSubsRepo.listAll().catch(() => []),
+    ]);
+    const tokenList = (tokens || []).filter((t) => t.token && !disabled.has(String(t.normalizedRunnerId || '').toLowerCase())).map((t) => t.token);
+    const webSubs = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth && !disabled.has(String(s.normalizedRunnerId || '').toLowerCase()));
+    return await deliverPush(tokenList, webSubs, payload, env);
+  } catch {
+    return { sent: 0, failed: 0, devices: 0, androidDevices: 0, webDevices: 0 };
+  }
+}
+
+async function dateParticipantRunnerIds({ courseSlug, eventDate }) {
+  const start = new Date(`${eventDate}T00:00:00.000Z`);
+  const end = new Date(`${eventDate}T23:59:59.999Z`);
+  const [intents, requests, roster, event] = await Promise.all([
+    attendanceRepo.listByDate(courseSlug, eventDate).catch(() => []),
+    volunteerRequestsRepo.listActiveByDate(courseSlug, eventDate).catch(() => []),
+    volunteerRosterRepo.listByDate(courseSlug, eventDate).catch(() => []),
+    FiveKVerdeEvent.findOne({ courseSlug, date: { $gte: start, $lte: end } }).lean().catch(() => null),
+  ]);
+  const ids = new Set();
+  for (const row of [...(intents || []), ...(requests || []), ...(roster || [])]) {
+    const id = String(row?.normalizedRunnerId || row?.runnerId || '').trim().toLowerCase();
+    if (id) ids.add(id);
+  }
+  for (const f of (event?.finishers || [])) {
+    const id = String(f?.runnerIdSnapshot || '').trim().toLowerCase();
+    if (id && id !== 'unknown') ids.add(id);
+  }
+  for (const v of (event?.volunteers || [])) {
+    const id = String(v?.runnerId || '').trim().toLowerCase();
+    if (id) ids.add(id);
+  }
+  return [...ids];
+}
+
+async function notifyDateStatusPush({ courseSlug, eventDate, state, message = '', deps = {} } = {}) {
   const env = deps.env || process.env;
   try {
-    const [intents, requests, roster] = await Promise.all([
-      attendanceRepo.listByDate(courseSlug, eventDate).catch(() => []),
-      volunteerRequestsRepo.listActiveByDate(courseSlug, eventDate).catch(() => []),
-      volunteerRosterRepo.listByDate(courseSlug, eventDate).catch(() => []),
-    ]);
-    const ids = new Set();
-    for (const row of [...(intents || []), ...(requests || []), ...(roster || [])]) {
-      const id = String(row?.normalizedRunnerId || '').trim().toLowerCase();
-      if (id) ids.add(id);
-    }
-    if (!ids.size) return;
-    const tokens = await pushTokensRepo.listByRunnerIds([...ids]);
-    const list = (tokens || []).map((t) => t.token).filter(Boolean);
-    if (!list.length) return;
+    const ids = await dateParticipantRunnerIds({ courseSlug, eventDate });
+    if (!ids.length) return { sent: 0, failed: 0, devices: 0, androidDevices: 0, webDevices: 0 };
     const [yyyy, mm, dd] = String(eventDate).split('-');
     const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : eventDate;
-    const body = String(message || '').trim() || `La quedada del ${dateLabel} está cancelada.`;
-    const result = await sendPush(list, { title: `Quedada del ${dateLabel} cancelada`, body, data: { url: '/', type: 'event_cancelled', courseSlug, date: eventDate } }, env);
-    if (result?.invalidTokens?.length) await pushTokensRepo.deleteByTokens(result.invalidTokens).catch(() => {});
-    const subs = await webPushSubsRepo.listByRunnerIds([...ids]).catch(() => []);
-    if (subs?.length) {
-      const wresult = await sendWebPush(subs, { title: `Quedada del ${dateLabel} cancelada`, body, url: '/' }, env);
-      if (wresult?.invalidEndpoints?.length) await webPushSubsRepo.deleteByEndpoints(wresult.invalidEndpoints).catch(() => {});
+    const extra = String(message || '').trim();
+    let title;
+    let body;
+    if (state === 'warning') {
+      title = `Aviso en la quedada del ${dateLabel}`;
+      body = extra || `La quedada del ${dateLabel} tiene un aviso. Revisa la información antes de asistir.`;
+    } else if (state === 'normal') {
+      title = `Quedada del ${dateLabel}: estado normal`;
+      body = extra || `La quedada del ${dateLabel} vuelve a su estado normal.`;
+    } else {
+      title = `Quedada del ${dateLabel} cancelada`;
+      body = extra || `La quedada del ${dateLabel} está cancelada.`;
     }
-  } catch { /* push is best-effort */ }
+    return await sendPushToRunnerIds(ids, { title, body: body.slice(0, 500), url: '/', type: 'event_status' }, env);
+  } catch {
+    return { sent: 0, failed: 0, devices: 0, androidDevices: 0, webDevices: 0 };
+  }
 }
 
 async function isValidCourseSlug(value) {
@@ -544,8 +623,9 @@ export function createFieldRoutes(deps = {}) {
         await ev.save();
       }
 
-      if (parsed.data.state === 'cancelled' && statusChanged) {
-        void notifyDateCancellationPush({ courseSlug, eventDate, message: nextMessage, deps }).catch(() => {});
+      let pushResult = null;
+      if (parsed.data.notify === true && statusChanged && (parsed.data.state !== 'normal' || prevState !== 'normal')) {
+        pushResult = await notifyDateStatusPush({ courseSlug, eventDate, state: parsed.data.state, message: nextMessage, deps });
       }
       try {
         await auditRepo.createLog({
@@ -558,7 +638,7 @@ export function createFieldRoutes(deps = {}) {
           metadata: { courseSlug, eventDate, editionNumber: parsed.data.editionNumber ?? null, state: parsed.data.state, message: parsed.data.state === 'normal' ? '' : (parsed.data.message || ''), actorLabel: req.fivekField?.runnerId || 'Admin' },
         });
       } catch { /* ignore */ }
-      return res.json({ ok: true, status: { courseSlug, eventDate, state: status.state, message: status.message || '' }, newsPost: newsPost ? { id: String(newsPost._id), title: newsPost.title } : null });
+      return res.json({ ok: true, status: { courseSlug, eventDate, state: status.state, message: status.message || '' }, newsPost: newsPost ? { id: String(newsPost._id), title: newsPost.title } : null, push: pushResult });
     } catch {
       return res.status(500).json({ ok: false, error: 'EVENT_STATUS_UPDATE_FAILED' });
     }
@@ -780,6 +860,17 @@ export function createFieldRoutes(deps = {}) {
         updatedByRunnerId: req.fivekField?.runnerId || '',
         courseSlug: parsed.data.courseSlug,
       });
+      let pushResult = null;
+      if (parsed.data.notify === true && parsed.data.state !== 'normal') {
+        const stateLabel = parsed.data.state === 'cancelled' ? 'cancelado' : parsed.data.state === 'warning' ? 'con aviso' : 'en curso';
+        const extra = String(parsed.data.message || '').trim();
+        const body = extra || (parsed.data.state === 'cancelled'
+          ? 'El recorrido está cancelado.'
+          : parsed.data.state === 'warning'
+            ? 'El recorrido tiene un aviso.'
+            : 'El recorrido está en curso.');
+        pushResult = await sendPushToAll({ title: `Estado del recorrido: ${stateLabel}`, body: body.slice(0, 500), url: '/', type: 'course_status' }, env);
+      }
       try {
         await auditRepo.createLog({
           actorType: 'admin',
@@ -791,7 +882,7 @@ export function createFieldRoutes(deps = {}) {
           metadata: { courseSlug: parsed.data.courseSlug || '', state: parsed.data.state, hasMessage: !!(parsed.data.message || '') },
         });
       } catch { /* ignore */ }
-      return res.json({ ok: true, status: { state: status.state, message: status.message || '', updatedAt: status.updatedAt || null } });
+      return res.json({ ok: true, status: { state: status.state, message: status.message || '', updatedAt: status.updatedAt || null }, push: pushResult });
     } catch {
       return res.status(500).json({ ok: false, error: 'STATUS_UPDATE_FAILED' });
     }
@@ -949,9 +1040,71 @@ export function createFieldRoutes(deps = {}) {
         if (req.fivekField?.scope !== 'admin') return res.status(403).json({ ok: false, error: 'ADMIN_ONLY_SIMULATED' });
         if (req.body?.confirmSimulated !== true) return res.status(409).json({ ok: false, error: 'SIMULATED_CONFIRMATION_REQUIRED' });
       }
+      const notify = req.body?.notify === true;
+      const beforeUsers = ev.simulated ? [] : await usersRepo.findAllForRecalc().catch(() => []);
+      const beforeMap = new Map((beforeUsers || []).map((u) => [String(u._id || u.id), {
+        totalRuns: Number(u.totalRuns || 0),
+        volunteerCount: Number(u.volunteerCount || 0),
+        normalizedRunnerId: String(u.normalizedRunnerId || u.runnerId || '').trim().toLowerCase(),
+      }]));
       ev.status = 'published';
       await eventsRepo.saveEvent(ev);
       await recalcAllStats();
+      let pushResult = null;
+      if (!ev.simulated) {
+        const dateStr = new Date(ev.date).toISOString().slice(0, 10);
+        const [yyyy, mm, dd] = dateStr.split('-');
+        const dateLabel = `${dd}/${mm}/${yyyy}`;
+        if (notify) {
+          const ids = new Set();
+          for (const f of (ev.finishers || [])) {
+            const id = String(f?.runnerIdSnapshot || '').trim().toLowerCase();
+            if (id && id !== 'unknown') ids.add(id);
+          }
+          for (const v of (ev.volunteers || [])) {
+            const id = String(v?.runnerId || '').trim().toLowerCase();
+            if (id) ids.add(id);
+          }
+          if (ids.size) {
+            pushResult = await sendPushToRunnerIds([...ids], {
+              title: `Resultados publicados · Quedada #${editionNumber}`,
+              body: `Ya puedes consultar los resultados de la quedada del ${dateLabel}.`,
+              url: `/results/${dateStr}/`,
+              type: 'event_published',
+            }, env);
+          }
+        }
+        try {
+          const afterUsers = await usersRepo.findAllForRecalc().catch(() => []);
+          const afterMap = new Map((afterUsers || []).map((u) => [String(u._id || u.id), u]));
+          for (const [uid, before] of beforeMap) {
+            const u = afterMap.get(uid);
+            if (!u) continue;
+            const rid = String(u.normalizedRunnerId || u.runnerId || before.normalizedRunnerId || '').trim().toLowerCase();
+            if (!rid) continue;
+            const runsAfter = Number(u.totalRuns || 0);
+            const runMilestone = milestone(runsAfter);
+            if (runsAfter > before.totalRuns && runMilestone && runMilestone !== milestone(before.totalRuns)) {
+              await sendPushToRunnerIds([rid], {
+                title: `¡Nuevo hito: ${runMilestone} quedadas!`,
+                body: `Has completado ${runMilestone} quedadas. ¡Sigue así!`,
+                url: '/me/',
+                type: 'milestone',
+              }, env);
+            }
+            const volAfter = Number(u.volunteerCount || 0);
+            const volMilestone = volunteerMilestone(volAfter);
+            if (volAfter > before.volunteerCount && volMilestone && volMilestone !== volunteerMilestone(before.volunteerCount)) {
+              await sendPushToRunnerIds([rid], {
+                title: `¡Nuevo hito de voluntariado: ${volMilestone}!`,
+                body: `Has completado ${volMilestone} voluntariados. ¡Gracias!`,
+                url: '/me/',
+                type: 'milestone',
+              }, env);
+            }
+          }
+        } catch { /* milestone pushes are best-effort */ }
+      }
       try {
         await auditRepo.createLog({
           actorType: 'admin',
@@ -963,7 +1116,7 @@ export function createFieldRoutes(deps = {}) {
           metadata: { courseSlug: ev.courseSlug || courseSlug, finishers: Array.isArray(ev.finishers) ? ev.finishers.length : 0 },
         });
       } catch {}
-      res.json({ ok: true, editionNumber, courseSlug: ev.courseSlug || courseSlug, status: 'published' });
+      res.json({ ok: true, editionNumber, courseSlug: ev.courseSlug || courseSlug, status: 'published', push: pushResult });
     } catch {
       res.status(500).json({ ok: false, error: 'APPROVE_FAILED' });
     }
@@ -1421,6 +1574,7 @@ export function createFieldRoutes(deps = {}) {
   const volunteerRequestStatusSchema = z.object({
     status: z.enum(['accepted', 'declined']),
     reviewNote: z.string().trim().max(500).optional().default(''),
+    notify: z.boolean().optional().default(false),
   });
 
   router.get('/volunteer-requests/mine', requireFieldAuth, selfLimit, async (req, res) => {
@@ -1731,7 +1885,22 @@ export function createFieldRoutes(deps = {}) {
           metadata: { courseSlug: updated.courseSlug || '', runnerId: updated.runnerId || '', date: updated.date || '', status: parsed.data.status },
         });
       } catch { /* ignore audit errors */ }
-      return res.json({ ok: true, request: { id: String(updated._id), status: updated.status } });
+      let pushResult = null;
+      if (parsed.data.notify === true) {
+        const rid = String(updated.normalizedRunnerId || updated.runnerId || '').trim().toLowerCase();
+        if (rid) {
+          const [yyyy, mm, dd] = String(updated.date || '').split('-');
+          const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : String(updated.date || '');
+          const note = String(parsed.data.reviewNote || '').trim();
+          const accepted = parsed.data.status === 'accepted';
+          const title = accepted ? 'Solicitud de voluntariado aceptada' : 'Solicitud de voluntariado rechazada';
+          const body = accepted
+            ? `Tu solicitud para la quedada del ${dateLabel} ha sido aceptada. Ya estás en el equipo de voluntariado.`
+            : (note ? `Tu solicitud para la quedada del ${dateLabel} no ha sido aceptada. Motivo: ${note}` : `Tu solicitud para la quedada del ${dateLabel} no ha sido aceptada.`);
+          pushResult = await sendPushToRunnerIds([rid], { title, body: body.slice(0, 500), url: '/volunteer', type: 'volunteer_request' }, env);
+        }
+      }
+      return res.json({ ok: true, request: { id: String(updated._id), status: updated.status }, push: pushResult });
     } catch {
       return res.status(500).json({ ok: false, error: 'VOLUNTEER_REQUEST_UPDATE_FAILED' });
     }
@@ -1741,9 +1910,10 @@ export function createFieldRoutes(deps = {}) {
     title: z.string().trim().min(1).max(120),
     body: z.string().trim().min(1).max(500),
     url: z.string().trim().max(300).optional().default('/'),
-    audience: z.enum(['all', 'user', 'volunteers', 'date']).optional().default('all'),
+    audience: z.enum(['all', 'user', 'volunteers', 'date', 'event']).optional().default('all'),
     user: z.string().trim().max(254).optional().default(''),
     date: z.string().trim().refine(isValidCalendarDate, { message: 'INVALID_DATE' }).optional(),
+    editionNumber: z.number().int().min(1).optional(),
     courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
   });
   async function adminPushRecipientIds(data) {
@@ -1772,14 +1942,31 @@ export function createFieldRoutes(deps = {}) {
       }
       return [...ids];
     }
+    if (data.audience === 'event') {
+      if (!data.editionNumber) return [];
+      const courseSlug = String(data.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+      const ev = await eventsRepo.findByEditionNumberLean(data.editionNumber, courseSlug).catch(() => null);
+      const ids = new Set();
+      for (const f of (ev?.finishers || [])) {
+        const id = String(f?.runnerIdSnapshot || '').trim().toLowerCase();
+        if (id && id !== 'unknown') ids.add(id);
+      }
+      for (const v of (ev?.volunteers || [])) {
+        const id = String(v?.runnerId || '').trim().toLowerCase();
+        if (id) ids.add(id);
+      }
+      return [...ids];
+    }
     return null; // all
   }
   async function resolveAdminPush(data) {
-    const recipientIds = await adminPushRecipientIds(data);
+    const disabled = await getDisabledPushSet();
+    let recipientIds = await adminPushRecipientIds(data);
+    if (Array.isArray(recipientIds)) recipientIds = recipientIds.filter((id) => !disabled.has(String(id || '').toLowerCase()));
     const tokens = recipientIds === null ? await pushTokensRepo.listAll() : await pushTokensRepo.listByRunnerIds(recipientIds);
-    const list = (tokens || []).map((t) => t.token).filter(Boolean);
+    const list = (tokens || []).filter((t) => t.token && !disabled.has(String(t.normalizedRunnerId || '').toLowerCase())).map((t) => t.token);
     const subs = recipientIds === null ? await webPushSubsRepo.listAll() : await webPushSubsRepo.listByRunnerIds(recipientIds);
-    const webList = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth);
+    const webList = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth && !disabled.has(String(s.normalizedRunnerId || '').toLowerCase()));
     return { recipientIds, tokens: list, webSubs: webList };
   }
   router.post('/admin/notify-push/preview', requireAdminFieldAuth, adminLimit, async (req, res) => {

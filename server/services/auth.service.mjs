@@ -61,6 +61,7 @@ export function publicUser(u) {
     isRaceDirector: !!u.isRaceDirector,
     totalRuns: u.totalRuns || 0,
     pbSeconds: u.pbSeconds ?? null,
+    pushNotificationsDisabled: !!u.pushNotificationsDisabled,
   };
 }
 

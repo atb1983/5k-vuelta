@@ -238,7 +238,10 @@ Implemented in `server/services/push.service.mjs`, `server/routes/auth.routes.mj
 - **Token storage:** device tokens are kept in `fivek_verde_push_tokens`, keyed to the signed-in `normalizedRunnerId`.
 - **Registration is authenticated:** `POST/DELETE /api/5k-verde/me/push-token` require a valid user session, CSRF token, and are rate-limited.
 - **Admin broadcast:** `POST /api/5k-verde/admin/notify-push` is admin-only, rate-limited, schema-validated (`title`/`body`/`url`), and writes an audit log entry.
-- **Automatic send:** when a date is set to `cancelled`, a push is sent only to users with a running intent, volunteer request, or roster entry for that date.
+- **Automatic send with confirmation:** event status (`warning`/`cancelled`), course status, event approval/publish, and volunteer request accept/decline push are sent only after the admin confirms a dialog showing the device count; the API sends only when the request sets `notify: true`.
+- **Milestones:** when publishing an event, users who reach a run or volunteer milestone get a targeted push (skipped for simulated events).
+- **Web Push (browser):** subscriptions are stored per endpoint in `fivek_verde_web_push_subs`; sending uses VAPID keys from `FB_WEB_PNS_PUBLIC`/`FB_WEB_PNS_PRIVATE` (optional `FIVEK_VERDE_VAPID_SUBJECT`). `FB_SENDER_ID` is exposed as public client config.
+- **Opt-out:** `PUT /api/5k-verde/me/notifications` toggles `pushNotificationsDisabled` for the signed-in user; disabled users are excluded from every push send path. The toggle is in Mi perfil → Seguridad.
 - **Server credentials:** FCM uses a Google service account from env (`FIVEK_VERDE_FCM_SERVICE_ACCOUNT` or the email/key pair plus `FIVEK_VERDE_FCM_PROJECT_ID`); no secrets in code. Invalid tokens are removed automatically.
 - **Not included in backups:** push tokens are not part of the backup collections list (device identifiers are treated as ephemeral).
 - **Client:** the Android app requests the notification permission and registers the device token; it does not run in browsers.

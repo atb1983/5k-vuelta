@@ -430,6 +430,17 @@ export function createAuthRoutes(deps = {}) {
     }
   });
 
+  router.put('/me/notifications', requireUser, authLimit, async (req, res) => {
+    if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const user = await usersRepo.setPushNotificationsDisabled(String(req.fivekUser.sub).toLowerCase(), !req.body.enabled);
+      if (!user) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      return res.json({ ok: true, pushEnabled: !user.pushNotificationsDisabled, user: publicUser(user) });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'NOTIFICATION_PREFS_FAILED' });
+    }
+  });
+
   router.put('/me/password', requireUser, async (req, res) => {
     const parsed = passwordChangeSchema.safeParse(req.body || {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });

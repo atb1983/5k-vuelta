@@ -6969,13 +6969,42 @@ document.addEventListener('click', (e) => {
   if (action === 'delete-event') { void deleteSubmittedDraftEvent(); return; }
 });
 
-async function approveAdminEvent(editionNumber, courseSlug, confirmSimulated, { allowResync = true } = {}) {
+async function previewPushDevices(body) {
+  try {
+    const csrf = await getCsrf().catch(() => '');
+    const res = await fetch('/api/5k-verde/admin/notify-push/preview', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+      body: JSON.stringify({ courseSlug: adminCourseSlug(), ...body }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { devices: 0, androidDevices: 0, webDevices: 0 };
+    return { devices: Number(data.devices) || 0, androidDevices: Number(data.androidDevices) || 0, webDevices: Number(data.webDevices) || 0 };
+  } catch {
+    return { devices: 0, androidDevices: 0, webDevices: 0 };
+  }
+}
+
+async function confirmApprovePush(editionNumber, courseSlug) {
+  const prev = await previewPushDevices({ audience: 'event', editionNumber: Number(editionNumber), courseSlug: courseSlug || '' });
+  if (!prev.devices) return false;
+  const ok = await showDialog({
+    title: 'Avisar a los participantes',
+    message: `Se publicarán los resultados y se enviará una notificación push a ${prev.devices} dispositivo(s) de participantes y voluntarios de esta quedada.`,
+    details: [`Android: ${prev.androidDevices} · Web: ${prev.webDevices}`],
+    confirmText: 'Publicar y avisar',
+    cancelText: 'Publicar sin aviso',
+  });
+  return !!ok;
+}
+
+async function approveAdminEvent(editionNumber, courseSlug, confirmSimulated, { allowResync = true, notify = false } = {}) {
   const post = async (edition, slug, simulated) => {
     const csrf = await getCsrf();
     const res = await fetch('/api/5k-verde/admin/events/approve', {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-      body: JSON.stringify({ editionNumber: Number(edition), courseSlug: slug || '', confirmSimulated: !!simulated }),
+      body: JSON.stringify({ editionNumber: Number(edition), courseSlug: slug || '', confirmSimulated: !!simulated, notify: !!notify }),
     });
     const data = await res.json().catch(() => ({}));
     return { res, data };
@@ -9129,7 +9158,8 @@ function bindField() {
       if (btn) btn.disabled = true;
       if (msg) { msg.className = 'vk-publish-status'; msg.hidden = false; msg.textContent = 'Aprobando y publicando…'; }
       try {
-        await approveAdminEvent(Number(d.editionNumber), d.courseSlug || adminCourseSlug() || '', !!d.simulated);
+        const notifyPush = await confirmApprovePush(Number(d.editionNumber), d.courseSlug || adminCourseSlug() || '');
+        await approveAdminEvent(Number(d.editionNumber), d.courseSlug || adminCourseSlug() || '', !!d.simulated, { notify: notifyPush });
         const nd = loadDraft();
         nd.publishedAt = new Date().toISOString();
         nd.pendingReview = false;
@@ -9173,7 +9203,8 @@ function bindField() {
       // Admin publishing from admin panel: approve immediately after sync.
       if (admin) {
         try {
-          await approveAdminEvent(Number(nd.editionNumber), nd.courseSlug || adminCourseSlug() || '', !!nd.simulated);
+          const notifyPush = await confirmApprovePush(Number(nd.editionNumber), nd.courseSlug || adminCourseSlug() || '');
+          await approveAdminEvent(Number(nd.editionNumber), nd.courseSlug || adminCourseSlug() || '', !!nd.simulated, { notify: notifyPush });
           nd = loadDraft();
           nd.publishedAt = new Date().toISOString();
           nd.pendingReview = false;
@@ -9962,6 +9993,21 @@ function bindField() {
         danger: state === 'cancelled',
       });
       if (!ok) return;
+      let notifyPush = false;
+      if (state !== 'normal') {
+        const prev = await previewPushDevices({ audience: 'all' });
+        if (prev.devices > 0) {
+          const okPush = await showDialog({
+            title: 'Avisar por push del estado del recorrido',
+            message: `Se guardará el estado y se enviará una notificación push a ${prev.devices} dispositivo(s).`,
+            details: [`Android: ${prev.androidDevices} · Web: ${prev.webDevices}`],
+            confirmText: 'Guardar y avisar',
+            cancelText: 'Guardar sin aviso',
+            danger: state === 'cancelled',
+          });
+          notifyPush = !!okPush;
+        }
+      }
       try {
         newsStatusSave.disabled = true;
         const csrf = await getCsrf();
@@ -9969,11 +10015,12 @@ function bindField() {
           method: 'PUT',
           credentials: 'same-origin',
           headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-          body: JSON.stringify({ state, message, courseSlug: adminCourseSlug() }),
+          body: JSON.stringify({ state, message, courseSlug: adminCourseSlug(), notify: notifyPush }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) { if (msg) msg.textContent = 'No se pudo guardar el estado.'; return; }
-        if (msg) msg.textContent = state === 'normal' ? 'Estado normal guardado.' : 'Aviso publicado en Noticias.';
+        const pushNote = data.push && data.push.devices ? ` Push enviado a ${data.push.sent ?? 0} de ${data.push.devices} dispositivo(s).` : '';
+        if (msg) msg.textContent = (state === 'normal' ? 'Estado normal guardado.' : 'Aviso publicado en Noticias.') + pushNote;
         const badge = $('admin-course-status-badge');
         if (badge) {
           badge.textContent = courseStatusLabel(state);
@@ -10020,6 +10067,22 @@ function bindField() {
       const state = $('event-status-state')?.value || 'normal';
       const message = $('event-status-message')?.value || '';
       if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) { if (msg) msg.textContent = 'Selecciona la fecha de la quedada.'; return; }
+      let notifyPush = false;
+      if (state !== 'normal') {
+        const prev = await previewPushDevices({ audience: 'date', date: eventDate });
+        if (prev.devices > 0) {
+          const stateLabel = state === 'cancelled' ? 'Cancelada' : 'Aviso';
+          const okPush = await showDialog({
+            title: 'Guardar estado y avisar por push',
+            message: `Se guardará el estado "${stateLabel}" de la quedada del ${eventDate} y se enviará una notificación push a ${prev.devices} dispositivo(s) de participantes y voluntarios apuntados.`,
+            details: [`Android: ${prev.androidDevices} · Web: ${prev.webDevices}`, message ? `Mensaje: ${message}` : ''].filter(Boolean),
+            confirmText: 'Guardar y avisar',
+            cancelText: 'Guardar sin aviso',
+            danger: state === 'cancelled',
+          });
+          notifyPush = !!okPush;
+        }
+      }
       try {
         eventStatusSave.disabled = true;
         eventStatusSave.textContent = 'Guardando…';
@@ -10028,14 +10091,15 @@ function bindField() {
           method: 'PUT',
           credentials: 'same-origin',
           headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-          body: JSON.stringify({ courseSlug: adminCourseSlug(), eventDate, editionNumber, state, message }),
+          body: JSON.stringify({ courseSlug: adminCourseSlug(), eventDate, editionNumber, state, message, notify: notifyPush }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           if (msg) msg.textContent = 'No se pudo guardar el estado de la quedada.';
           return;
         }
-        if (msg) msg.textContent = data.newsPost ? `Estado guardado y noticia publicada: ${data.newsPost.title}.` : `Estado de la quedada ${eventDate} guardado.`;
+        const pushNote = data.push && data.push.devices ? ` Push enviado a ${data.push.sent ?? 0} de ${data.push.devices} dispositivo(s).` : '';
+        if (msg) msg.textContent = (data.newsPost ? `Estado guardado y noticia publicada: ${data.newsPost.title}.` : `Estado de la quedada ${eventDate} guardado.`) + pushNote;
         clearFetchJsonCache('/event-status');
         await loadAdminSimEvents();
         await loadEventStatusHistory();
@@ -11090,6 +11154,39 @@ async function initWebPush() {
   if (Notification.permission === 'granted') void subscribe();
 }
 try { void initWebPush(); } catch {}
+
+async function initPushPreferences() {
+  const toggle = $('push-pref-toggle');
+  if (!toggle) return;
+  const statusEl = $('push-pref-status');
+  try {
+    const data = await fetchJson('/api/5k-verde/me', { credentials: 'same-origin' }).catch(() => null);
+    if (data?.user) toggle.checked = !data.user.pushNotificationsDisabled;
+  } catch { /* keep default */ }
+  toggle.addEventListener('change', async () => {
+    const enabled = !!toggle.checked;
+    try {
+      toggle.disabled = true;
+      const csrf = await getCsrf().catch(() => '');
+      const res = await fetch('/api/5k-verde/me/notifications', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+        body: JSON.stringify({ enabled }),
+      });
+      if (!res.ok) throw new Error('NOTIFICATION_PREFS_FAILED');
+      if (statusEl) statusEl.textContent = enabled ? 'Notificaciones push activadas.' : 'Notificaciones push desactivadas.';
+      toast(enabled ? 'Notificaciones activadas.' : 'Notificaciones desactivadas.');
+      try { if (currentUser) currentUser.pushNotificationsDisabled = !enabled; } catch {}
+    } catch {
+      toggle.checked = !enabled;
+      if (statusEl) statusEl.textContent = 'No se pudo guardar la preferencia.';
+    } finally {
+      toggle.disabled = false;
+    }
+  });
+}
+try { initPushPreferences(); } catch {}
 
 // Remove the device push token from the account on logout so a shared device
 // does not keep receiving notifications for the previous user.
@@ -12816,7 +12913,7 @@ async function loadAdminVolunteerRequests() {
           <td data-label="Nota">${esc(r.note || '—')}</td>
           <td data-label="Acciones"><div class="vk-actions vk-u-21">
             <button class="vk-btn vk-btn--sm" type="button" data-vol-request-accept="${esc(r.id)}" data-vol-request-runnerid="${esc(runnerId)}" data-vol-request-date="${esc(r.date || '')}">Aceptar</button>
-            <button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-vol-request-decline="${esc(r.id)}" data-vol-request-name="${esc(r.displayName || r.runnerId || 'Voluntario')}" data-vol-request-date="${esc(r.date || '')}">Rechazar</button>
+            <button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-vol-request-decline="${esc(r.id)}" data-vol-request-runnerid="${esc(runnerId)}" data-vol-request-name="${esc(r.displayName || r.runnerId || 'Voluntario')}" data-vol-request-date="${esc(r.date || '')}">Rechazar</button>
             ${email ? `<a class="vk-btn vk-btn--sm" href="${esc(mailto)}">Contactar</a>` : ''}
           </div></td>
         </tr>`;
@@ -12848,6 +12945,23 @@ async function loadAdminVolunteerRequests() {
           if (entered === null) return;
           reviewNote = entered;
         }
+        let notifyPush = false;
+        if (runnerId) {
+          const prev = await previewPushDevices({ audience: 'user', user: runnerId });
+          if (prev.devices > 0) {
+            const isAccept = status === 'accepted';
+            const displayName = String(btn.dataset.volRequestName || runnerId || 'voluntario/a');
+            const okPush = await showDialog({
+              title: isAccept ? 'Aceptar y avisar al voluntario' : 'Rechazar y avisar al voluntario',
+              message: `${isAccept ? 'Se aceptará' : 'Se rechazará'} la solicitud y se enviará una notificación push a ${prev.devices} dispositivo(s) de ${displayName}.`,
+              details: [`Android: ${prev.androidDevices} · Web: ${prev.webDevices}`],
+              confirmText: isAccept ? 'Aceptar y avisar' : 'Rechazar y avisar',
+              cancelText: isAccept ? 'Aceptar sin aviso' : 'Rechazar sin aviso',
+              danger: !isAccept,
+            });
+            notifyPush = !!okPush;
+          }
+        }
         btn.disabled = true;
         try {
           const token2 = getFieldToken();
@@ -12856,7 +12970,7 @@ async function loadAdminVolunteerRequests() {
             method: 'PATCH',
             credentials: 'same-origin',
             headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-            body: JSON.stringify({ status, reviewNote }),
+            body: JSON.stringify({ status, reviewNote, notify: notifyPush }),
           });
           const data2 = await res2.json().catch(() => ({}));
           if (!res2.ok) throw new Error(data2.error || `HTTP ${res2.status}`);

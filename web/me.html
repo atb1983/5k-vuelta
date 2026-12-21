@@ -119,7 +119,9 @@
       </form>
       <hr class="vk-divider">
       <h3 class="vk-section-title vk-u-41"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>Notificaciones</h3>
-      <p class="vk-help">Activa los avisos en este navegador para recibir notificaciones de quedadas.</p>
+      <label class="vk-check"><input id="push-pref-toggle" type="checkbox" checked> Recibir notificaciones push</label>
+      <p class="vk-help">Desactívalo para dejar de recibir avisos de quedadas, estado del recorrido, solicitudes de voluntariado e hitos.</p>
+      <p id="push-pref-status" class="vk-help" role="status" aria-live="polite"></p>
       <div class="vk-actions"><button id="web-push-enable" class="vk-btn" type="button">Activar notificaciones en este navegador</button></div>
       <p id="web-push-status" class="vk-help" role="status" aria-live="polite"></p>
       <hr class="vk-divider">
