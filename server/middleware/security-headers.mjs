@@ -6,7 +6,7 @@ export function buildCsp(env = process.env) {
   const directives = [
     "default-src 'self'",
     "script-src 'self' https://challenges.cloudflare.com https://accounts.google.com",
-    "style-src-elem 'self' https://accounts.google.com",
+    "style-src-elem 'self' 'unsafe-inline' https://accounts.google.com",
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' data: blob: https://server.arcgisonline.com https://*.arcgisonline.com https://*.tile.openstreetmap.org",
     "font-src 'self' data:",
