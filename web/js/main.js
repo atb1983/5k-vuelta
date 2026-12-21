@@ -10447,6 +10447,9 @@ function bindField() {
         : audience === 'volunteers' ? 'los voluntarios permanentes'
         : audience === 'date' ? `los apuntados a la quedada del ${date}`
         : 'todos los dispositivos suscritos';
+      const pushBody = { audience, courseSlug: adminCourseSlug() };
+      if (audience === 'user') pushBody.user = user;
+      if (audience === 'date') pushBody.date = date;
       try {
         pushSendBtn.disabled = true;
         if (msg) msg.textContent = 'Calculando destinatarios…';
@@ -10455,7 +10458,7 @@ function bindField() {
           method: 'POST',
           credentials: 'same-origin',
           headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
-          body: JSON.stringify({ audience, user, date, courseSlug: adminCourseSlug() }),
+          body: JSON.stringify(pushBody),
         });
         const prev = await previewRes.json().catch(() => ({}));
         if (previewRes.status === 401 || prev.error === 'UNAUTHORIZED') { setFieldToken('', ''); if (msg) msg.textContent = 'Sesión caducada.'; return; }
@@ -10482,7 +10485,7 @@ function bindField() {
           method: 'POST',
           credentials: 'same-origin',
           headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
-          body: JSON.stringify({ title, body, url, audience, user, date, courseSlug: adminCourseSlug() }),
+          body: JSON.stringify({ ...pushBody, title, body, url }),
         });
         const data = await res.json().catch(() => ({}));
         if (res.status === 401 || data.error === 'UNAUTHORIZED') { setFieldToken('', ''); if (msg) msg.textContent = 'Sesión caducada.'; return; }
