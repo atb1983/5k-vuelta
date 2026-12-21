@@ -25,12 +25,11 @@ function isAndroidWebView(req) {
 
 export function createFiveKVerdeApiRouter(deps = {}) {
   const router = express.Router();
-  const env = deps.env || process.env;
-  // Reject clients older than the minimum supported version (when configured).
+  // Reject clients older than the minimum supported version. The constant in
+  // server/app-version.mjs is the source of truth so lowering it takes effect
+  // with a normal deploy and is not blocked by a stale environment variable.
   router.use((req, res, next) => {
-    const configuredMin = String(env.FIVEK_VERDE_MIN_CLIENT_VERSION || deps.minClientVersion || '').trim();
-    // Never let a missing or stale env var allow clients older than the current release.
-    const min = configuredMin && compareVersions(configuredMin, MIN_CLIENT_VERSION) >= 0 ? configuredMin : MIN_CLIENT_VERSION;
+    const min = MIN_CLIENT_VERSION;
     if (!min) return next();
     const platform = String(req.headers['x-app-platform'] || '').trim().toLowerCase();
     const nativeClient = platform === 'android' || platform === 'ios' || isAndroidWebView(req);

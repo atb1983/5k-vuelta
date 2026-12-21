@@ -60,7 +60,7 @@ This section documents the security controls that are actually present in the co
 - **Body limits:** JSON parser limited to `256kb`; admin restore uses `express.raw(..., limit: '25mb')` only on the restore route (`server/standalone.mjs`).
 - **Health/static behavior:** `/healthz` is public; static serving ignores dotfiles (`dotfiles: 'ignore'`); legacy `/5k-verde/*` paths redirect to root.
 - **Prod config fail-fast:** production startup requires `MONGO_URI` (or 5K-specific URI), `APP_BASE_URL`, and `FIVEK_VERDE_JWT_SECRET` (`server/standalone.mjs`).
-- **Minimum client version gate:** API rejects outdated clients with `426 CLIENT_UPDATE_REQUIRED` via `FIVEK_VERDE_MIN_CLIENT_VERSION` / `X-App-Version` (`server/index.mjs`). The Android app injects its real APK `versionName` into the bundled web pages and sends it on every API call (`X-App-Version`, `X-App-Platform`). Android WebView requests without a version header (old APK shells) are rejected.
+- **Minimum client version gate:** API rejects outdated clients with `426 CLIENT_UPDATE_REQUIRED` via `MIN_CLIENT_VERSION` (`server/app-version.mjs`) / `X-App-Version` (`server/index.mjs`). The Android app injects its real APK `versionName` into the bundled web pages and sends it on every API call (`X-App-Version`, `X-App-Platform`). Android WebView requests without a version header (old APK shells) are rejected.
 
 ### 2) HTTP security headers / CSP
 

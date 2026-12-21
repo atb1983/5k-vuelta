@@ -87,38 +87,37 @@ test('5K La Vuelta Verde router validates bad payloads without DB', async () => 
   });
 });
 
-test('client version gate blocks old and unversioned Android WebView clients', async () => {
+test('client version gate blocks old and unversioned Android WebView clients but allows the previous patch', async () => {
   await withServer(async (base) => {
     const webViewUA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36';
     const noVersion = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA } });
     assert.equal(noVersion.status, 426);
     const oldApp = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.1' } });
     assert.equal(oldApp.status, 426);
+    const belowMinimum = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.5' } });
+    assert.equal(belowMinimum.status, 426);
     const previousPatch = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.8' } });
-    assert.equal(previousPatch.status, 426);
+    assert.equal(previousPatch.status, 200);
     const currentApp = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.9' } });
     assert.equal(currentApp.status, 200);
     const testApp = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.9-test' } });
     assert.equal(testApp.status, 200);
     const browser = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': 'Mozilla/5.0 (Macintosh) Chrome/120.0.0.0 Safari/537.36' } });
     assert.equal(browser.status, 200);
-  }, { NODE_ENV: 'test', FIVEK_VERDE_MIN_CLIENT_VERSION: '1.3.9' });
+  }, { NODE_ENV: 'test' });
 });
 
-test('client version gate stays active when the minimum env var is missing or stale', async () => {
+test('client version gate ignores the old environment override', async () => {
   await withServer(async (base) => {
     const webViewUA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36';
     const noHeader = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA } });
     assert.equal(noHeader.status, 426);
     const oldApp = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.5' } });
     assert.equal(oldApp.status, 426);
+    const previousPatch = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.8' } });
+    assert.equal(previousPatch.status, 200);
     const currentApp = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.9' } });
     assert.equal(currentApp.status, 200);
-  }, { NODE_ENV: 'test' });
-  await withServer(async (base) => {
-    const webViewUA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36';
-    const oldApp = await fetch(`${base}/api/5k-verde/health`, { headers: { 'user-agent': webViewUA, 'x-app-version': '1.3.5' } });
-    assert.equal(oldApp.status, 426);
   }, { NODE_ENV: 'test', FIVEK_VERDE_MIN_CLIENT_VERSION: '1.3.1' });
 });
 
