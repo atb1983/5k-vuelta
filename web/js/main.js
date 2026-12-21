@@ -12834,7 +12834,7 @@ async function loadAdminRoster() {
         const idHtml = id ? ` <span class="vk-help">(${esc(id)})</span>` : '';
         const role = condenseRoles(v.role || 'Voluntario');
         const mailto = email ? `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('5K La Vuelta Verde · Voluntariado')}` : '';
-        return `<tr>
+        return `<tr class="vk-roster-member">
         <td data-label="Fecha" data-sort-value="${esc(String(d.date || '').slice(0, 10))}">${idx === 0 ? dateLabel : `<span class="vk-roster-date-repeat">${dateLabel}</span>`}</td>
         <td data-label="Voluntario"><span class="vk-inline-id">${nameHtml}${idHtml}</span></td>
         <td data-label="Rol"><span class="vk-role-compact" title="${esc(role.full)}">${esc(role.text)}</span></td>
