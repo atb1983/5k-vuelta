@@ -4604,6 +4604,29 @@ function setFieldSubTab(tab, { persist = true } = {}) {
   window.__vkBottomNavSync?.();
 }
 
+let _draftStatusSyncKey = '';
+async function syncDraftPublishedStatus(d) {
+  if (!d || !d.date || !d.lastSyncedAt) return;
+  const course = String(d.courseSlug || d.courseId || currentCourseSlug() || '').trim().toLowerCase();
+  const date = String(d.date).slice(0, 10);
+  const key = `${course}|${date}`;
+  if (_draftStatusSyncKey === key) return;
+  _draftStatusSyncKey = key;
+  try {
+    const data = await fetchJson(`/api/5k-verde/results?courseSlug=${encodeURIComponent(course)}`);
+    const results = Array.isArray(data?.results) ? data.results : [];
+    const found = results.some((ev) => String(ev?.date || '').slice(0, 10) === date);
+    if (found) {
+      const nd = loadDraft();
+      if (!nd.publishedAt) nd.publishedAt = nd.lastSyncedAt || new Date().toISOString();
+      nd.pendingReview = false;
+      saveDraft(nd);
+      applyEventMode(nd);
+      renderPublishSummary();
+    }
+  } catch {}
+}
+
 function applyEventMode(d) {
   const confirmed = !!d.eventConfirmed;
   const formWrap = $('event-setup-form-wrap');
@@ -7154,6 +7177,7 @@ function renderDraft() {
   renderSimulatedEventSummary();
   renderAdminPendingApproval();
   updateFieldStepper(d);
+  void syncDraftPublishedStatus(d);
   // Restore selected panel so the visible content matches the stepper.
   const _submittedPending = isDraftSubmitted(d) && !d.publishedAt;
   if (_submittedPending) {
