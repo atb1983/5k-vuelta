@@ -5759,6 +5759,7 @@ html:not([data-theme]) .vk-card, html:not([data-theme]) .vk-auth-card { backgrou
 .vk-push-toggle { margin: .25rem 0 .4rem; }
 
 /* Post-login web push prompt */
+.vk-main > #vk-push-prompt { grid-column: 1 / -1; width: 100%; }
 .vk-push-prompt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem 1rem; margin-bottom: 1rem; padding: .85rem 1rem; }
 .vk-push-prompt-text { min-width: 0; }
 .vk-push-prompt-text strong { display: block; font-size: .95rem; color: var(--ink); }
