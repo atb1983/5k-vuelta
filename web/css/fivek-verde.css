@@ -1572,6 +1572,18 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 .vk-sim-section { padding-top: .85rem; border-top: 1px solid var(--line); }
 .vk-sim-section + .vk-sim-section { margin-top: 1rem; }
 .vk-sim-section--danger { border-top-color: color-mix(in srgb, var(--danger) 28%, var(--line)); }
+.vk-sim-disclosure { margin-top: .85rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.vk-sim-disclosure > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .65rem .8rem; font-size: .9rem; font-weight: 700; color: var(--ink); }
+.vk-sim-disclosure > summary::-webkit-details-marker { display: none; }
+.vk-sim-disclosure > summary::after { content: '+'; font-size: 1.15rem; line-height: 1; color: var(--muted); }
+.vk-sim-disclosure[open] > summary::after { content: '−'; }
+.vk-sim-disclosure > summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 10px; }
+.vk-sim-disclosure-body { padding: 0 .8rem .8rem; }
+.vk-sim-disclosure--danger { border-color: color-mix(in srgb, var(--danger) 28%, var(--line)); }
+.vk-sim-disclosure--danger > summary { color: var(--danger); }
+.vk-sim-disclosure--danger > summary::after { color: var(--danger); }
+.vk-sim-summary-title { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; }
+.vk-sim-summary-title .vk-icon-badge { width: 26px; height: 26px; border-radius: 9px; background: var(--danger-soft); color: var(--danger); }
 .vk-sim-card .vk-sim-heading { display: flex; align-items: center; gap: .5rem; margin: 0 0 .55rem; font-size: .95rem; color: var(--ink); }
 .vk-sim-heading .vk-icon-badge { width: 26px; height: 26px; border-radius: 9px; }
 .vk-sim-section--danger .vk-sim-heading { color: var(--danger); }
@@ -1592,7 +1604,6 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 .vk-sim-course-badge[hidden] { display: none; }
 .vk-sim-primary .vk-btn { min-height: 44px; align-self: center; }
 .vk-sim-note { margin: .55rem 0 0; font-size: .84rem; }
-.vk-sim-other { margin-top: .85rem; }
 .vk-sim-subheading { margin: 0 0 .35rem; font-size: .8rem; font-weight: 700; color: var(--muted); }
 .vk-sim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: .55rem; margin-top: 0; }
 .vk-sim-grid .vk-btn { width: 100%; min-height: 44px; padding: .55rem .75rem; justify-content: center; text-align: center; white-space: normal; line-height: 1.25; }
@@ -1622,9 +1633,10 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 .vk-sim-delete-row label { max-width: none; width: 100%; font-size: .86rem; }
 .vk-sim-delete-row select { width: 100%; }
 .vk-sim-delete-row .vk-btn { min-height: 44px; white-space: nowrap; }
-.vk-sim-section--danger > .vk-help { margin: 0 0 .35rem; }
-.vk-sim-section--danger .vk-sim-grid { margin-top: .75rem; }
-.vk-sim-section--danger .vk-sim-grid .vk-sim-tool { min-height: 62px; }
+.vk-sim-disclosure-body > .vk-help { margin: 0 0 .35rem; }
+.vk-sim-disclosure-body .vk-sim-grid { margin-top: .75rem; }
+.vk-sim-disclosure-body .vk-sim-grid .vk-sim-tool { min-height: 62px; }
+.vk-sim-disclosure .vk-sim-delete-row { margin-top: 0; }
 @media (max-width: 640px) {
   .vk-sim-delete-row { grid-template-columns: 1fr; align-items: stretch; }
   .vk-sim-delete-row .vk-btn { width: 100%; white-space: normal; }

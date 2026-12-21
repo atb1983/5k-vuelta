@@ -596,51 +596,55 @@
                 <button id="simulate-event" class="vk-btn vk-btn-primary" type="button" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>Simular quedada completada</button>
               </div>
               <p class="vk-help vk-sim-note">8–16 corredores, 1–3 voluntarios y llegadas de ejemplo, con casos límite. Sustituye el borrador local. Para cambiar de recorrido, usa el selector de la cabecera.</p>
-              <div class="vk-sim-other">
-                <h4 class="vk-sim-subheading">Otras simulaciones</h4>
-                <div class="vk-sim-grid">
-                  <button id="simulate-runners-btn" class="vk-btn vk-sim-tool" type="button" hidden>
-                    <span class="vk-sim-tool-title">Simular corredores</span>
-                    <span class="vk-sim-tool-sub">16 perfiles de prueba · SIM01–SIM16</span>
-                  </button>
-                  <button id="simulate-volunteers-btn" class="vk-btn vk-sim-tool" type="button" hidden>
-                    <span class="vk-sim-tool-title">Simular voluntarios</span>
-                    <span class="vk-sim-tool-sub">2 voluntarios en la próxima fecha</span>
-                  </button>
-                  <button id="simulate-course-btn" class="vk-btn vk-sim-tool" type="button" hidden>
-                    <span class="vk-sim-tool-title">Simular recorrido nuevo</span>
-                    <span class="vk-sim-tool-sub">Crea un recorrido de ejemplo</span>
-                  </button>
-                </div>
-              </div>
               <p id="simulate-msg" class="vk-help vk-sim-status" role="status"></p>
               <div id="simulate-event-summary" class="vk-card vk-card--inset" hidden></div>
+              <details class="vk-sim-disclosure">
+                <summary>Otras simulaciones</summary>
+                <div class="vk-sim-disclosure-body">
+                  <div class="vk-sim-grid">
+                    <button id="simulate-runners-btn" class="vk-btn vk-sim-tool" type="button" hidden>
+                      <span class="vk-sim-tool-title">Simular corredores</span>
+                      <span class="vk-sim-tool-sub">16 perfiles de prueba · SIM01–SIM16</span>
+                    </button>
+                    <button id="simulate-volunteers-btn" class="vk-btn vk-sim-tool" type="button" hidden>
+                      <span class="vk-sim-tool-title">Simular voluntarios</span>
+                      <span class="vk-sim-tool-sub">2 voluntarios en la próxima fecha</span>
+                    </button>
+                    <button id="simulate-course-btn" class="vk-btn vk-sim-tool" type="button" hidden>
+                      <span class="vk-sim-tool-title">Simular recorrido nuevo</span>
+                      <span class="vk-sim-tool-sub">Crea un recorrido de ejemplo</span>
+                    </button>
+                  </div>
+                </div>
+              </details>
             </div>
 
-            <div class="vk-sim-section vk-sim-section--danger">
-              <h3 class="vk-sim-heading"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></span>Borrar datos simulados</h3>
-              <p class="vk-help">Solo afecta a datos simulados. Elige una edición para borrar una quedada concreta, o borra todos los datos de un tipo.</p>
-              <div class="vk-form vk-form--compact vk-sim-delete-row">
-                <label>Edición simulada<select id="delete-sim-event-edition"><option value="">Selecciona una edición…</option></select></label>
-                <button id="delete-sim-event-btn" class="vk-btn vk-btn--danger-outline" type="button">Eliminar quedada simulada</button>
+            <details class="vk-sim-disclosure vk-sim-disclosure--danger">
+              <summary><span class="vk-sim-summary-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></span>Borrar datos simulados</span></summary>
+              <div class="vk-sim-disclosure-body">
+                <p class="vk-help">Solo afecta a datos simulados. Elige una edición para borrar una quedada concreta, o borra todos los datos de un tipo.</p>
+                <div class="vk-form vk-form--compact vk-sim-delete-row">
+                  <label>Edición simulada<select id="delete-sim-event-edition"><option value="">Selecciona una edición…</option></select></label>
+                  <button id="delete-sim-event-btn" class="vk-btn vk-btn--danger-outline" type="button">Eliminar quedada simulada</button>
+                </div>
+                <p class="vk-help" id="delete-sim-events-count">Elige una edición simulada del recorrido actual. Solo se borra esa quedada.</p>
+                <div class="vk-sim-grid vk-sim-grid--danger">
+                  <button id="delete-sim-users-btn" class="vk-btn vk-btn--danger-outline vk-sim-tool vk-sim-tool--danger" type="button">
+                    <span class="vk-sim-tool-title">Eliminar usuarios simulados</span>
+                    <span class="vk-sim-tool-sub" id="delete-sim-users-count">Cargando cantidad…</span>
+                  </button>
+                  <button id="delete-sim-volunteers-btn" class="vk-btn vk-btn--danger-outline vk-sim-tool vk-sim-tool--danger" type="button" hidden>
+                    <span class="vk-sim-tool-title">Eliminar voluntarios simulados</span>
+                    <span class="vk-sim-tool-sub" id="delete-sim-volunteers-count">Cargando cantidad…</span>
+                  </button>
+                  <button id="delete-sim-courses-btn" class="vk-btn vk-btn--danger-outline vk-sim-tool vk-sim-tool--danger" type="button" hidden>
+                    <span class="vk-sim-tool-title">Eliminar recorridos simulados</span>
+                    <span class="vk-sim-tool-sub" id="delete-sim-courses-count">Cargando cantidad…</span>
+                  </button>
+                </div>
+                <p id="delete-sim-msg" class="vk-help vk-sim-status" role="status"></p>
               </div>
-              <p class="vk-help" id="delete-sim-events-count">Elige una edición simulada del recorrido actual. Solo se borra esa quedada.</p>
-              <div class="vk-sim-grid vk-sim-grid--danger">
-                <button id="delete-sim-users-btn" class="vk-btn vk-btn--danger-outline vk-sim-tool vk-sim-tool--danger" type="button">
-                  <span class="vk-sim-tool-title">Eliminar usuarios simulados</span>
-                  <span class="vk-sim-tool-sub" id="delete-sim-users-count">Cargando cantidad…</span>
-                </button>
-                <button id="delete-sim-volunteers-btn" class="vk-btn vk-btn--danger-outline vk-sim-tool vk-sim-tool--danger" type="button" hidden>
-                  <span class="vk-sim-tool-title">Eliminar voluntarios simulados</span>
-                  <span class="vk-sim-tool-sub" id="delete-sim-volunteers-count">Cargando cantidad…</span>
-                </button>
-                <button id="delete-sim-courses-btn" class="vk-btn vk-btn--danger-outline vk-sim-tool vk-sim-tool--danger" type="button" hidden>
-                  <span class="vk-sim-tool-title">Eliminar recorridos simulados</span>
-                  <span class="vk-sim-tool-sub" id="delete-sim-courses-count">Cargando cantidad…</span>
-                </button>
-              </div>
-              <p id="delete-sim-msg" class="vk-help vk-sim-status" role="status"></p>
-            </div>
+            </details>
           </section>
         </div>
 
