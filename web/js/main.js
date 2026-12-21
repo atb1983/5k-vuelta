@@ -7993,16 +7993,65 @@ function handleSimulatedScan(button) {
   handleArrivalScan(raw);
 }
 
+let _jsQrPromise = null;
+function loadJsQr() {
+  if (typeof window.jsQR === 'function') return Promise.resolve(window.jsQR);
+  if (_jsQrPromise) return _jsQrPromise;
+  _jsQrPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = '/vendor/jsQR/jsQR.js';
+    s.async = true;
+    s.onload = () => (typeof window.jsQR === 'function' ? resolve(window.jsQR) : reject(new Error('jsQR missing')));
+    s.onerror = () => { _jsQrPromise = null; reject(new Error('jsQR load failed')); };
+    document.head.appendChild(s);
+  });
+  return _jsQrPromise;
+}
+function makeQrFrameDecoder() {
+  let detector = null;
+  if ('BarcodeDetector' in window) {
+    try { detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch { detector = null; }
+  }
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let jsQr = null;
+  return {
+    async detect(video) {
+      if (detector) {
+        try {
+          const codes = await detector.detect(video);
+          const found = codes.map((c) => String(c.rawValue || '').trim()).find(Boolean);
+          if (found) return found;
+        } catch {}
+      }
+      if (!jsQr) {
+        try { jsQr = await loadJsQr(); } catch { return ''; }
+      }
+      if (!ctx || !video.videoWidth || !video.videoHeight) return '';
+      const w = Math.min(video.videoWidth, 640);
+      const h = Math.max(1, Math.round((video.videoHeight / video.videoWidth) * w));
+      canvas.width = w;
+      canvas.height = h;
+      try {
+        ctx.drawImage(video, 0, 0, w, h);
+        const img = ctx.getImageData(0, 0, w, h);
+        const res = jsQr(img.data, w, h, { inversionAttempts: 'dontInvert' });
+        return res?.data ? String(res.data).trim() : '';
+      } catch { return ''; }
+    },
+  };
+}
 async function startQrScan() {
   if (qrScanStarted) return;
   const host = $('qr-reader');
-  if (!host || !('BarcodeDetector' in window)) {
-    if (host) host.innerHTML = '<p class="vk-help">Escáner QR no soportado en este navegador. Usa entrada manual.</p>';
+  if (!host) return;
+  if (!navigator.mediaDevices?.getUserMedia) {
+    host.innerHTML = '<p class="vk-help">Escáner QR no soportado en este navegador. Usa entrada manual.</p>';
     return;
   }
   qrScanStarted = true;
   try {
-    const detector = new BarcodeDetector({ formats: ['qr_code'] });
+    const decoder = makeQrFrameDecoder();
     const video = document.createElement('video');
     video.setAttribute('playsinline', 'true');
     video.style.width = '100%';
@@ -8014,19 +8063,20 @@ async function startQrScan() {
     if (!qrScanStarted) { try { stream.getTracks().forEach((t) => t.stop()); } catch {} return; }
     video.srcObject = stream;
     await video.play();
-    const tick = async () => {
+    let lastTry = 0;
+    const tick = async (ts) => {
       if (!qrScanStarted || !video.srcObject) return;
-      try {
-        const codes = await detector.detect(video);
-        const now = Date.now();
-        for (const code of codes) {
-          const raw = String(code.rawValue || '').trim();
-          if (!raw) continue;
-          if (now - (scanSeen.get(raw) || 0) < 2500) continue;
-          scanSeen.set(raw, now);
-          handleArrivalScan(raw);
-        }
-      } catch {}
+      if (ts - lastTry >= 150) {
+        lastTry = ts;
+        try {
+          const raw = await decoder.detect(video);
+          const now = Date.now();
+          if (raw && now - (scanSeen.get(raw) || 0) >= 2500) {
+            scanSeen.set(raw, now);
+            handleArrivalScan(raw);
+          }
+        } catch {}
+      }
       qrScanRaf = requestAnimationFrame(tick);
     };
     qrScanRaf = requestAnimationFrame(tick);
@@ -8036,8 +8086,7 @@ async function startQrScan() {
   }
 }
 async function scanOneQr({ title = 'Escanear QR', hint = '', simKind = null } = {}) {
-  const hasDetector = 'BarcodeDetector' in window;
-  const hasLiveCamera = hasDetector && Boolean(navigator.mediaDevices?.getUserMedia);
+  const hasLiveCamera = Boolean(navigator.mediaDevices?.getUserMedia);
   return new Promise((resolve) => {
     const previousFocus = document.activeElement;
     const overlay = document.createElement('div');
@@ -8112,31 +8161,41 @@ async function scanOneQr({ title = 'Escanear QR', hint = '', simKind = null } = 
       e.preventDefault();
       submitManual();
     });
-    if (hasDetector) {
-      const detector = new BarcodeDetector({ formats: ['qr_code'] });
+    if (hasLiveCamera) {
       (async () => {
         try {
-          if (!hasLiveCamera) return;
           stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
           if (done) { try { stream.getTracks().forEach((t) => t.stop()); } catch {} return; }
           if (video) {
             video.srcObject = stream;
             await video.play();
-            const tick = async () => {
+            const decoder = makeQrFrameDecoder();
+            let lastTry = 0;
+            const tick = async (ts) => {
               if (done) return;
-              try {
-                const codes = await detector.detect(video);
-                const raw = codes.map((c) => String(c.rawValue || '').trim()).find(Boolean);
-                if (raw) { cleanup(raw); return; }
-              } catch {}
+              if (ts - lastTry >= 150) {
+                lastTry = ts;
+                try {
+                  const raw = await decoder.detect(video);
+                  if (raw) { cleanup(raw); return; }
+                } catch {}
+              }
               raf = requestAnimationFrame(tick);
             };
             raf = requestAnimationFrame(tick);
           }
-        } catch {
+        } catch (err) {
           if (done) return;
           if (video) video.hidden = true;
-          setStatus('No se pudo abrir la cámara. Escribe el ID o código abajo.');
+          const name = String(err?.name || '');
+          const msg = name === 'NotAllowedError'
+            ? 'Permiso de cámara denegado. Actívalo en el navegador o escribe el ID o código abajo.'
+            : name === 'NotFoundError'
+              ? 'No se encontró cámara en este dispositivo. Escribe el ID o código abajo.'
+              : name === 'NotReadableError'
+                ? 'La cámara está en uso por otra app. Ciérrala o escribe el ID o código abajo.'
+                : 'No se pudo abrir la cámara. Escribe el ID o código abajo.';
+          setStatus(msg);
         }
       })();
     }

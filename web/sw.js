@@ -1,4 +1,4 @@
-const CACHE = '5k-verde-shell-v669';
+const CACHE = '5k-verde-shell-v670';
 const SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -20,6 +20,7 @@ const SHELL = [
   '/js/field-timing.js',
   '/vendor/leaflet/leaflet.css',
   '/vendor/leaflet/leaflet.js',
+  '/vendor/jsQR/jsQR.js',
   '/course',
   '/instalar',
   '/offline',
