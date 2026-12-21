@@ -1193,11 +1193,23 @@ async function showHomeEventCancelledBanner(slug) {
     } catch {}
   }
   if (cancelledDate) {
+    const catalog = await loadCourseCatalog().catch(() => []);
+    const courseName = catalog.find((c) => c.slug === slug)?.name || slug;
     const dateLabel = fmtDate(cancelledDate);
+    const isRunning = readPlanner(slug).includes(cancelledDate);
+    const volRole = String(window.__vkVolunteerAssignedRoles?.get?.(cancelledDate) || '').trim();
+    const isPendingVol = Boolean(window.__vkVolunteerPendingDates?.has?.(cancelledDate));
+    let roleText = '';
+    if (isRunning && (volRole || isPendingVol)) roleText = 'como participante y voluntario';
+    else if (isRunning) roleText = 'como participante';
+    else if (volRole) roleText = `como voluntario (${volRole})`;
+    else if (isPendingVol) roleText = 'como voluntario (solicitud pendiente)';
+    const detail = roleText ? ` ${roleText}` : '';
+    const fallback = `La quedada del ${dateLabel} en ${courseName} a la que te habías apuntado${detail} está cancelada.`;
     homeStatus.hidden = false;
     homeStatus.setAttribute('role', 'status');
     homeStatus.className = `vk-card vk-status vk-home-status-banner ${courseStatusClass('cancelled')}`;
-    homeStatus.innerHTML = `<span class="vk-icon-badge vk-home-status-banner-icon" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/><path d="M15 9l-6 6"/><path d="M9 9l6 6"/></svg></span><div class="vk-home-status-banner-copy"><p class="vk-eyebrow">Aviso importante</p><h2>Quedada cancelada</h2><p>${esc(cancelledMsg || `La quedada del ${dateLabel} a la que te habías apuntado está cancelada.`)}</p><p class="vk-help vk-u-53">Aviso: te habías apuntado a esta quedada como participante o voluntario. Revisa las noticias para más detalles.</p></div><div class="vk-home-status-banner-actions"><a class="vk-btn vk-btn--sm" href="/news/">Más información</a></div>`;
+    homeStatus.innerHTML = `<span class="vk-icon-badge vk-home-status-banner-icon" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/><path d="M15 9l-6 6"/><path d="M9 9l6 6"/></svg></span><div class="vk-home-status-banner-copy"><p class="vk-eyebrow">Aviso importante</p><h2>Quedada cancelada</h2><p>${esc(cancelledMsg || fallback)}</p><p class="vk-help vk-u-53">${esc(`Curso: ${courseName} · Fecha: ${dateLabel}${roleText ? ' · Rol: ' + roleText : ''}`)}. Revisa las noticias para más detalles.</p></div><div class="vk-home-status-banner-actions"><a class="vk-btn vk-btn--sm" href="/news/">Más información</a></div>`;
   } else {
     homeStatus.hidden = true; homeStatus.innerHTML = '';
   }
