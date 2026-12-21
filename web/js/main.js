@@ -3,7 +3,7 @@ import { qrSvgDataUrl, qrPngDataUrl } from './qr.js';
 import { geojsonToLatLngs, parseGpxTrack, decodePolyline, cumulativeDistances, pointAtDistance, haversineMeters } from './course-track.js';
 import { buildSimulatedFinishers, SIMULATED_FINISHER_COUNT, SIMULATED_RUNNER_RANGE } from './simulate-event.js';
 import { parseTimeInput, arrivalSplitSeconds, linkArrivalToRunner } from './field-timing.js';
-export const WEB_VERSION = '1.3.7';
+export const WEB_VERSION = '1.3.8';
 const _nativeAppInfo = (typeof window !== 'undefined' && window.__FIVEK_APP_INFO__ && typeof window.__FIVEK_APP_INFO__ === 'object') ? window.__FIVEK_APP_INFO__ : null;
 // Native Android shell injects its real APK version; browsers use the web build version.
 export const APP_VERSION = String(_nativeAppInfo?.version || WEB_VERSION);
@@ -8437,7 +8437,9 @@ async function startQrScan() {
     qrScanRaf = requestAnimationFrame(tick);
   } catch {
     qrScanStarted = false;
-    host.innerHTML = '<p class="vk-help">No se pudo iniciar la cámara. Usa entrada manual.</p>';
+    host.innerHTML = nativeAppPlatform()
+      ? '<p class="vk-help">No se pudo iniciar la cámara. Revisa el permiso de cámara de la app o usa entrada manual.</p>'
+      : '<p class="vk-help">No se pudo iniciar la cámara. Usa entrada manual.</p>';
   }
 }
 async function scanOneQr({ title = 'Escanear QR', hint = '', simKind = null } = {}) {
@@ -8543,8 +8545,11 @@ async function scanOneQr({ title = 'Escanear QR', hint = '', simKind = null } = 
           if (done) return;
           if (video) video.hidden = true;
           const name = String(err?.name || '');
+          const nativeApp = !!nativeAppPlatform();
           const msg = name === 'NotAllowedError'
-            ? 'Permiso de cámara denegado. Actívalo en el navegador o escribe el ID o código abajo.'
+            ? (nativeApp
+              ? 'Permiso de cámara denegado. Actívalo en los ajustes de la app o escribe el ID o código abajo.'
+              : 'Permiso de cámara denegado. Actívalo en el navegador o escribe el ID o código abajo.')
             : name === 'NotFoundError'
               ? 'No se encontró cámara en este dispositivo. Escribe el ID o código abajo.'
               : name === 'NotReadableError'
