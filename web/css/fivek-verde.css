@@ -2125,6 +2125,11 @@ body.vk-dialog-open { overflow: hidden; }
 .vk-timer-tap.is-idle { opacity: .85; }
 .vk-timer-tap-hint { display: block; margin-top: .25rem; font-size: .8rem; color: var(--muted); font-weight: 600; }
 .vk-sw-count { text-align: center; margin: .25rem 0 .5rem; font-weight: 600; }
+.vk-sw-arrivals { display: flex; flex-wrap: wrap; gap: .3rem .6rem; margin-top: .4rem; font-size: .78rem; color: var(--muted); }
+.vk-sw-arrival { white-space: nowrap; }
+.vk-sw-arrival strong { color: var(--text); }
+.vk-sw-arrival-time { color: var(--text); font-variant-numeric: tabular-nums; }
+.vk-sw-arrival-split { color: var(--brand-strong); font-variant-numeric: tabular-nums; }
 .vk-field-settings { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .5rem 0; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
 .vk-check-inline { display: inline-flex; align-items: center; gap: .35rem; font-size: .9rem; margin: 0; cursor: pointer; }
 .vk-check-inline input { width: auto; margin: 0; }

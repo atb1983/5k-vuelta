@@ -7327,6 +7327,21 @@ function syncStopwatchUi() {
   const pending = (d.finishers || []).filter((f) => !String(f.runnerId || '').trim() && !f.noQr).length;
   const countEl = $('sw-count');
   if (countEl) countEl.textContent = `${total} llegada${total === 1 ? '' : 's'} registrada${total === 1 ? '' : 's'}${pending ? ` · ${pending} pendiente${pending === 1 ? '' : 's'} de asignar` : (total ? ' · todas asignadas' : '')}`;
+  const mini = $('sw-arrivals-mini');
+  if (mini) {
+    if (!total) { mini.innerHTML = ''; }
+    else {
+      let prev = 0;
+      mini.innerHTML = (d.finishers || []).map((f) => {
+        const pos = f.position || 0;
+        const id = String(f.runnerId || '').trim() || (f.isUnknown ? 'sin asignar' : '—');
+        const t = swFormat((f.timeSeconds || 0) * 1000);
+        const split = arrivalSplitSeconds(f.timeSeconds || 0, prev);
+        prev = f.timeSeconds || prev;
+        return `<span class="vk-sw-arrival"><strong>#${pos}</strong> ${esc(id)} <span class="vk-sw-arrival-time">${esc(t)}</span>${split ? ` <span class="vk-sw-arrival-split">+${esc(swFormat(split * 1000))}</span>` : ''}</span>`;
+      }).join('');
+    }
+  }
   const canLap = !!(swStart || swElapsed > 0);
   const lapBtn = $('sw-lap'); if (lapBtn) { lapBtn.disabled = !canLap; lapBtn.title = canLap ? '' : 'Pulsa Iniciar para empezar el cronómetro'; }
   const miniLap = $('mini-sw-lap'); if (miniLap) miniLap.disabled = !canLap;
