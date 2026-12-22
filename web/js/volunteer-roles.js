@@ -9,9 +9,9 @@ export const VOLUNTEER_ROLES = Object.freeze([
   'Revisión del recorrido',
   'Logística',
   'Marcador de ritmo',
-]);
+].sort((a, b) => a.localeCompare(b, 'es')));
 
-export const DEFAULT_VOLUNTEER_ROLE = VOLUNTEER_ROLES[0];
+export const DEFAULT_VOLUNTEER_ROLE = 'Voluntario';
 
 export const VOLUNTEER_ROLE_SHORT = Object.freeze({
   'Voluntario': 'Vol.',

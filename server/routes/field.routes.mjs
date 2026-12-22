@@ -11,7 +11,7 @@ import { recalcAllStats } from '../services/recalc.service.mjs';
 import { milestone, volunteerMilestone } from '../services/stats.service.mjs';
 import { eventsRepo } from '../repositories/events.repo.mjs';
 import { usersRepo } from '../repositories/users.repo.mjs';
-import { auditRepo } from '../repositories/audit.repo.mjs';
+import { auditRepo, communicationCategoryFor } from '../repositories/audit.repo.mjs';
 import { logFiveKEvent } from '../services/log.service.mjs';
 import { seedSimulatedRunners, seedSimulatedVolunteers, deleteSimulatedVolunteers, seedSimulatedCourse, deleteSimulatedCourses, isSimulatedCourse } from '../services/simulate.service.mjs';
 import { simulatedCoursesRepo } from '../repositories/simulated-courses.repo.mjs';
@@ -41,6 +41,11 @@ import { parseFiveKBackup, restoreFiveKBackup, summarizeFiveKBackup, RESTORE_CON
 const auditQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional().default(50),
 });
+const communicationHistoryQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+  category: z.enum(['all', 'news', 'status', 'push', 'email']).optional().default('all'),
+  before: z.string().trim().max(40).optional().default(''),
+});
 const auditPruneSchema = z.object({
   olderThanDays: z.coerce.number().int().min(1).max(3650).optional(),
 });
@@ -51,6 +56,12 @@ const newsPostSchema = z.object({
   editionNumber: z.number().int().min(1).optional().nullable(),
   courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
   published: z.boolean().optional().default(true),
+  // Optional combined publish: create the news post and also notify. Only
+  // honored on create (POST /admin/news); edits never resend.
+  notifyPush: z.boolean().optional().default(false),
+  notifyEmail: z.boolean().optional().default(false),
+  audience: z.enum(['all', 'volunteers', 'date']).optional().default('all'),
+  date: z.string().trim().refine(isValidCalendarDate, { message: 'INVALID_DATE' }).optional(),
 });
 const newsStatusSchema = z.object({
   state: z.enum(['normal', 'ongoing', 'warning', 'cancelled']),
@@ -364,6 +375,33 @@ export function createFieldRoutes(deps = {}) {
           type: 'pending_approval',
         }, env)
         : null;
+      const actorType = actor?.scope === 'admin' ? 'admin' : (actorId ? 'volunteer' : 'system');
+      try {
+        if (recipients.length) {
+          await auditRepo.createLog({
+            actorType,
+            actorRunnerId: actor?.runnerId || '',
+            action: 'admin.notify_email',
+            targetType: 'event',
+            targetId: String(editionNumber),
+            summary: `Email (aprobación pendiente): ${emails}/${recipients.length} enviado(s) · quedada #${editionNumber}`.slice(0, 200),
+            metadata: { automatic: true, context: 'pending_approval', courseSlug: event?.courseSlug || '', editionNumber, sent: emails, recipients: recipients.length, audience: 'approvers', eventDate: date },
+          });
+        }
+      } catch { /* ignore audit errors */ }
+      try {
+        if (push) {
+          await auditRepo.createLog({
+            actorType,
+            actorRunnerId: actor?.runnerId || '',
+            action: 'admin.notify_push',
+            targetType: 'event',
+            targetId: String(editionNumber),
+            summary: `Push (aprobación pendiente): ${push.sent ?? 0} de ${push.devices ?? 0} dispositivo(s) enviados · quedada #${editionNumber}`.slice(0, 200),
+            metadata: { automatic: true, context: 'pending_approval', courseSlug: event?.courseSlug || '', editionNumber, sent: push.sent ?? 0, failed: push.failed ?? 0, devices: push.devices ?? 0, androidDevices: push.androidDevices ?? 0, webDevices: push.webDevices ?? 0, audience: 'approvers', eventDate: date },
+          });
+        }
+      } catch { /* ignore audit errors */ }
       return { emails, push };
     } catch {
       return { emails: 0, push: null };
@@ -392,8 +430,21 @@ export function createFieldRoutes(deps = {}) {
         });
       }
       if (!result.idempotent && !result.corrected && !result.pendingReview) {
-        notifyFinishersResultsReady(result.event, parsed.data).then((r) => {
-          if (r?.sent) logFiveKEvent('field.results_email_sent', { editionNumber: result.event.editionNumber, sent: r.sent });
+        notifyFinishersResultsReady(result.event, parsed.data).then(async (r) => {
+          if (r?.sent) {
+            logFiveKEvent('field.results_email_sent', { editionNumber: result.event.editionNumber, sent: r.sent });
+            try {
+              await auditRepo.createLog({
+                actorType: req.fivekField?.scope === 'admin' ? 'admin' : (req.fivekField?.runnerId ? 'volunteer' : 'system'),
+                actorRunnerId: req.fivekField?.runnerId || '',
+                action: 'admin.notify_email',
+                targetType: 'event',
+                targetId: String(result.event.editionNumber),
+                summary: `Emails de resultados (automático): ${r.sent} enviado(s) · quedada #${result.event.editionNumber}`.slice(0, 200),
+                metadata: { automatic: true, context: 'results_ready', courseSlug: result.event.courseSlug || parsed.data.courseSlug || '', editionNumber: result.event.editionNumber, sent: r.sent, audience: 'event' },
+              });
+            } catch { /* ignore audit errors */ }
+          }
         }).catch(() => {
           logFiveKEvent('field.results_email_failed', { code: 'RESULTS_EMAIL_FAILED', editionNumber: result.event.editionNumber });
         });
@@ -913,6 +964,19 @@ export function createFieldRoutes(deps = {}) {
       if (parsed.data.notify === true && statusChanged && (parsed.data.state !== 'normal' || prevState !== 'normal')) {
         pushResult = await notifyDateStatusPush({ courseSlug, eventDate, state: parsed.data.state, message: nextMessage, deps });
       }
+      if (pushResult) {
+        try {
+          await auditRepo.createLog({
+            actorType: 'admin',
+            actorRunnerId: req.fivekField?.runnerId || '',
+            action: 'admin.notify_push',
+            targetType: 'event_status',
+            targetId: `${courseSlug}:${eventDate}`,
+            summary: `Push (estado): ${pushResult.sent ?? 0} de ${pushResult.devices ?? 0} dispositivo(s) enviados · ${eventDate}`.slice(0, 200),
+            metadata: { automatic: true, context: 'event_status', courseSlug, eventDate, editionNumber: parsed.data.editionNumber ?? null, state: parsed.data.state, newsPostId: newsPost ? String(newsPost._id) : null, sent: pushResult.sent ?? 0, failed: pushResult.failed ?? 0, devices: pushResult.devices ?? 0, androidDevices: pushResult.androidDevices ?? 0, webDevices: pushResult.webDevices ?? 0, audience: 'date' },
+          });
+        } catch { /* ignore audit errors */ }
+      }
       try {
         await auditRepo.createLog({
           actorType: 'admin',
@@ -1048,6 +1112,7 @@ export function createFieldRoutes(deps = {}) {
           eventDate: p.eventDate || '',
           editionNumber: p.editionNumber ?? null,
           courseSlug: p.courseSlug || courseSlug,
+          authorRunnerId: p.authorRunnerId || '',
           publishedAt: p.publishedAt || p.createdAt || null,
         })),
       });
@@ -1061,10 +1126,11 @@ export function createFieldRoutes(deps = {}) {
     if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
     if (!(await isValidCourseSlug(parsed.data.courseSlug))) return res.status(400).json({ ok: false, error: 'INVALID_COURSE' });
     try {
+      const { notifyPush, notifyEmail, audience, date, ...postData } = parsed.data;
       const post = await newsRepo.createPost({
-        ...parsed.data,
+        ...postData,
         authorRunnerId: req.fivekField?.runnerId || '',
-        publishedAt: parsed.data.published ? new Date() : null,
+        publishedAt: postData.published ? new Date() : null,
       });
       try {
         await auditRepo.createLog({
@@ -1074,10 +1140,19 @@ export function createFieldRoutes(deps = {}) {
           targetType: 'news_post',
           targetId: String(post._id),
           summary: `Admin published news: ${post.title || ''}`.slice(0, 200),
-          metadata: { courseSlug: post.courseSlug || parsed.data.courseSlug || '', kind: post.kind || 'notice' },
+          metadata: { courseSlug: post.courseSlug || parsed.data.courseSlug || '', kind: post.kind || 'notice', newsPostId: String(post._id), title: post.title || '' },
         });
       } catch { /* ignore */ }
-      return res.status(201).json({ ok: true, post: { id: String(post._id), title: post.title } });
+      let notifications = { push: null, email: null };
+      if (notifyPush || notifyEmail) {
+        notifications = await notifyNewsPost(post, { notifyPush, notifyEmail, audience, date }, req);
+      }
+      return res.status(201).json({
+        ok: true,
+        post: { id: String(post._id), title: post.title },
+        push: notifications.push,
+        email: notifications.email,
+      });
     } catch {
       return res.status(500).json({ ok: false, error: 'NEWS_CREATE_FAILED' });
     }
@@ -1517,6 +1592,17 @@ export function createFieldRoutes(deps = {}) {
             : (note ? `Tu solicitud para verificar ${clubName} no ha sido aceptada. Motivo: ${note}` : `Tu solicitud para verificar ${clubName} no ha sido aceptada.`);
           const url = accepted && (club?.slug || updated.createdClubSlug) ? `/club/${encodeURIComponent(club?.slug || updated.createdClubSlug)}` : '/verificar-club';
           pushResult = await sendPushToRunnerIds([rid], { title, body: body.slice(0, 500), url, type: 'club_verification' }, env);
+          try {
+            await auditRepo.createLog({
+              actorType: 'admin',
+              actorRunnerId: req.fivekField?.runnerId || '',
+              action: 'admin.notify_push',
+              targetType: 'club_verification_request',
+              targetId: parsedId.data,
+              summary: `Push (verificación de club): ${pushResult.sent ?? 0} de ${pushResult.devices ?? 0} dispositivo(s) enviados`.slice(0, 200),
+              metadata: { automatic: true, context: 'club_verification', sent: pushResult.sent ?? 0, failed: pushResult.failed ?? 0, devices: pushResult.devices ?? 0, androidDevices: pushResult.androidDevices ?? 0, webDevices: pushResult.webDevices ?? 0, audience: 'user' },
+            });
+          } catch { /* ignore audit errors */ }
         }
       }
       return res.json({
@@ -1552,6 +1638,17 @@ export function createFieldRoutes(deps = {}) {
             ? 'El recorrido tiene un aviso.'
             : 'El recorrido está en curso.');
         pushResult = await sendPushToAll({ title: `Estado del recorrido: ${stateLabel}`, body: body.slice(0, 500), url: '/', type: 'course_status' }, env);
+        try {
+          await auditRepo.createLog({
+            actorType: 'admin',
+            actorRunnerId: req.fivekField?.runnerId || '',
+            action: 'admin.notify_push',
+            targetType: 'course_status',
+            targetId: String(parsed.data.courseSlug || status.courseSlug || ''),
+            summary: `Push (estado del recorrido): ${pushResult.sent ?? 0} de ${pushResult.devices ?? 0} dispositivo(s) enviados`.slice(0, 200),
+            metadata: { automatic: true, context: 'course_status', courseSlug: parsed.data.courseSlug || '', state: parsed.data.state, sent: pushResult.sent ?? 0, failed: pushResult.failed ?? 0, devices: pushResult.devices ?? 0, androidDevices: pushResult.androidDevices ?? 0, webDevices: pushResult.webDevices ?? 0, audience: 'all' },
+          });
+        } catch { /* ignore audit errors */ }
       }
       try {
         await auditRepo.createLog({
@@ -1755,10 +1852,31 @@ export function createFieldRoutes(deps = {}) {
               type: 'event_published',
             }, env);
           }
+          if (pushResult) {
+            try {
+              await auditRepo.createLog({
+                actorType: 'admin',
+                actorRunnerId: req.fivekField?.runnerId || '',
+                action: 'admin.notify_push',
+                targetType: 'event',
+                targetId: String(editionNumber),
+                summary: `Push (resultados publicados): ${pushResult.sent ?? 0} de ${pushResult.devices ?? 0} dispositivo(s) enviados · quedada #${editionNumber}`.slice(0, 200),
+                metadata: { automatic: true, context: 'event_published', courseSlug: ev.courseSlug || courseSlug, editionNumber, eventDate: dateStr, sent: pushResult.sent ?? 0, failed: pushResult.failed ?? 0, devices: pushResult.devices ?? 0, androidDevices: pushResult.androidDevices ?? 0, webDevices: pushResult.webDevices ?? 0, audience: 'event' },
+              });
+            } catch { /* ignore audit errors */ }
+          }
         }
+        const milestoneStats = { sent: 0, failed: 0, devices: 0, messages: 0 };
         try {
           const afterUsers = await usersRepo.findAllForRecalc().catch(() => []);
           const afterMap = new Map((afterUsers || []).map((u) => [String(u._id || u.id), u]));
+          const sendMilestone = async (rid, payload) => {
+            const result = await sendPushToRunnerIds([rid], payload, env).catch(() => null);
+            milestoneStats.messages += 1;
+            milestoneStats.sent += result?.sent ?? 0;
+            milestoneStats.failed += result?.failed ?? 0;
+            milestoneStats.devices += result?.devices ?? 0;
+          };
           for (const [uid, before] of beforeMap) {
             const u = afterMap.get(uid);
             if (!u) continue;
@@ -1767,23 +1885,36 @@ export function createFieldRoutes(deps = {}) {
             const runsAfter = Number(u.totalRuns || 0);
             const runMilestone = milestone(runsAfter);
             if (runsAfter > before.totalRuns && runMilestone && runMilestone !== milestone(before.totalRuns)) {
-              await sendPushToRunnerIds([rid], {
+              await sendMilestone(rid, {
                 title: `¡Nuevo hito: ${runMilestone} quedadas!`,
                 body: `Has completado ${runMilestone} quedadas. ¡Sigue así!`,
                 url: '/me/',
                 type: 'milestone',
-              }, env);
+              });
             }
             const volAfter = Number(u.volunteerCount || 0);
             const volMilestone = volunteerMilestone(volAfter);
             if (volAfter > before.volunteerCount && volMilestone && volMilestone !== volunteerMilestone(before.volunteerCount)) {
-              await sendPushToRunnerIds([rid], {
+              await sendMilestone(rid, {
                 title: `¡Nuevo hito de voluntariado: ${volMilestone}!`,
                 body: `Has completado ${volMilestone} voluntariados. ¡Gracias!`,
                 url: '/me/',
                 type: 'milestone',
-              }, env);
+              });
             }
+          }
+          if (milestoneStats.messages > 0) {
+            try {
+              await auditRepo.createLog({
+                actorType: 'admin',
+                actorRunnerId: req.fivekField?.runnerId || '',
+                action: 'admin.notify_push',
+                targetType: 'event',
+                targetId: String(editionNumber),
+                summary: `Push (hitos): ${milestoneStats.messages} mensaje(s), ${milestoneStats.sent} enviado(s) · quedada #${editionNumber}`.slice(0, 200),
+                metadata: { automatic: true, context: 'milestone', courseSlug: ev.courseSlug || courseSlug, editionNumber, eventDate: dateStr, messages: milestoneStats.messages, sent: milestoneStats.sent, failed: milestoneStats.failed, devices: milestoneStats.devices, audience: 'user' },
+              });
+            } catch { /* ignore audit errors */ }
           }
         } catch { /* milestone pushes are best-effort */ }
       }
@@ -2596,6 +2727,17 @@ export function createFieldRoutes(deps = {}) {
             ? `Tu solicitud para la quedada del ${dateLabel} ha sido aceptada. Ya estás en el equipo de voluntariado.`
             : (note ? `Tu solicitud para la quedada del ${dateLabel} no ha sido aceptada. Motivo: ${note}` : `Tu solicitud para la quedada del ${dateLabel} no ha sido aceptada.`);
           pushResult = await sendPushToRunnerIds([rid], { title, body: body.slice(0, 500), url: '/volunteer', type: 'volunteer_request' }, env);
+          try {
+            await auditRepo.createLog({
+              actorType: 'admin',
+              actorRunnerId: req.fivekField?.runnerId || '',
+              action: 'admin.notify_push',
+              targetType: 'volunteer_request',
+              targetId: parsedId.data,
+              summary: `Push (solicitud de voluntariado): ${pushResult.sent ?? 0} de ${pushResult.devices ?? 0} dispositivo(s) enviados`.slice(0, 200),
+              metadata: { automatic: true, context: 'volunteer_request', courseSlug: updated.courseSlug || '', date: updated.date || '', status: parsed.data.status, sent: pushResult.sent ?? 0, failed: pushResult.failed ?? 0, devices: pushResult.devices ?? 0, androidDevices: pushResult.androidDevices ?? 0, webDevices: pushResult.webDevices ?? 0, audience: 'user' },
+            });
+          } catch { /* ignore audit errors */ }
         }
       }
       return res.json({ ok: true, request: { id: String(updated._id), status: updated.status }, push: pushResult });
@@ -2758,6 +2900,185 @@ export function createFieldRoutes(deps = {}) {
     } catch {
       logFiveKEvent('admin.notify_push_failed', { code: 'PUSH_SEND_FAILED' });
       return res.status(500).json({ ok: false, error: 'PUSH_SEND_FAILED' });
+    }
+  });
+
+  const adminEmailSchema = z.object({
+    subject: z.string().trim().min(1).max(160),
+    body: z.string().trim().min(1).max(5000),
+    url: z.string().trim().max(300).optional().default('/'),
+    audience: z.enum(['all', 'user', 'volunteers', 'date', 'event']).optional().default('all'),
+    user: z.string().trim().max(254).optional().default(''),
+    date: z.string().trim().refine(isValidCalendarDate, { message: 'INVALID_DATE' }).optional(),
+    editionNumber: z.number().int().min(1).optional(),
+    courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
+  });
+  async function resolveAdminEmailRecipients(data) {
+    const ids = await adminPushRecipientIds(data);
+    if (Array.isArray(ids) && ids.length === 0) return [];
+    const users = ids === null
+      ? await usersRepo.listAllWithEmail().catch(() => [])
+      : await usersRepo.findByNormalizedRunnerIds(ids, { email: 1, runnerId: 1, normalizedRunnerId: 1, firstName: 1, lastName: 1 }).catch(() => []);
+    const seen = new Set();
+    return (users || []).filter((u) => {
+      const email = String(u?.email || '').trim().toLowerCase();
+      if (!email || seen.has(email)) return false;
+      seen.add(email);
+      return true;
+    }).map((u) => ({ ...u, email: String(u.email).trim().toLowerCase() }));
+  }
+  function buildAdminCustomEmail({ subject, body, url }) {
+    const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const safeSubject = String(subject || '').trim() || 'Mensaje de 5K La Vuelta Verde';
+    const safeBody = String(body || '').trim();
+    const safeUrl = String(url || '/').trim() || '/';
+    const link = safeUrl.startsWith('http') ? safeUrl : `https://5k.lavueltaverde.es${safeUrl.startsWith('/') ? '' : '/'}${safeUrl}`;
+    const htmlBody = escHtml(safeBody).replace(/\n/g, '<br>');
+    const html = `<div style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#142018">
+      <h2 style="margin:0 0 12px;color:#1f5d3a">5K La Vuelta Verde</h2>
+      <p style="margin:0 0 16px;white-space:normal">${htmlBody}</p>
+      <p style="margin:0 0 20px"><a href="${escHtml(link)}" style="display:inline-block;padding:10px 16px;background:#1f7a45;color:#fff;text-decoration:none;border-radius:8px;font-weight:600">Abrir 5K La Vuelta Verde</a></p>
+      <p style="margin:0;font-size:12px;color:#66756d">Has recibido este correo porque tienes cuenta en 5K La Vuelta Verde.</p>
+    </div>`;
+    const text = `${safeSubject}\n\n${safeBody}\n\nAbrir: ${link}`;
+    return { subject: safeSubject, html, text };
+  }
+  // Combined news publish: send the same notice by push and/or email after
+  // the post is created. Best effort; failures are recorded in the audit log
+  // and never undo the published post. One audit entry per channel, linked by
+  // metadata.newsPostId so the unified history can group them.
+  async function notifyNewsPost(post, data = {}, req = {}) {
+    const env = process.env;
+    const courseSlug = post.courseSlug || data.courseSlug || 'ciudad-real-playa-park';
+    const audience = data.audience || 'all';
+    const audienceBase = { audience, courseSlug, date: data.date };
+    const actorRunnerId = req.fivekField?.runnerId || '';
+    const title = String(post.title || '').slice(0, 120);
+    const bodyText = String(post.body || post.title || '').slice(0, 500);
+    let push = null;
+    if (data.notifyPush) {
+      try {
+        const { recipientIds, tokens: list, webSubs } = await resolveAdminPush(audienceBase);
+        let sent = 0;
+        let failed = 0;
+        let androidSent = 0;
+        let webSent = 0;
+        const errors = [];
+        const hasDevices = list.length + webSubs.length > 0 && !(Array.isArray(recipientIds) && !recipientIds.length);
+        if (hasDevices) {
+          if (list.length) {
+            const result = await sendPush(list, { title, body: bodyText, data: { url: '/news', type: 'news' } }, env);
+            if (result?.invalidTokens?.length) await pushTokensRepo.deleteByTokens(result.invalidTokens).catch(() => {});
+            androidSent = result?.sent ?? 0;
+            sent += androidSent;
+            failed += result?.failed ?? 0;
+            if (result?.error) errors.push(`Android:${result.error}`);
+            if (Array.isArray(result?.errors)) errors.push(...result.errors.map((e) => `Android:${e}`));
+          }
+          if (webSubs.length) {
+            const wresult = await sendWebPush(webSubs, { title, body: bodyText, url: '/news' }, env);
+            if (wresult?.invalidEndpoints?.length) await webPushSubsRepo.deleteByEndpoints(wresult.invalidEndpoints).catch(() => {});
+            webSent = wresult?.sent ?? 0;
+            sent += webSent;
+            failed += wresult?.failed ?? 0;
+            if (wresult?.error) errors.push(`Web:${wresult.error}`);
+            if (Array.isArray(wresult?.errors)) errors.push(...wresult.errors.map((e) => `Web:${e}`));
+          }
+        }
+        push = {
+          sent, failed,
+          devices: list.length + webSubs.length,
+          androidDevices: list.length,
+          webDevices: webSubs.length,
+          androidSent, webSent,
+          recipients: recipientIds?.length ?? null,
+          errors,
+        };
+        try {
+          await auditRepo.createLog({
+            actorType: 'admin',
+            actorRunnerId,
+            action: 'admin.notify_push',
+            targetType: 'news_post',
+            targetId: String(post._id),
+            summary: `Push (noticia): ${sent} de ${push.devices} dispositivo(s) enviados${failed ? `, ${failed} fallo(s)` : ''}`.slice(0, 200),
+            metadata: { automatic: true, context: 'news', newsPostId: String(post._id), title, sent, failed, devices: push.devices, androidDevices: push.androidDevices, webDevices: push.webDevices, androidSent, webSent, errors, audience, recipients: push.recipients, courseSlug },
+          });
+        } catch { /* ignore audit errors */ }
+      } catch {
+        push = { sent: 0, failed: 0, devices: 0, errors: ['PUSH_SEND_FAILED'] };
+      }
+    }
+    let email = null;
+    if (data.notifyEmail) {
+      try {
+        const recipients = await resolveAdminEmailRecipients(audienceBase);
+        const msg = buildAdminCustomEmail({ subject: title || post.title, body: String(post.body || '').slice(0, 5000), url: '/news' });
+        let sent = 0;
+        let failed = 0;
+        for (const u of recipients) {
+          const result = await sendEmailMessage({ to: u.email, ...msg }).catch(() => ({ sent: false }));
+          if (result?.sent !== false) sent += 1; else failed += 1;
+        }
+        email = { sent, failed, recipients: recipients.length };
+        try {
+          await auditRepo.createLog({
+            actorType: 'admin',
+            actorRunnerId,
+            action: 'admin.notify_email',
+            targetType: 'news_post',
+            targetId: String(post._id),
+            summary: `Email (noticia): ${sent}/${recipients.length} enviado(s)${failed ? `, ${failed} fallo(s)` : ''}`.slice(0, 200),
+            metadata: { automatic: true, context: 'news', newsPostId: String(post._id), subject: msg.subject, sent, failed, recipients: recipients.length, audience, courseSlug },
+          });
+        } catch { /* ignore audit errors */ }
+      } catch {
+        email = { sent: 0, failed: 0, recipients: 0 };
+      }
+    }
+    return { push, email };
+  }
+
+  router.post('/admin/notify-email/preview', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = adminEmailSchema.partial({ subject: true, body: true }).safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    if (parsed.data.audience === 'user' && !String(parsed.data.user || '').trim()) return res.status(400).json({ ok: false, error: 'USER_REQUIRED' });
+    if (parsed.data.audience === 'date' && !parsed.data.date) return res.status(400).json({ ok: false, error: 'DATE_REQUIRED' });
+    try {
+      const recipients = await resolveAdminEmailRecipients(parsed.data);
+      return res.json({ ok: true, recipients: recipients.length });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'EMAIL_PREVIEW_FAILED' });
+    }
+  });
+  router.post('/admin/notify-email', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = adminEmailSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    if (parsed.data.audience === 'user' && !String(parsed.data.user || '').trim()) return res.status(400).json({ ok: false, error: 'USER_REQUIRED' });
+    if (parsed.data.audience === 'date' && !parsed.data.date) return res.status(400).json({ ok: false, error: 'DATE_REQUIRED' });
+    try {
+      const recipients = await resolveAdminEmailRecipients(parsed.data);
+      if (!recipients.length) return res.json({ ok: true, sent: 0, failed: 0, recipients: 0 });
+      const msg = buildAdminCustomEmail(parsed.data);
+      let sent = 0;
+      let failed = 0;
+      for (const u of recipients) {
+        const result = await sendEmailMessage({ to: u.email, ...msg }).catch(() => ({ ok: false }));
+        if (result?.ok) sent += 1; else failed += 1;
+      }
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'admin.notify_email',
+          targetType: 'email',
+          summary: `Email: ${sent}/${recipients.length} enviado(s)${failed ? `, ${failed} fallo(s)` : ''} · ${parsed.data.audience}`,
+          metadata: { sent, failed, recipients: recipients.length, audience: parsed.data.audience, subject: msg.subject },
+        });
+      } catch { /* ignore */ }
+      return res.json({ ok: true, sent, failed, recipients: recipients.length });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'EMAIL_SEND_FAILED' });
     }
   });
 
@@ -3010,6 +3331,47 @@ export function createFieldRoutes(deps = {}) {
     } catch {
       logFiveKEvent('admin.audit_failed', { code: 'AUDIT_LOGS_FAILED' });
       return res.status(500).json({ ok: false, error: 'AUDIT_LOGS_FAILED' });
+    }
+  });
+
+  // Unified communication history: news, status changes, push and email in one
+  // list. Race directors see news + status; admins also see push/email.
+  router.get('/admin/communication-history', requireRaceDirectorFieldAuth, adminReadLimit, async (req, res) => {
+    const parsed = communicationHistoryQuerySchema.safeParse(req.query || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_QUERY' });
+    try {
+      const isAdmin = String(req.fivekField?.scope || '') === 'admin';
+      const allowed = isAdmin ? ['news', 'status', 'push', 'email'] : ['news', 'status'];
+      const requested = parsed.data.category || 'all';
+      const categories = requested === 'all' ? allowed : (allowed.includes(requested) ? [requested] : []);
+      const limit = parsed.data.limit || 50;
+      if (!categories.length) return res.json({ ok: true, logs: [], hasMore: false, nextBefore: null });
+      const rows = await auditRepo.listCommunicationHistory({ categories, limit, before: parsed.data.before || null });
+      const hasMore = rows.length > limit;
+      const validDate = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : null);
+      const logs = rows.slice(0, limit).map((log) => {
+        const eventDate = validDate(log.metadata?.eventDate);
+        const category = communicationCategoryFor(log.action) || '';
+        return {
+          id: String(log._id || ''),
+          createdAt: log.createdAt || null,
+          actorType: log.actorType || '',
+          actorRunnerId: log.actorRunnerId || '',
+          action: log.action || '',
+          targetType: log.targetType || '',
+          targetId: log.targetId || '',
+          summary: log.summary || '',
+          metadata: log.metadata || {},
+          category,
+          eventDate,
+          url: eventDate && (category === 'status' || log.targetType === 'event') ? `/results/${eventDate}/` : null,
+        };
+      });
+      res.set('Cache-Control', 'no-store');
+      return res.json({ ok: true, logs, hasMore, nextBefore: hasMore && logs.length ? logs[logs.length - 1].createdAt : null });
+    } catch {
+      logFiveKEvent('admin.communication_history_failed', { code: 'COMMUNICATION_HISTORY_FAILED' });
+      return res.status(500).json({ ok: false, error: 'COMMUNICATION_HISTORY_FAILED' });
     }
   });
 

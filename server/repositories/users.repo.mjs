@@ -74,6 +74,12 @@ export function createUsersRepo(Model = FiveKVerdeUser) {
       if (!Array.isArray(normalizedRunnerIds) || !normalizedRunnerIds.length) return Promise.resolve([]);
       return Model.find({ normalizedRunnerId: { $in: normalizedRunnerIds } }, projection).lean();
     },
+    listAllWithEmail() {
+      return Model.find(
+        { email: { $type: 'string', $ne: '' } },
+        { runnerId: 1, normalizedRunnerId: 1, email: 1, firstName: 1, lastName: 1 }
+      ).lean();
+    },
     listFieldRunners() {
       return Model.find(
         {},

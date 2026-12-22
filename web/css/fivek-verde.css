@@ -1895,6 +1895,12 @@ body.vk-dialog-open { overflow: hidden; }
 .vk-news-post.is-cancelled .vk-eyebrow { color: var(--danger, #8c1d18); }
 .vk-news-post .vk-eyebrow { margin-bottom: 0.4rem; }
 .vk-news-post h2 { margin-bottom: 0.25rem; font-size: 1.35rem; }
+#news-list { display: grid; gap: .6rem; }
+#news-list .vk-news-post { margin: 0; padding: .8rem .9rem; }
+#news-list .vk-news-post .vk-eyebrow { margin-bottom: .15rem; font-size: .7rem; }
+#news-list .vk-news-post h2 { margin: 0 0 .15rem; font-size: 1.02rem; line-height: 1.25; }
+#news-list .vk-news-post .vk-help { margin: 0 0 .35rem; font-size: .78rem; line-height: 1.35; }
+#news-list .vk-news-post .vk-news-body { font-size: .88rem; line-height: 1.5; }
 .vk-status h2 { margin-bottom: 0.35rem; }
 .vk-faq { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 0.85rem; }
 .vk-faq > div {
