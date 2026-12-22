@@ -157,8 +157,45 @@ export function createPageRoutes(_deps = {}) {
   router.get('/course/:slug/walk/', (_req, res) => res.redirect(301, '/walk/'));
   router.get('/courses', page('courses.html'));
   router.get('/parkrunner/:runnerId', page('runner-profile.html'));
-  router.get('/club/:slug', page('club.html'));
-  router.get('/club/:slug/', page('club.html'));
+  const deps = _deps;
+  const clubPage = async (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    let club = null;
+    try {
+      const clubs = await (deps.clubsRepo || { list: async () => [] }).list(true);
+      club = (clubs || []).find((c) => String(c.slug || '').toLowerCase() === slug
+        || String(c.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-') === slug);
+    } catch {}
+    let html = readHtml('club.html').replace(/%APP_ORIGIN%/g, resolveOrigin(req));
+    const privatePage = isPrivatePath(req.path);
+    const tags = [];
+    tags.push(privatePage ? '<meta name="robots" content="noindex, nofollow">' : '<meta name="robots" content="index, follow, max-image-preview:large">');
+    if (!privatePage) {
+      const origin = resolveOrigin(req);
+      const canonical = `${origin}${req.path === '/' ? '/' : req.path}`;
+      const title = club ? `${club.name} · 5K La Vuelta Verde` : 'Club · 5K La Vuelta Verde';
+      const description = club ? `${club.type || 'Club'}${club.location ? ' · ' + club.location : ''}` : 'Club de running';
+      tags.push(`<link rel="canonical" href="${escapeAttr(canonical)}">`);
+      tags.push(`<meta property="og:url" content="${escapeAttr(canonical)}">`);
+      tags.push('<meta property="og:type" content="website">');
+      tags.push('<meta property="og:site_name" content="5K La Vuelta Verde">');
+      tags.push('<meta property="og:locale" content="es_ES">');
+      tags.push(`<meta property="og:title" content="${escapeAttr(title)}">`);
+      if (description) tags.push(`<meta property="og:description" content="${escapeAttr(description)}">`);
+      tags.push(`<meta property="og:image" content="${escapeAttr(`${origin}/img/icon-512.png`)}">`);
+      tags.push('<meta name="twitter:card" content="summary">');
+      tags.push(`<meta name="twitter:title" content="${escapeAttr(title)}">`);
+      if (description) tags.push(`<meta name="twitter:description" content="${escapeAttr(description)}">`);
+    }
+    html = html.replace(/<\/head>/i, `${tags.join('\n  ')}\n</head>`);
+    // Inject club data so the page renders without a client-side fetch.
+    const payload = club ? JSON.stringify(club).replace(/</g, '\u003c') : 'null';
+    html = html.replace('</body>', `<script>window.__CLUB_DATA__ = ${payload};</script>\n</body>`);
+    res.type('html').send(html);
+  };
+  router.get('/club/:slug', clubPage);
+  router.get('/club/:slug/', clubPage);
   router.get('/runners/:runnerId', (req, res) => res.redirect(301, `/parkrunner/${encodeURIComponent(req.params.runnerId)}/`));
   router.get('/me', page('me.html'));
   router.get('/me/', page('me.html'));

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express from 'express';
 import { createFiveKVerdeApiRouter, createFiveKVerdePagesRouter } from './index.mjs';
+import { clubsRepo } from './repositories/clubs.repo.mjs';
 import { connectFiveKDatabase, getFiveKDbName } from './db.mjs';
 import { buildPasswordResetEmail, buildVolunteerEmail, buildVerificationEmail } from './services/email.service.mjs';
 import { sendEmail } from './services/email-transport.mjs';
@@ -93,7 +94,7 @@ app.use('/', express.static(path.resolve(__dirname, '../web'), {
     }
   },
 }));
-app.use('/', createFiveKVerdePagesRouter({}));
+app.use('/', createFiveKVerdePagesRouter({ clubsRepo }));
 
 // Short link for the Android APK (encoded in the home page QR code).
 const apkDownloadUrl = String(process.env.FIVEK_VERDE_APK_URL || 'https://github.com/atb1983/5k-vuelta/releases/latest').trim();

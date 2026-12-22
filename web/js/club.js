@@ -5,11 +5,18 @@
   if (!slug || slug === 'club.html') { host.innerHTML = '<p class="vk-help">Club no encontrado.</p>'; return; }
   const timer = setTimeout(() => { if (host.textContent.includes('Cargando')) host.innerHTML = '<p class="vk-help">Tiempo de espera agotado.</p>'; }, 8000);
   try {
-    const res = await fetch(`/api/5k-verde/clubs/${encodeURIComponent(slug)}`, { credentials: 'same-origin', cache: 'no-store' });
-    const data = await res.json().catch(() => ({}));
+    let c = null;
+    if (window.__CLUB_DATA__) {
+      c = window.__CLUB_DATA__;
+    } else {
+      const res = await fetch(`/api/5k-verde/clubs/${encodeURIComponent(slug)}`, { credentials: 'same-origin', cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      clearTimeout(timer);
+      if (!res.ok || !data.club) { host.innerHTML = '<p class="vk-help">Club no encontrado.</p>'; return; }
+      c = data.club;
+    }
     clearTimeout(timer);
-    if (!res.ok || !data.club) { host.innerHTML = '<p class="vk-help">Club no encontrado.</p>'; return; }
-    const c = data.club;
+    if (!c) { host.innerHTML = '<p class="vk-help">Club no encontrado.</p>'; return; }
     const typeLabel = { running: 'Club / grupo de running', athletics: 'Atletismo', trail: 'Trail', other: 'Otro' }[c.type] || c.type;
     document.title = `${c.name} · 5K La Vuelta Verde`;
     host.innerHTML = `
