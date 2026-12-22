@@ -6006,3 +6006,10 @@ body.vk-loaded::after {
 .vk-club-logo-preview img { width: 48px; height: 48px; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); }
 
 .vk-club-logo-thumb { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; vertical-align: middle; }
+
+.vk-club-toolbar { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-bottom: .5rem; }
+.vk-club-toolbar > input { flex: 1 1 180px; min-width: 0; }
+.vk-club-filters-wrap { position: relative; }
+.vk-club-filters-wrap > summary { list-style: none; cursor: pointer; }
+.vk-club-filters-wrap > summary::-webkit-details-marker { display: none; }
+.vk-club-filters { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .5rem; }
