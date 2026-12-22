@@ -376,70 +376,77 @@
             <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>Comunicaciones</h2>
             <p class="vk-help">Envía avisos por push o por email a los usuarios.</p>
 
-            <details class="vk-maint-group">
-              <summary class="vk-maint-title">Notificación push</summary>
-              <p class="vk-help">Envía un aviso a la app Android y a los navegadores suscritos.</p>
-              <div class="vk-actions"><button id="admin-push-open" class="vk-btn vk-btn-primary" type="button">Redactar notificación</button></div>
-              <div id="admin-push-form" class="vk-form vk-form--wide" hidden>
-                <label>Destinatarios<select id="admin-push-audience">
-                  <option value="all">Todos los dispositivos</option>
-                  <option value="volunteers">Voluntarios permanentes</option>
-                  <option value="date">Apuntados a una quedada (correr o voluntario)</option>
-                  <option value="user">Un usuario (ID de corredor o email)</option>
-                </select></label>
-                <label id="admin-push-date-wrap" hidden>Fecha de la quedada<input id="admin-push-date" type="date"></label>
-                <label id="admin-push-user-wrap" hidden>ID de corredor o email<input id="admin-push-user" type="text" maxlength="254" placeholder="Ej. V123456 o ana@example.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-                <label>Título<input id="admin-push-title" type="text" maxlength="120" placeholder="Ej. Quedada cancelada" autocomplete="off"></label>
-                <label>Mensaje<textarea id="admin-push-body" rows="3" maxlength="500" placeholder="Escribe el mensaje…"></textarea></label>
-                <label>Enlace al abrir (opcional)<select id="admin-push-url">
-                  <option value="/">Inicio</option>
-                  <option value="/me/">Mi perfil</option>
-                  <option value="/volunteer">Voluntariado</option>
-                  <option value="/results/">Resultados</option>
-                  <option value="/news">Noticias</option>
-                  <option value="/challenges">Retos</option>
-                  <option value="/courses">Recorridos</option>
-                  <option value="/qr">Mi QR</option>
-                </select></label>
-                <div class="vk-actions">
-                  <button id="admin-push-send" class="vk-btn vk-btn-primary" type="button">Revisar envío</button>
-                  <button id="admin-push-undo" class="vk-btn vk-btn--danger-outline" type="button" hidden>Cancelar envío</button>
-                  <button id="admin-push-cancel" class="vk-btn" type="button">Cancelar</button>
-                </div>
-                <p id="admin-push-msg" class="vk-help" role="status"></p>
+            <details class="vk-maint-group" id="admin-comm-section">
+              <summary class="vk-maint-title">Enviar push o email</summary>
+              <p class="vk-help">Elige el canal y los destinatarios. Antes de enviar verás cuántas personas lo recibirán.</p>
+              <div class="vk-segmented" role="tablist" aria-label="Tipo de comunicación">
+                <button type="button" class="vk-segmented-btn is-active" id="admin-comm-tab-push" role="tab" aria-selected="true" aria-controls="admin-comm-push-panel" data-comm-channel="push">Notificación push</button>
+                <button type="button" class="vk-segmented-btn" id="admin-comm-tab-email" role="tab" aria-selected="false" aria-controls="admin-comm-email-panel" data-comm-channel="email">Email</button>
               </div>
-            </details>
 
-            <details class="vk-maint-group" id="admin-email-section">
-              <summary class="vk-maint-title">Email personalizado</summary>
-              <p class="vk-help">Envía un email a usuarios con email registrado.</p>
-              <div class="vk-actions"><button id="admin-email-open" class="vk-btn vk-btn-primary" type="button">Redactar email</button></div>
-              <div id="admin-email-form" class="vk-form vk-form--wide" hidden>
-                <label>Destinatarios<select id="admin-email-audience">
-                  <option value="all">Todos los usuarios con email</option>
-                  <option value="volunteers">Voluntarios permanentes</option>
-                  <option value="date">Apuntados a una quedada (correr o voluntario)</option>
-                  <option value="user">Un usuario (ID de corredor o email)</option>
-                </select></label>
-                <label id="admin-email-date-wrap" hidden>Fecha de la quedada<input id="admin-email-date" type="date"></label>
-                <label id="admin-email-user-wrap" hidden>ID de corredor o email<input id="admin-email-user" type="text" maxlength="254" placeholder="Ej. V123456 o ana@example.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-                <label>Asunto<input id="admin-email-subject" type="text" maxlength="160" placeholder="Ej. Información sobre la próxima quedada" autocomplete="off"></label>
-                <label>Mensaje<textarea id="admin-email-body" rows="5" maxlength="5000" placeholder="Escribe el mensaje…"></textarea></label>
-                <label>Enlace del botón (opcional)<select id="admin-email-url">
-                  <option value="/">Inicio</option>
-                  <option value="/me/">Mi perfil</option>
-                  <option value="/volunteer">Voluntariado</option>
-                  <option value="/results/">Resultados</option>
-                  <option value="/news">Noticias</option>
-                  <option value="/challenges">Retos</option>
-                  <option value="/courses">Recorridos</option>
-                  <option value="/qr">Mi QR</option>
-                </select></label>
-                <div class="vk-actions">
-                  <button id="admin-email-send" class="vk-btn vk-btn-primary" type="button">Revisar envío</button>
-                  <button id="admin-email-cancel" class="vk-btn" type="button">Cancelar</button>
+              <div id="admin-comm-push-panel" class="vk-comm-panel" role="tabpanel" aria-labelledby="admin-comm-tab-push">
+                <p class="vk-help">Envía un aviso a la app Android y a los navegadores suscritos.</p>
+                <div class="vk-actions"><button id="admin-push-open" class="vk-btn vk-btn-primary" type="button">Redactar notificación</button></div>
+                <div id="admin-push-form" class="vk-form vk-form--wide" hidden>
+                  <label>Destinatarios<select id="admin-push-audience">
+                    <option value="all">Todos los dispositivos</option>
+                    <option value="volunteers">Voluntarios permanentes</option>
+                    <option value="date">Apuntados a una quedada (correr o voluntario)</option>
+                    <option value="user">Un usuario (ID de corredor o email)</option>
+                  </select></label>
+                  <label id="admin-push-date-wrap" hidden>Fecha de la quedada<input id="admin-push-date" type="date"></label>
+                  <label id="admin-push-user-wrap" hidden>ID de corredor o email<input id="admin-push-user" type="text" maxlength="254" placeholder="Ej. V123456 o ana@example.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                  <label>Título<input id="admin-push-title" type="text" maxlength="120" placeholder="Ej. Quedada cancelada" autocomplete="off"></label>
+                  <label>Mensaje<textarea id="admin-push-body" rows="3" maxlength="500" placeholder="Escribe el mensaje…"></textarea></label>
+                  <label>Enlace al abrir (opcional)<select id="admin-push-url">
+                    <option value="/">Inicio</option>
+                    <option value="/me/">Mi perfil</option>
+                    <option value="/volunteer">Voluntariado</option>
+                    <option value="/results/">Resultados</option>
+                    <option value="/news">Noticias</option>
+                    <option value="/challenges">Retos</option>
+                    <option value="/courses">Recorridos</option>
+                    <option value="/qr">Mi QR</option>
+                  </select></label>
+                  <div class="vk-actions">
+                    <button id="admin-push-send" class="vk-btn vk-btn-primary" type="button">Revisar envío</button>
+                    <button id="admin-push-undo" class="vk-btn vk-btn--danger-outline" type="button" hidden>Cancelar envío</button>
+                    <button id="admin-push-cancel" class="vk-btn" type="button">Cancelar</button>
+                  </div>
+                  <p id="admin-push-msg" class="vk-help" role="status"></p>
                 </div>
-                <p id="admin-email-msg" class="vk-help" role="status"></p>
+              </div>
+
+              <div id="admin-comm-email-panel" class="vk-comm-panel" role="tabpanel" aria-labelledby="admin-comm-tab-email" hidden>
+                <p class="vk-help">Envía un email a usuarios con email registrado.</p>
+                <div class="vk-actions"><button id="admin-email-open" class="vk-btn vk-btn-primary" type="button">Redactar email</button></div>
+                <div id="admin-email-form" class="vk-form vk-form--wide" hidden>
+                  <label>Destinatarios<select id="admin-email-audience">
+                    <option value="all">Todos los usuarios con email</option>
+                    <option value="volunteers">Voluntarios permanentes</option>
+                    <option value="date">Apuntados a una quedada (correr o voluntario)</option>
+                    <option value="user">Un usuario (ID de corredor o email)</option>
+                  </select></label>
+                  <label id="admin-email-date-wrap" hidden>Fecha de la quedada<input id="admin-email-date" type="date"></label>
+                  <label id="admin-email-user-wrap" hidden>ID de corredor o email<input id="admin-email-user" type="text" maxlength="254" placeholder="Ej. V123456 o ana@example.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                  <label>Asunto<input id="admin-email-subject" type="text" maxlength="160" placeholder="Ej. Información sobre la próxima quedada" autocomplete="off"></label>
+                  <label>Mensaje<textarea id="admin-email-body" rows="5" maxlength="5000" placeholder="Escribe el mensaje…"></textarea></label>
+                  <label>Enlace del botón (opcional)<select id="admin-email-url">
+                    <option value="/">Inicio</option>
+                    <option value="/me/">Mi perfil</option>
+                    <option value="/volunteer">Voluntariado</option>
+                    <option value="/results/">Resultados</option>
+                    <option value="/news">Noticias</option>
+                    <option value="/challenges">Retos</option>
+                    <option value="/courses">Recorridos</option>
+                    <option value="/qr">Mi QR</option>
+                  </select></label>
+                  <div class="vk-actions">
+                    <button id="admin-email-send" class="vk-btn vk-btn-primary" type="button">Revisar envío</button>
+                    <button id="admin-email-cancel" class="vk-btn" type="button">Cancelar</button>
+                  </div>
+                  <p id="admin-email-msg" class="vk-help" role="status"></p>
+                </div>
               </div>
             </details>
           </section>

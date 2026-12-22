@@ -2804,10 +2804,16 @@ export function createFieldRoutes(deps = {}) {
     let recipientIds = await adminPushRecipientIds(data);
     if (Array.isArray(recipientIds)) recipientIds = recipientIds.filter((id) => !disabled.has(String(id || '').toLowerCase()));
     const tokens = recipientIds === null ? await pushTokensRepo.listAll() : await pushTokensRepo.listByRunnerIds(recipientIds);
-    const list = (tokens || []).filter((t) => t.token && !disabled.has(String(t.normalizedRunnerId || '').toLowerCase())).map((t) => t.token);
+    const activeTokens = (tokens || []).filter((t) => t.token && !disabled.has(String(t.normalizedRunnerId || '').toLowerCase()));
+    const list = activeTokens.map((t) => t.token);
     const subs = recipientIds === null ? await webPushSubsRepo.listAll() : await webPushSubsRepo.listByRunnerIds(recipientIds);
     const webList = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth && !disabled.has(String(s.normalizedRunnerId || '').toLowerCase()));
-    return { recipientIds, tokens: list, webSubs: webList };
+    const userKeys = new Set();
+    for (const item of [...activeTokens, ...webList]) {
+      const id = String(item.normalizedRunnerId || '').trim().toLowerCase();
+      if (id) userKeys.add(id);
+    }
+    return { recipientIds, tokens: list, webSubs: webList, users: userKeys.size };
   }
   router.post('/admin/notify-push/preview', requireAdminFieldAuth, adminLimit, async (req, res) => {
     const parsed = adminPushSchema.partial({ title: true, body: true }).safeParse(req.body || {});
@@ -2815,11 +2821,12 @@ export function createFieldRoutes(deps = {}) {
     if (parsed.data.audience === 'user' && !String(parsed.data.user || '').trim()) return res.status(400).json({ ok: false, error: 'USER_REQUIRED' });
     if (parsed.data.audience === 'date' && !parsed.data.date) return res.status(400).json({ ok: false, error: 'DATE_REQUIRED' });
     try {
-      const { recipientIds, tokens, webSubs } = await resolveAdminPush(parsed.data);
+      const { recipientIds, tokens, webSubs, users } = await resolveAdminPush(parsed.data);
       const devices = tokens.length + webSubs.length;
       return res.json({
         ok: true,
         recipients: recipientIds === null ? null : recipientIds.length,
+        users: users || (Array.isArray(recipientIds) ? recipientIds.length : 0),
         androidDevices: tokens.length,
         webDevices: webSubs.length,
         devices,
@@ -3063,8 +3070,8 @@ export function createFieldRoutes(deps = {}) {
       let sent = 0;
       let failed = 0;
       for (const u of recipients) {
-        const result = await sendEmailMessage({ to: u.email, ...msg }).catch(() => ({ ok: false }));
-        if (result?.ok) sent += 1; else failed += 1;
+        const result = await sendEmailMessage({ to: u.email, ...msg }).catch(() => ({ sent: false }));
+        if (result?.sent !== false) sent += 1; else failed += 1;
       }
       try {
         await auditRepo.createLog({

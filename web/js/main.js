@@ -11809,6 +11809,24 @@ function bindField() {
   $('field-access-role')?.addEventListener('change', () => { void refreshFieldAccessStatus(); });
   void refreshFieldAccessStatus();
 
+  // Communications card: one channel selector (push/email) instead of two collapsed sections.
+  const commTabs = document.querySelectorAll('[data-comm-channel]');
+  const setCommChannel = (channel) => {
+    commTabs.forEach((tab) => {
+      const active = tab.getAttribute('data-comm-channel') === channel;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    const pushPanel = $('admin-comm-push-panel');
+    const emailPanel = $('admin-comm-email-panel');
+    if (pushPanel) pushPanel.hidden = channel !== 'push';
+    if (emailPanel) emailPanel.hidden = channel !== 'email';
+  };
+  commTabs.forEach((tab) => tab.addEventListener('click', () => {
+    setCommChannel(tab.getAttribute('data-comm-channel') || 'push');
+  }));
+  setCommChannel('push');
+
   const emailSendBtn = $('admin-email-send');
   if (emailSendBtn) {
     const emailForm = $('admin-email-form');
@@ -11948,15 +11966,17 @@ function bindField() {
           if (msg) msg.textContent = 'No hay dispositivos suscritos para ese destino.';
           return;
         }
+        const userCount = Number(prev.users) || (typeof prev.recipients === 'number' ? Number(prev.recipients) : 0);
+        const reachText = userCount ? `${deviceCount} dispositivo(s) de ${userCount} persona(s)` : `${deviceCount} dispositivo(s)`;
         const ok = await showDialog({
           title: 'Confirmar envío de notificación',
-          message: `Se enviará a ${deviceCount} dispositivo(s)${Array.isArray(prev.recipients) ? '' : (typeof prev.recipients === 'number' ? ` (${prev.recipients} persona(s))` : '')}. Destinatarios: ${audienceLabel}. ¿Continuar?`,
+          message: `Se enviará a ${reachText}. Destinatarios: ${audienceLabel}. ¿Continuar?`,
           details: [
             `Título: ${title}`,
             `Mensaje: ${body}`,
             `Android: ${Number(prev.androidDevices) || 0} · Web: ${Number(prev.webDevices) || 0}${prev.webPushConfigured === false ? ' (push web no configurado en el servidor)' : ''}`,
           ],
-          confirmText: `Enviar a ${deviceCount} dispositivo(s)`,
+          confirmText: userCount ? `Enviar a ${userCount} persona(s)` : `Enviar a ${deviceCount} dispositivo(s)`,
           cancelText: 'Cancelar',
         });
         if (!ok) return;

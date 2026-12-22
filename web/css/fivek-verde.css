@@ -3980,6 +3980,7 @@ tr.is-warning td { background: rgba(255, 247, 230, 0.7); }
   font-weight: 800;
   line-height: 1;
 }
+.vk-comm-panel { margin-top: .85rem; }
 .vk-admin-list-filters {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(160px, .6fr);
