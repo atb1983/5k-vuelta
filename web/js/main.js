@@ -217,7 +217,7 @@ function initMobileBottomNav() {
           }).join('') + `<button type="button" class="vk-bottom-nav-item vk-bottom-more-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="vk-more-sheet">${mkIcon('<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>')}<span class="vk-bottom-nav-label">Más</span></button>`
         : (() => {
             const adminTab = currentAdminTab();
-            const moreActive = ['maint', 'audit', 'sim'].includes(adminTab);
+            const moreActive = ['maint', 'audit', 'sim', 'clubs'].includes(adminTab);
             return adminTabs.map((t) => {
               const active = t.key === 'fieldmode' ? false : (adminTab === t.key);
               return `<button type="button" class="vk-bottom-nav-item${active ? ' is-active' : ''}" data-admin-key="${t.key}"${active ? ' aria-current="page"' : ''}>${mkIcon(t.icon)}<span class="vk-bottom-nav-label">${t.label}</span></button>`;
@@ -232,6 +232,7 @@ function initMobileBottomNav() {
         { key: 'maint', label: 'Mantenimiento', icon: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-2.5-2.5z"/>' },
         { key: 'audit', label: 'Auditoría', icon: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h6"/>' },
         { key: 'sim', label: 'Simulación', icon: '<circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>' },
+        { key: 'clubs', label: 'Clubs', icon: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
       ] : [];
       const canSwitchAdmin = isAdminField();
       const canSwitchDirector = isRaceDirectorField() && !isAdminField();
@@ -3256,6 +3257,13 @@ async function loadProfile() {
     const set = (id, val) => { const el = $(id); if (el && val !== undefined && val !== null) el.value = String(val); };
     set('profile-first', u.firstName || ''); set('profile-last', u.lastName || '');
     set('profile-club', u.club || ''); set('profile-gender', u.gender || ''); set('profile-birth-year', u.birthYear || '');
+    try {
+      const cdata = await fetchJson('/api/5k-verde/clubs', { credentials: 'same-origin' });
+      const dl = $('profile-club-list');
+      if (dl && Array.isArray(cdata?.clubs)) {
+        dl.innerHTML = cdata.clubs.map((c) => `<option value="${esc(c.name)}"></option>`).join('');
+      }
+    } catch {}
     const show = $('profile-show-full'); if (show) show.checked = !!u.showFullName;
     loadWalletActions();
   } catch (e) {
@@ -4722,7 +4730,7 @@ function applyAdminRoleUi() {
     if (director && !allowed.has(tab)) panel.hidden = true;
   });
   // hide extra admin cards not allowed for director
-  ['admin-tab-maint','admin-tab-audit','admin-tab-sim'].forEach((id) => {
+  ['admin-tab-maint','admin-tab-audit','admin-tab-sim','admin-tab-clubs'].forEach((id) => {
     const el = $(id);
     if (el && director) el.hidden = true;
   });
@@ -9781,7 +9789,7 @@ function bindField() {
         ? `<span class="vk-recap-pill is-warn">Pendiente</span>${ev.simulated ? ' <span class="vk-recap-pill is-danger" title="Quedada simulada">SIM</span>' : ''}`
         : (kind === 'discarded'
           ? `<span class="vk-recap-pill is-danger" title="${esc(fmtDateTime(ev.discardedAt))}">Descartada</span>`
-          : '<span class="vk-recap-pill is-ok">Publicada</span>');
+          : '<span class="vk-recap-pill is-ok">Publicada</span>' + (ev.simulated ? ' <span class="vk-recap-pill is-danger" title="Quedada simulada">SIM</span>' : ''));
       const markCell = (kind, ev, action, label) => {
         if (kind !== 'published') return '<span class="vk-help">—</span>';
         const at = getPostAction(ev.courseSlug || course, ev.editionNumber, action);
@@ -10571,6 +10579,42 @@ function bindField() {
       }
     });
   }
+
+  $('admin-club-add')?.addEventListener('click', () => {
+    $('admin-club-id').value = '';
+    $('admin-club-name').value = '';
+    $('admin-club-type').value = 'aficionados';
+    $('admin-club-location').value = '';
+    $('admin-club-website').value = '';
+    $('admin-club-logo').value = '';
+    $('admin-club-form').hidden = false;
+  });
+  $('admin-club-cancel')?.addEventListener('click', () => { $('admin-club-form').hidden = true; });
+  $('admin-club-save')?.addEventListener('click', async () => {
+    const id = $('admin-club-id').value.trim();
+    const body = {
+      name: $('admin-club-name').value.trim(),
+      type: $('admin-club-type').value,
+      location: $('admin-club-location').value.trim(),
+      website: $('admin-club-website').value.trim(),
+      logoUrl: $('admin-club-logo').value.trim(),
+    };
+    try {
+      const res = await fetch(id ? `/api/5k-verde/admin/clubs/${encodeURIComponent(id)}` : '/api/5k-verde/admin/clubs', {
+        method: id ? 'PUT' : 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      $('admin-club-form').hidden = true;
+      await loadAdminClubs();
+      toast(id ? 'Club actualizado.' : 'Club creado.');
+    } catch (err) {
+      toast(`No se pudo guardar: ${err?.message || 'error'}.`);
+    }
+  });
 
   $('admin-volunteer-export-json')?.addEventListener('click', () => {
     const data = adminVolunteers.map((v) => ({
@@ -14033,6 +14077,38 @@ function renderSelectedVolunteerAssignments() {
   if (btn) btn.textContent = person ? 'Guardar fechas' : 'Asignar a fechas seleccionadas';
 }
 
+async function loadAdminClubs() {
+  if (!isAdminField()) return;
+  const host = $('admin-clubs-list');
+  if (!host) return;
+  host.innerHTML = '<p class="vk-help">Cargando…</p>';
+  try {
+    const res = await fetch('/api/5k-verde/admin/clubs', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { host.innerHTML = adminRetryHtml('Sesión caducada.', 'clubs'); return; }
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const clubs = Array.isArray(data.clubs) ? data.clubs : [];
+    if (!clubs.length) { host.innerHTML = '<p class="vk-help">No hay clubs.</p>'; return; }
+    host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Nombre</th><th>Tipo</th><th>Ubicación</th><th>Web</th><th></th></tr></thead><tbody>${clubs.map((c) => `<tr><td data-label="Nombre">${esc(c.name)}</td><td data-label="Tipo">${esc(c.type)}</td><td data-label="Ubicación">${esc(c.location || '—')}</td><td data-label="Web">${c.website ? `<a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer">${esc(c.website)}</a>` : '—'}</td><td><button class="vk-btn vk-btn--sm" type="button" data-club-edit="${esc(c.id)}">Editar</button></td></tr>`).join('')}</tbody></table></div>`;
+    host.querySelectorAll('[data-club-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-club-edit');
+        const club = clubs.find((c) => c.id === id);
+        if (!club) return;
+        $('admin-club-id').value = club.id;
+        $('admin-club-name').value = club.name || '';
+        $('admin-club-type').value = club.type || 'aficionados';
+        $('admin-club-location').value = club.location || '';
+        $('admin-club-website').value = club.website || '';
+        $('admin-club-logo').value = club.logoUrl || '';
+        $('admin-club-form').hidden = false;
+      });
+    });
+  } catch (err) {
+    host.innerHTML = adminRetryHtml('No se pudo cargar los clubs.', 'clubs');
+  }
+}
+
 async function loadAdminRoster() {
   if (!(isAdminField() || isRaceDirectorField())) return;
   const host = $('admin-roster-list');
@@ -14181,6 +14257,7 @@ function activateAdminTab(tab, focus = false, persist = true) {
   document.querySelectorAll('[data-admin-panel]').forEach((p) => { p.hidden = p.dataset.adminPanel !== next; });
   if (next === 'publish') { renderPublishSummary(); renderAdminPublishSummary(); }
   if (next === 'roster') { void loadAdminVolunteers(); void loadAdminVolunteerRequests(); void loadAdminRoster(); }
+  if (next === 'clubs') { void loadAdminClubs(); }
   if (next === 'status') { void loadEventStatusChoices(); void loadEventStatusHistory(); }
 }
 document.querySelectorAll('[data-admin-tab]').forEach((btn) => {

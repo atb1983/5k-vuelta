@@ -325,6 +325,7 @@
           <button id="admin-tab-btn-status" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-status" data-admin-tab="status" tabindex="-1">Próximas quedadas</button>
           <span class="vk-tabs-sep" aria-hidden="true"></span>
           <button id="admin-tab-btn-roster" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-roster" data-admin-tab="roster" tabindex="-1">Voluntarios</button>
+          <button id="admin-tab-btn-clubs" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-clubs" data-admin-tab="clubs" tabindex="-1">Clubs</button>
           <button id="admin-tab-btn-maint" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-maint" data-admin-tab="maint" tabindex="-1">Mantenimiento</button>
           <button id="admin-tab-btn-audit" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-audit" data-admin-tab="audit" tabindex="-1">Auditoría</button>
           <span class="vk-tabs-sep" aria-hidden="true"></span>
@@ -648,6 +649,27 @@
           </section>
         </div>
 
+        <div id="admin-tab-clubs" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-clubs" data-admin-panel="clubs" hidden>
+          <section class="vk-card">
+            <div class="vk-actions vk-actions--between vk-u-3">
+              <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>Clubs</h2>
+              <button id="admin-club-add" class="vk-btn vk-btn--sm" type="button">Añadir club</button>
+            </div>
+            <div id="admin-club-form" class="vk-form vk-form--compact" hidden>
+              <input type="hidden" id="admin-club-id">
+              <label>Nombre<input id="admin-club-name" maxlength="80" placeholder="Nombre del club"></label>
+              <label>Tipo<select id="admin-club-type"><option value="aficionados">Aficionados</option><option value="atletismo">Atletismo</option><option value="otro">Otro</option></select></label>
+              <label>Ubicación<input id="admin-club-location" maxlength="120" placeholder="Ciudad"></label>
+              <label>Web<input id="admin-club-website" maxlength="254" placeholder="https://..."></label>
+              <label>Logo URL<input id="admin-club-logo" maxlength="500" placeholder="https://..."></label>
+              <div class="vk-actions">
+                <button id="admin-club-save" class="vk-btn vk-btn--sm vk-btn-primary" type="button">Guardar</button>
+                <button id="admin-club-cancel" class="vk-btn vk-btn--sm" type="button">Cancelar</button>
+              </div>
+            </div>
+            <div id="admin-clubs-list"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span></div></div>
+          </section>
+        </div>
         <div id="admin-tab-maint" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-maint" data-admin-panel="maint" hidden>
           <section class="vk-card">
             <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Accesos de equipo</h2>

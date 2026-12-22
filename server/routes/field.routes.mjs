@@ -16,6 +16,8 @@ import { logFiveKEvent } from '../services/log.service.mjs';
 import { seedSimulatedRunners, seedSimulatedVolunteers, deleteSimulatedVolunteers, seedSimulatedCourse, deleteSimulatedCourses, isSimulatedCourse } from '../services/simulate.service.mjs';
 import { simulatedCoursesRepo } from '../repositories/simulated-courses.repo.mjs';
 import { newsRepo } from '../repositories/news.repo.mjs';
+import { clubsRepo } from '../repositories/clubs.repo.mjs';
+import { clubCreateSchema, clubUpdateSchema } from '../schemas/club.schemas.mjs';
 import { volunteerRosterRepo } from '../repositories/volunteer-roster.repo.mjs';
 import { volunteerRepo } from '../repositories/volunteer.repo.mjs';
 import { volunteerRequestsRepo } from '../repositories/volunteer-requests.repo.mjs';
@@ -929,6 +931,77 @@ export function createFieldRoutes(deps = {}) {
       return res.json({ ok: true });
     } catch {
       return res.status(500).json({ ok: false, error: 'NEWS_DELETE_FAILED' });
+    }
+  });
+
+  // Public list of clubs (for profile autofill)
+  router.get('/clubs', async (_req, res) => {
+    try {
+      const clubs = await clubsRepo.list();
+      // Merge distinct user clubs
+      const db = getFiveKDb();
+      const userClubs = db ? await db.collection('fivek_verde_users').distinct('club', { club: { $ne: '' } }) : [];
+      const names = new Set(clubs.map((c) => c.name));
+      const merged = [...clubs];
+      for (const uc of userClubs) {
+        const n = String(uc || '').trim();
+        if (n && !names.has(n)) { names.add(n); merged.push({ _id: null, name: n, type: 'otro', location: '', website: '', logoUrl: '' }); }
+      }
+      res.set('Cache-Control', 'no-store');
+      return res.json({ ok: true, clubs: merged.map((c) => ({ id: c._id ? String(c._id) : '', name: c.name, type: c.type, location: c.location, website: c.website, logoUrl: c.logoUrl })) });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'CLUBS_FAILED' });
+    }
+  });
+
+  router.get('/admin/clubs', requireAdminFieldAuth, adminReadLimit, async (_req, res) => {
+    try {
+      const clubs = await clubsRepo.list();
+      res.set('Cache-Control', 'no-store');
+      return res.json({ ok: true, clubs: clubs.map((c) => ({ id: String(c._id), name: c.name, type: c.type, location: c.location, website: c.website, logoUrl: c.logoUrl, createdAt: c.createdAt })) });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'CLUBS_FAILED' });
+    }
+  });
+
+  router.post('/admin/clubs', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsed = clubCreateSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const club = await clubsRepo.create(parsed.data);
+      try { await auditRepo.createLog({ actorType: 'admin', actorRunnerId: req.fivekField?.runnerId || '', action: 'club.create', targetType: 'club', targetId: String(club._id), summary: `Admin created club: ${club.name}`.slice(0, 200), metadata: { name: club.name } }); } catch {}
+      return res.status(201).json({ ok: true, club: { id: String(club._id), name: club.name } });
+    } catch (err) {
+      if (String(err?.code) === '11000') return res.status(409).json({ ok: false, error: 'DUPLICATE_NAME' });
+      return res.status(500).json({ ok: false, error: 'CLUB_CREATE_FAILED' });
+    }
+  });
+
+  router.put('/admin/clubs/:id', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const id = String(req.params.id || '').trim();
+    if (!/^[a-fA-F0-9]{24}$/.test(id)) return res.status(400).json({ ok: false, error: 'INVALID_ID' });
+    const parsed = clubUpdateSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const club = await clubsRepo.update(id, parsed.data);
+      if (!club) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      try { await auditRepo.createLog({ actorType: 'admin', actorRunnerId: req.fivekField?.runnerId || '', action: 'club.update', targetType: 'club', targetId: id, summary: `Admin updated club: ${club.name}`.slice(0, 200), metadata: { name: club.name } }); } catch {}
+      return res.json({ ok: true, club: { id: String(club._id), name: club.name } });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'CLUB_UPDATE_FAILED' });
+    }
+  });
+
+  router.delete('/admin/clubs/:id', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const id = String(req.params.id || '').trim();
+    if (!/^[a-fA-F0-9]{24}$/.test(id)) return res.status(400).json({ ok: false, error: 'INVALID_ID' });
+    try {
+      const deleted = await clubsRepo.delete(id);
+      if (!deleted) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      try { await auditRepo.createLog({ actorType: 'admin', actorRunnerId: req.fivekField?.runnerId || '', action: 'club.delete', targetType: 'club', targetId: id, summary: `Admin deleted club ${id}`, metadata: {} }); } catch {}
+      return res.json({ ok: true });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'CLUB_DELETE_FAILED' });
     }
   });
 
