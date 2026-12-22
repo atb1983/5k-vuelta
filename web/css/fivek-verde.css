@@ -6004,3 +6004,5 @@ body.vk-loaded::after {
 .vk-club-logo-preview { display: none; margin: .25rem 0 .5rem; }
 .vk-club-logo-preview:not([hidden]) { display: block; }
 .vk-club-logo-preview img { width: 48px; height: 48px; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); }
+
+.vk-club-logo-thumb { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; vertical-align: middle; }
