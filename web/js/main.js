@@ -10600,6 +10600,10 @@ function bindField() {
     window.updateAdminClubLogoPreview?.();
   });
   $('admin-club-cancel')?.addEventListener('click', () => { $('admin-club-form').hidden = true; });
+  ['admin-club-filter-search','admin-club-filter-type','admin-club-filter-location','admin-club-filter-active'].forEach((id) => {
+    $(id)?.addEventListener('input', () => renderAdminClubsTable());
+    $(id)?.addEventListener('change', () => renderAdminClubsTable());
+  });
   const updateClubLogoPreview = () => {
     const host = $('admin-club-logo-preview'); if (!host) return;
     const url = ($('admin-club-logo')?.value || '').trim();
@@ -14115,6 +14119,41 @@ function renderSelectedVolunteerAssignments() {
   if (btn) btn.textContent = person ? 'Guardar fechas' : 'Asignar a fechas seleccionadas';
 }
 
+let _adminClubs = [];
+function renderAdminClubsTable() {
+  const host = $('admin-clubs-list'); if (!host) return;
+  const search = ($('admin-club-filter-search')?.value || '').trim().toLowerCase();
+  const typeF = $('admin-club-filter-type')?.value || '';
+  const locF = $('admin-club-filter-location')?.value || '';
+  const activeF = $('admin-club-filter-active')?.value || '';
+  const typeLabel = { running: 'Running', athletics: 'Atletismo', trail: 'Trail', other: 'Otro' };
+  let list = _adminClubs.slice();
+  if (search) list = list.filter((c) => String(c.name || '').toLowerCase().includes(search));
+  if (typeF) list = list.filter((c) => c.type === typeF);
+  if (locF) list = list.filter((c) => c.location === locF);
+  if (activeF === '1') list = list.filter((c) => c.active !== false);
+  if (activeF === '0') list = list.filter((c) => c.active === false);
+  if (!list.length) { host.innerHTML = '<p class="vk-help">No hay clubs que coincidan.</p>'; return; }
+  host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Logo</th><th>Nombre</th><th>Tipo</th><th>Ubicación</th><th>Web</th><th>Strava</th><th>Activo</th><th></th></tr></thead><tbody>${list.map((c) => `<tr><td data-label="Logo">${c.logoUrl ? `<img src="${esc(c.logoUrl)}" alt="" class="vk-club-logo-thumb" onerror="this.style.display='none'">` : '—'}</td><td data-label="Nombre">${esc(c.name)}</td><td data-label="Tipo">${esc(typeLabel[c.type] || c.type)}</td><td data-label="Ubicación">${esc(c.location || '—')}</td><td data-label="Web">${c.website ? `<a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer">web</a>` : '—'}</td><td data-label="Strava">${c.stravaUrl ? `<a href="${esc(c.stravaUrl)}" target="_blank" rel="noopener noreferrer">strava</a>` : '—'}</td><td data-label="Activo">${c.active ? '✓' : '—'}</td><td><button class="vk-btn vk-btn--sm" type="button" data-club-edit="${esc(c.id)}">Editar</button></td></tr>`).join('')}</tbody></table></div>`;
+  host.querySelectorAll('[data-club-edit]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-club-edit');
+      const club = _adminClubs.find((c) => c.id === id);
+      if (!club) return;
+      $('admin-club-id').value = club.id;
+      $('admin-club-name').value = club.name || '';
+      $('admin-club-slug').value = club.slug || '';
+      $('admin-club-type').value = club.type || 'running';
+      $('admin-club-location').value = club.location || '';
+      $('admin-club-website').value = club.website || '';
+      $('admin-club-strava').value = club.stravaUrl || '';
+      $('admin-club-logo').value = club.logoUrl || '';
+      $('admin-club-active').checked = club.active !== false;
+      $('admin-club-form').hidden = false;
+      window.updateAdminClubLogoPreview?.();
+    });
+  });
+}
 async function loadAdminClubs() {
   if (!isAdminField()) return;
   const host = $('admin-clubs-list');
@@ -14125,28 +14164,17 @@ async function loadAdminClubs() {
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) { host.innerHTML = adminRetryHtml('Sesión caducada.', 'clubs'); return; }
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    const clubs = Array.isArray(data.clubs) ? data.clubs : [];
-    if (!clubs.length) { host.innerHTML = '<p class="vk-help">No hay clubs.</p>'; return; }
-    const typeLabel = { running: 'Running', athletics: 'Atletismo', trail: 'Trail', other: 'Otro' };
-    host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Logo</th><th>Nombre</th><th>Tipo</th><th>Ubicación</th><th>Web</th><th>Strava</th><th>Activo</th><th></th></tr></thead><tbody>${clubs.map((c) => `<tr><td data-label="Logo">${c.logoUrl ? `<img src="${esc(c.logoUrl)}" alt="" class="vk-club-logo-thumb" onerror="this.style.display='none'">` : '—'}</td><td data-label="Nombre">${esc(c.name)}</td><td data-label="Tipo">${esc(typeLabel[c.type] || c.type)}</td><td data-label="Ubicación">${esc(c.location || '—')}</td><td data-label="Web">${c.website ? `<a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer">web</a>` : '—'}</td><td data-label="Strava">${c.stravaUrl ? `<a href="${esc(c.stravaUrl)}" target="_blank" rel="noopener noreferrer">strava</a>` : '—'}</td><td data-label="Activo">${c.active ? '✓' : '—'}</td><td><button class="vk-btn vk-btn--sm" type="button" data-club-edit="${esc(c.id)}">Editar</button></td></tr>`).join('')}</tbody></table></div>`;
-    host.querySelectorAll('[data-club-edit]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-club-edit');
-        const club = clubs.find((c) => c.id === id);
-        if (!club) return;
-        $('admin-club-id').value = club.id;
-        $('admin-club-name').value = club.name || '';
-        $('admin-club-slug').value = club.slug || '';
-        $('admin-club-type').value = club.type || 'running';
-        $('admin-club-location').value = club.location || '';
-        $('admin-club-website').value = club.website || '';
-        $('admin-club-strava').value = club.stravaUrl || '';
-        $('admin-club-logo').value = club.logoUrl || '';
-        $('admin-club-active').checked = club.active !== false;
-        $('admin-club-form').hidden = false;
-        window.updateAdminClubLogoPreview?.();
-      });
-    });
+    _adminClubs = Array.isArray(data.clubs) ? data.clubs : [];
+    // populate location filter
+    const locSel = $('admin-club-filter-location');
+    if (locSel) {
+      const locs = [...new Set(_adminClubs.map((c) => c.location).filter(Boolean))].sort();
+      const current = locSel.value;
+      locSel.innerHTML = '<option value="">Todas las ubicaciones</option>' + locs.map((l) => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
+      if (current && locs.includes(current)) locSel.value = current;
+    }
+    if (!_adminClubs.length) { host.innerHTML = '<p class="vk-help">No hay clubs.</p>'; return; }
+    renderAdminClubsTable();
   } catch (err) {
     host.innerHTML = adminRetryHtml('No se pudo cargar los clubs.', 'clubs');
   }
