@@ -4938,19 +4938,73 @@ function updateFieldTools() {
   if (isDirector) { void loadAdminVolunteers(); void loadAdminVolunteerRequests(); void loadAdminRoster(); void loadEventStatusHistory(); }
 }
 
-async function removeSimulatedDraft() {
-  const d = loadDraft();
-  const savedOnServer = !!(d.publishedAt || d.lastSyncedAt || d.pendingSync);
+async function deleteSimulatedServerEvent(edition, courseSlug) {
+  const msg = $('simulate-msg');
+  if (!Number.isInteger(edition) || edition < 1) return false;
   const ok = await showDialog({
-    title: 'Eliminar simulación',
-    message: savedOnServer
-      ? 'Se quitará el borrador local de la simulación. La quedada guardada en el servidor no se borra; si es simulada, usa «Borrar datos simulados» para eliminarla.'
-      : 'Se borrará el borrador local de la simulación. No afecta al servidor.',
-    confirmText: 'Eliminar simulación',
-    cancelText: 'Cancelar',
+    title: `Eliminar quedada simulada #${edition}`,
+    message: `Se eliminará la edición simulada #${edition} y se recalcularán las estadísticas. Solo se permite borrar quedadas simuladas. Esta acción no se puede deshacer.`,
+    confirmText: 'Eliminar quedada simulada',
     danger: true,
   });
-  if (!ok) return;
+  if (!ok) return false;
+  try {
+    const csrf = await getCsrf();
+    const res = await fetch(`/api/5k-verde/admin/events/${edition}?courseSlug=${encodeURIComponent(courseSlug || '')}`, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = data.error === 'ONLY_SIMULATED_EVENT_DELETE_ALLOWED'
+        ? 'Solo se pueden eliminar quedadas simuladas. Esta quedada no es simulada.'
+        : data.error === 'NOT_FOUND'
+          ? `No se encontró la edición #${edition}.`
+          : 'No se pudo eliminar la quedada.';
+      if (msg) msg.textContent = err;
+      return false;
+    }
+    if (msg) msg.textContent = `Quedada simulada #${edition} eliminada.`;
+    invalidateAdminPendingFetch();
+    try { await loadPendingServerEvents(true); } catch {}
+    try { await renderAdminPublishedList(); } catch {}
+    try { await loadAdminSimEvents(); } catch {}
+    try { await loadAuditLogs(); } catch {}
+    return true;
+  } catch {
+    if (msg) msg.textContent = 'No se pudo eliminar la quedada. Comprueba la conexión.';
+    return false;
+  }
+}
+
+async function removeSimulatedDraftAndServer() {
+  const d = loadDraft();
+  const savedOnServer = !!(d.publishedAt || d.lastSyncedAt || d.pendingSync);
+  const edition = Number(d.editionNumber);
+  const courseSlug = String(d.courseSlug || d.courseId || '').trim();
+  if (savedOnServer && Number.isInteger(edition) && edition >= 1) {
+    const deleted = await deleteSimulatedServerEvent(edition, courseSlug);
+    if (!deleted) return;
+  }
+  await removeSimulatedDraft(true);
+}
+
+async function removeSimulatedDraft(skipConfirm = false) {
+  const d = loadDraft();
+  const savedOnServer = !!(d.publishedAt || d.lastSyncedAt || d.pendingSync);
+  if (!skipConfirm) {
+    const ok = await showDialog({
+      title: 'Eliminar simulación',
+      message: savedOnServer
+        ? 'Se quitará el borrador local de la simulación. La quedada guardada en el servidor no se borra; si es simulada, usa «Borrar datos simulados» para eliminarla.'
+        : 'Se borrará el borrador local de la simulación. No afecta al servidor.',
+      confirmText: 'Eliminar simulación',
+      cancelText: 'Cancelar',
+      danger: true,
+    });
+    if (!ok) return;
+  }
   try {
     localStorage.removeItem(DRAFT_KEY);
     localStorage.removeItem(SW_KEY);
@@ -5035,7 +5089,7 @@ function renderSimulatedEventSummary() {
   });
   host.querySelector('[data-sim-remove]')?.addEventListener('click', (ev) => {
     ev.currentTarget.closest('details')?.removeAttribute('open');
-    void removeSimulatedDraft();
+    void removeSimulatedDraftAndServer();
   });
 }
 
