@@ -3286,8 +3286,10 @@ async function loadProfile() {
         const counts = new Map();
         for (const c of clubs) counts.set(c.name, (counts.get(c.name) || 0) + 1);
         dl.innerHTML = clubs.map((c) => {
+          const managed = !!c.id;
           const showLoc = (counts.get(c.name) || 0) > 1 && c.location;
-          const label = showLoc ? `${c.name} (${c.location})` : c.name;
+          const base = showLoc ? `${c.name} (${c.location})` : c.name;
+          const label = managed ? `✓ ${base}` : base;
           return `<option value="${esc(c.name)}" label="${esc(label)}"></option>`;
         }).join('');
       }
