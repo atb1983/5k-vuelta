@@ -10625,10 +10625,11 @@ function bindField() {
       active: $('admin-club-active').checked,
     };
     try {
+      const csrf = await getCsrf();
       const res = await fetch(id ? `/api/5k-verde/admin/clubs/${encodeURIComponent(id)}` : '/api/5k-verde/admin/clubs', {
         method: id ? 'PUT' : 'POST',
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf },
         body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
