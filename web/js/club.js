@@ -3,9 +3,11 @@
   if (!host) return;
   const slug = (location.pathname.split('/').filter(Boolean).pop() || '').toLowerCase();
   if (!slug || slug === 'club.html') { host.innerHTML = '<p class="vk-help">Club no encontrado.</p>'; return; }
+  const timer = setTimeout(() => { if (host.textContent.includes('Cargando')) host.innerHTML = '<p class="vk-help">Tiempo de espera agotado.</p>'; }, 8000);
   try {
-    const res = await fetch(`/api/5k-verde/clubs/${encodeURIComponent(slug)}`, { credentials: 'same-origin' });
+    const res = await fetch(`/api/5k-verde/clubs/${encodeURIComponent(slug)}`, { credentials: 'same-origin', cache: 'no-store' });
     const data = await res.json().catch(() => ({}));
+    clearTimeout(timer);
     if (!res.ok || !data.club) { host.innerHTML = '<p class="vk-help">Club no encontrado.</p>'; return; }
     const c = data.club;
     const typeLabel = { running: 'Club / grupo de running', athletics: 'Atletismo', trail: 'Trail', other: 'Otro' }[c.type] || c.type;
@@ -20,7 +22,9 @@
           ${c.stravaUrl ? `<a class="vk-btn" href="${escapeHtml(c.stravaUrl)}" target="_blank" rel="noopener noreferrer">Strava</a>` : ''}
         </div>
       </div>`;
-  } catch {
+  } catch (e) {
+    clearTimeout(timer);
+    console.error('club load failed', e);
     host.innerHTML = '<p class="vk-help">No se pudo cargar el club.</p>';
   }
   function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, (m)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }

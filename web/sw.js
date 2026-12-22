@@ -1,4 +1,4 @@
-const CACHE = '5k-verde-shell-v718';
+const CACHE = '5k-verde-shell-v719';
 const SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -50,7 +50,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) {
     // Whitelist only public, unauthenticated GET endpoints. Everything else
     // (me, attendance, volunteer-requests, admin, field, auth) stays network-only.
-    const isSafePublicGet = /^\/api\/5k-verde\/(?:health|config|summary|volunteer-roster|news|courses?|course\/[^/]+|results(?:\/(?:latest|\d{4}-\d{2}-\d{2}))?|event-status|events\/\d+|parkrunner\/[^/]+)\/?$/.test(url.pathname);
+    const isSafePublicGet = /^\/api\/5k-verde\/(?:health|config|summary|volunteer-roster|news|courses?|course\/[^/]+|results(?:\/(?:latest|\d{4}-\d{2}-\d{2}))?|event-status|events\/\d+|parkrunner\/[^/]+|clubs(?:\/[^/]+)?)\/?$/.test(url.pathname);
     if (isSafePublicGet) {
       // Stale-while-revalidate: return the cached response at once and refresh in
       // the background, so repeat visits do not wait on (or load) the server.
