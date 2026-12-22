@@ -1009,6 +1009,9 @@ export function createFieldRoutes(deps = {}) {
         || pick(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)
         || pick(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i)
         || pick(/<title[^>]*>([^<]+)<\/title>/i);
+      let appleTouch = pick(/<link[^>]+rel=["']apple-touch-icon["'][^>]+href=["']([^"']+)["']/i)
+        || pick(/<link[^>]+href=["']([^"']+)["'][^>]+rel=["']apple-touch-icon["']/i);
+      if (appleTouch) { try { appleTouch = new URL(appleTouch, url).toString(); } catch { appleTouch = ''; } }
       let favicon = pick(/<link[^>]+rel=["'][^"']*icon[^"']*["'][^>]+href=["']([^"']+)["']/i)
         || pick(/<link[^>]+href=["']([^"']+)["'][^>]+rel=["'][^"']*icon[^"']*["']/i);
       if (favicon) {
@@ -1019,9 +1022,10 @@ export function createFieldRoutes(deps = {}) {
       let logo = pick(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)
         || pick(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
       if (logo) { try { logo = new URL(logo, url).toString(); } catch { logo = ''; } }
+      const bestLogo = appleTouch || favicon || logo || '';
       const stravaMatch = html.match(/https?:\/\/[^"'\s<>]*strava\.com[^"'\s<>]*/i);
       const stravaUrl = stravaMatch ? stravaMatch[0].replace(/[)>,.;]+$/, '') : '';
-      return res.json({ ok: true, name: name.slice(0, 80), website: url.toString(), logoUrl: (logo || favicon || '').slice(0, 500), favicon: favicon.slice(0, 500), stravaUrl: stravaUrl.slice(0, 254) });
+      return res.json({ ok: true, name: name.slice(0, 80), website: url.toString(), logoUrl: bestLogo.slice(0, 500), favicon: (appleTouch || favicon).slice(0, 500), stravaUrl: stravaUrl.slice(0, 254) });
     } catch {
       return res.status(502).json({ ok: false, error: 'FETCH_FAILED' });
     } finally {
