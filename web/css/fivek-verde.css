@@ -6025,3 +6025,7 @@ body.vk-loaded::after {
 .vk-profile-club-link:hover { background: var(--surface); border-color: var(--accent, #1f7a45); }
 .vk-profile-club-link::after { content: "→"; margin-left: .25rem; opacity: .6; }
 .vk-profile-club-link img, .vk-profile-club-link .vk-club-public-logo, .vk-profile-club-link .vk-club-public-badge { width: 32px; height: 32px; }
+
+.vk-profile-club-help { display: none; }
+.vk-profile-club-help:not([hidden]) { display: block; }
+.vk-profile-club-help.is-verified { color: #1f7a45; font-weight: 600; }

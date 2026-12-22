@@ -3259,11 +3259,34 @@ async function loadProfile() {
     try {
       const cdata = await fetchJson('/api/5k-verde/clubs', { credentials: 'same-origin' });
       const clubs = Array.isArray(cdata?.clubs) ? cdata.clubs : [];
+      window._profileClubs = clubs;
       // Canonicalize the stored club name to a managed club when possible.
       let clubVal = u.club || '';
       const match = clubs.find((c) => String(c.name || '').toLowerCase() === String(clubVal).trim().toLowerCase());
       if (match) clubVal = match.name;
       set('profile-club', clubVal);
+      const updateClubHelp = () => {
+        const help = $('profile-club-help'); if (!help) return;
+        const val = ($('profile-club')?.value || '').trim().toLowerCase();
+        const clubs = window._profileClubs || [];
+        const m = clubs.find((c) => String(c.name || '').toLowerCase() === val);
+        if (m && m.id) {
+          help.hidden = false;
+          help.innerHTML = `✓ Club verificado${m.location ? ' · ' + esc(m.location) : ''}`;
+          help.classList.add('is-verified');
+        } else {
+          help.hidden = true;
+          help.innerHTML = '';
+          help.classList.remove('is-verified');
+        }
+      };
+      const clubInput = $('profile-club');
+      if (clubInput && !clubInput.dataset.helpBound) {
+        clubInput.dataset.helpBound = '1';
+        clubInput.addEventListener('input', updateClubHelp);
+        clubInput.addEventListener('change', updateClubHelp);
+      }
+      updateClubHelp();
       // Render club badge + link in profile head.
       const badgeHost = $('profile-club-badge');
       if (badgeHost) {
