@@ -6015,3 +6015,11 @@ body.vk-loaded::after {
 .vk-club-filters-wrap[open] > summary { background: var(--surface-soft); }
 .vk-club-filters { position: absolute; top: calc(100% + .4rem); right: 0; left: auto; z-index: 20; display: flex; gap: .5rem; flex-wrap: wrap; padding: .6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgba(0,0,0,.12); min-width: 260px; max-width: calc(100vw - 2rem); }
 .vk-club-filters select { padding: .4rem .55rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); min-width: 0; }
+
+.vk-club-public { display: grid; gap: .75rem; justify-items: start; }
+.vk-club-public-logo { width: 72px; height: 72px; object-fit: contain; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-soft); }
+.vk-club-public-badge { width: 72px; height: 72px; display: grid; place-items: center; border-radius: 12px; background: var(--accent-soft, #e6f2ea); color: var(--accent, #1f7a45); font-weight: 700; font-size: 1.4rem; }
+
+.vk-profile-club-badge { margin: .35rem 0; }
+.vk-profile-club-link { display: inline-flex; align-items: center; gap: .5rem; text-decoration: none; color: inherit; }
+.vk-profile-club-link img, .vk-profile-club-link .vk-club-public-logo, .vk-profile-club-link .vk-club-public-badge { width: 32px; height: 32px; }

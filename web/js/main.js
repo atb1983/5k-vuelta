@@ -3264,6 +3264,22 @@ async function loadProfile() {
       const match = clubs.find((c) => String(c.name || '').toLowerCase() === String(clubVal).trim().toLowerCase());
       if (match) clubVal = match.name;
       set('profile-club', clubVal);
+      // Render club badge + link in profile head.
+      const badgeHost = $('profile-club-badge');
+      if (badgeHost) {
+        const clubObj = match || clubs.find((c) => String(c.name || '').toLowerCase() === String(clubVal).trim().toLowerCase());
+        if (clubVal && clubObj) {
+          const slug = clubObj.slug || clubObj.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+          const inner = clubObj.logoUrl
+            ? `<img src="${esc(clubObj.logoUrl)}" alt="" class="vk-club-public-logo">`
+            : `<div class="vk-club-public-badge">${esc((clubObj.name || '?').slice(0,2).toUpperCase())}</div>`;
+          badgeHost.hidden = false;
+          badgeHost.innerHTML = `<a class="vk-profile-club-link" href="/club/${encodeURIComponent(slug)}/">${inner}<span>${esc(clubObj.name)}</span></a>`;
+        } else {
+          badgeHost.hidden = true;
+          badgeHost.innerHTML = '';
+        }
+      }
       set('profile-gender', u.gender || ''); set('profile-birth-year', u.birthYear || '');
       const dl = $('profile-club-list');
       if (dl) {

@@ -1,0 +1,27 @@
+(async () => {
+  const host = document.getElementById('club-content');
+  if (!host) return;
+  const slug = (location.pathname.split('/').filter(Boolean).pop() || '').toLowerCase();
+  if (!slug || slug === 'club.html') { host.innerHTML = '<p class="vk-help">Club no encontrado.</p>'; return; }
+  try {
+    const res = await fetch(`/api/5k-verde/clubs/${encodeURIComponent(slug)}`, { credentials: 'same-origin' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.club) { host.innerHTML = '<p class="vk-help">Club no encontrado.</p>'; return; }
+    const c = data.club;
+    const typeLabel = { running: 'Club / grupo de running', athletics: 'Atletismo', trail: 'Trail', other: 'Otro' }[c.type] || c.type;
+    document.title = `${c.name} · 5K La Vuelta Verde`;
+    host.innerHTML = `
+      <div class="vk-club-public">
+        ${c.logoUrl ? `<img src="${escapeHtml(c.logoUrl)}" alt="${escapeHtml(c.name)}" class="vk-club-public-logo">` : `<div class="vk-club-public-badge">${escapeHtml((c.name || '?').slice(0,2).toUpperCase())}</div>`}
+        <h1>${escapeHtml(c.name)}</h1>
+        <p class="vk-help">${escapeHtml(typeLabel)}${c.location ? ' · ' + escapeHtml(c.location) : ''}</p>
+        <div class="vk-actions">
+          ${c.website ? `<a class="vk-btn" href="${escapeHtml(c.website)}" target="_blank" rel="noopener noreferrer">Web</a>` : ''}
+          ${c.stravaUrl ? `<a class="vk-btn" href="${escapeHtml(c.stravaUrl)}" target="_blank" rel="noopener noreferrer">Strava</a>` : ''}
+        </div>
+      </div>`;
+  } catch {
+    host.innerHTML = '<p class="vk-help">No se pudo cargar el club.</p>';
+  }
+  function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, (m)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+})();

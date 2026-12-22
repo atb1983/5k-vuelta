@@ -954,6 +954,19 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  router.get('/clubs/:slug', async (req, res) => {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    if (!slug) return res.status(400).json({ ok: false, error: 'INVALID_SLUG' });
+    try {
+      const club = await clubsRepo.list(true).then((list) => list.find((c) => String(c.slug || '').toLowerCase() === slug || String(c.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-') === slug));
+      if (!club) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      res.set('Cache-Control', 'no-store');
+      return res.json({ ok: true, club: { id: String(club._id), name: club.name, slug: club.slug || '', type: club.type, location: club.location, website: club.website, stravaUrl: club.stravaUrl || '', logoUrl: club.logoUrl, active: club.active !== false } });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'CLUB_FAILED' });
+    }
+  });
+
   router.get('/admin/clubs', requireAdminFieldAuth, adminReadLimit, async (_req, res) => {
     try {
       const clubs = await clubsRepo.list();

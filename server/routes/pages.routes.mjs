@@ -157,6 +157,8 @@ export function createPageRoutes(_deps = {}) {
   router.get('/course/:slug/walk/', (_req, res) => res.redirect(301, '/walk/'));
   router.get('/courses', page('courses.html'));
   router.get('/parkrunner/:runnerId', page('runner-profile.html'));
+  router.get('/club/:slug', page('club.html'));
+  router.get('/club/:slug/', page('club.html'));
   router.get('/runners/:runnerId', (req, res) => res.redirect(301, `/parkrunner/${encodeURIComponent(req.params.runnerId)}/`));
   router.get('/me', page('me.html'));
   router.get('/me/', page('me.html'));
