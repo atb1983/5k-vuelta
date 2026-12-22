@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Verificar un club · 5K La Vuelta Verde</title>
+  <meta name="description" content="Solicita la verificación de tu club para que aparezca en el directorio de 5K La Vuelta Verde">
+  <meta name="theme-color" content="#1f7a45">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/img/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="La Vuelta Verde">
+  <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/fivek-verde.css">
+  <script src="/js/theme-init.js"></script>
+</head>
+<body>
+  <a class="vk-skip" href="#main">Saltar al contenido</a>
+  <header class="vk-header">
+    <a class="vk-brand" href="/" aria-label="5K La Vuelta Verde"><img decoding="async" class="vk-brand-mark" src="/img/logo.svg" alt="" width="36" height="36" aria-hidden="true"><span>La Vuelta Verde</span></a>
+    <nav class="vk-nav" aria-label="Principal">
+      <a href="/">Inicio</a>
+      <a href="/challenges" hidden>Retos</a>
+      <a href="/qr" hidden>QR</a>
+      <details class="vk-nav-more" open>
+        <summary class="vk-nav-more-btn">Más<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary>
+        <div class="vk-nav-more-panel">
+          <a href="/courses">Recorridos</a>
+          <a href="/results/">Resultados</a>
+          <a href="/news">Noticias</a>
+          <a href="/volunteer">Voluntariado</a>
+          <a href="/about">Sobre 5K La Vuelta Verde</a>
+        </div>
+      </details>
+      <a href="/me/" class="vk-nav-account vk-user-only" hidden>Mi perfil</a>
+      <a href="/login" class="vk-nav-account vk-guest-only">Entrar</a>
+    </nav>
+  </header>
+
+  <main class="vk-main" id="main">
+    <div class="vk-page-head">
+      <p class="vk-eyebrow is-volunteer"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M9 12l2 2 4-4"></path></svg>Directorio de clubs</p>
+      <h1>Verificar un club</h1>
+      <p class="vk-hero-lead vk-u-71">Si representas a un club de running, atletismo o trail, envía los datos para que el equipo los revise. Si se aprueba, el club aparecerá en el directorio verificado con su propia página.</p>
+    </div>
+
+    <section class="vk-card" id="club-verify-login-card" hidden>
+      <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>Inicia sesión para solicitar la verificación</h2>
+      <p class="vk-help">Necesitamos tu cuenta para poder responder a tu solicitud y avisarte cuando se revise.</p>
+      <div class="vk-actions">
+        <a class="vk-btn vk-btn-primary" href="/login">Entrar</a>
+        <a class="vk-btn" href="/">Ir al inicio</a>
+      </div>
+    </section>
+
+    <section class="vk-card" id="club-verify-section" hidden>
+      <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M9 12l2 2 4-4"></path></svg></span>Solicitud de verificación</h2>
+      <p class="vk-help" id="club-verify-intro">Rellena los datos del club. El equipo revisará la solicitud y te avisará del resultado.</p>
+      <div id="club-verify-pending" class="vk-club-verify-pending" role="status" hidden>
+        <div class="vk-club-verify-pending-head">
+          <span class="vk-badge vk-badge--pending">Pendiente</span>
+          <strong id="club-verify-pending-title">Solicitud pendiente de revisión</strong>
+        </div>
+        <p class="vk-help">Tu solicitud está en revisión. El equipo revisará los datos y te avisará cuando se apruebe o se rechace.</p>
+        <div class="vk-actions">
+          <a class="vk-btn vk-btn--sm" href="#club-verify-mine-section">Ver mis solicitudes</a>
+          <button class="vk-btn vk-btn--sm" type="button" id="club-verify-other">Solicitar otro club</button>
+        </div>
+      </div>
+      <form id="club-verify-form" class="vk-form vk-form--compact vk-club-verify-form" novalidate>
+        <div class="vk-form-row">
+          <label class="vk-field"><span class="vk-field__label">Nombre del club</span>
+            <input id="club-verify-name" name="clubName" maxlength="80" autocomplete="organization" required placeholder="Ej. Atletismo Manchego">
+          </label>
+          <label class="vk-field"><span class="vk-field__label">Tipo de club</span>
+            <select id="club-verify-type" name="type">
+              <option value="running">Running</option>
+              <option value="athletics">Atletismo</option>
+              <option value="trail">Trail</option>
+              <option value="other">Otro</option>
+            </select>
+          </label>
+        </div>
+        <div class="vk-form-row">
+          <label class="vk-field"><span class="vk-field__label">Ubicación</span>
+            <input id="club-verify-location" name="location" maxlength="120" placeholder="Ciudad">
+          </label>
+        </div>
+        <p class="vk-help vk-club-verify-existing" id="club-verify-existing-msg" role="status" hidden></p>
+        <div class="vk-form-row">
+          <label class="vk-field"><span class="vk-field__label">Web</span>
+            <input id="club-verify-website" name="website" maxlength="254" inputmode="url" placeholder="https://...">
+          </label>
+          <label class="vk-field"><span class="vk-field__label">Strava</span>
+            <input id="club-verify-strava" name="stravaUrl" maxlength="254" inputmode="url" placeholder="https://www.strava.com/clubs/...">
+          </label>
+        </div>
+        <label class="vk-field"><span class="vk-field__label">Descripción</span>
+          <textarea id="club-verify-description" name="description" rows="2" maxlength="600" placeholder="Breve descripción del club (opcional)"></textarea>
+        </label>
+        <label class="vk-field"><span class="vk-field__label">Logo (URL)</span>
+          <input id="club-verify-logo" name="logoUrl" maxlength="500" inputmode="url" placeholder="https://.../logo.png">
+        </label>
+        <label class="vk-field"><span class="vk-field__label">Tu relación con el club</span>
+          <textarea id="club-verify-note" name="note" rows="3" maxlength="500" required placeholder="Ej. soy presidente, entrenador o representante del club"></textarea>
+        </label>
+        <div class="vk-actions">
+          <button class="vk-btn vk-btn-primary" type="submit">Enviar solicitud</button>
+          <a class="vk-btn" href="/contact">Página de contacto</a>
+        </div>
+        <p class="vk-help" id="club-verify-msg" role="status"></p>
+      </form>
+    </section>
+
+    <section class="vk-card" id="club-verify-mine-section" hidden>
+      <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg></span>Tus solicitudes</h2>
+      <p class="vk-help">Consulta el estado de tus solicitudes y, si se rechazaron, el motivo indicado por el equipo.</p>
+      <div id="club-verify-mine" class="vk-club-verify-status"></div>
+    </section>
+  </main>
+
+  <footer class="vk-footer">
+    <section class="vk-footer-block" aria-label="Patrocinadores">
+      <p class="vk-footer-title">Colaboran</p>
+      <div class="vk-sponsors" id="vk-sponsors"><a href="https://trip-dialed-app.onrender.com/" target="_blank" rel="noopener noreferrer"><img decoding="async" loading="lazy" src="/assets/trip-dialer-logo.svg" alt="Trip Dialer"></a></div>
+    </section>
+    <nav class="vk-footer-links" aria-label="Enlaces legales">
+      <a href="/contact">Contacto</a>
+      <a href="/privacy">Privacidad</a>
+      <a href="/cookies">Cookies</a>
+      <a href="/terms">Términos y condiciones</a>
+      <a href="/safeguarding">Protección de menores y salvaguarda</a>
+    </nav>
+    <nav class="vk-footer-social" aria-label="Redes sociales">
+      <a href="#" data-social="instagram" target="_blank" rel="noopener noreferrer">Instagram</a>
+      <a href="#" data-social="facebook" target="_blank" rel="noopener noreferrer">Facebook</a>
+      <a href="#" data-social="x" target="_blank" rel="noopener noreferrer">X</a>
+      <a href="#" data-social="youtube" target="_blank" rel="noopener noreferrer">YouTube</a>
+    </nav>
+    <p class="vk-footer-note">© <span id="vk-year"></span> 5K La Vuelta Verde. Iniciativa comunitaria independiente, no afiliada a parkrun.</p>
+  </footer>
+<script src="/js/main.js" type="module"></script>
+</body>
+</html>

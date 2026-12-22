@@ -17,20 +17,23 @@ import { seedSimulatedRunners, seedSimulatedVolunteers, deleteSimulatedVolunteer
 import { simulatedCoursesRepo } from '../repositories/simulated-courses.repo.mjs';
 import { newsRepo } from '../repositories/news.repo.mjs';
 import { clubsRepo } from '../repositories/clubs.repo.mjs';
-import { clubCreateSchema, clubUpdateSchema } from '../schemas/club.schemas.mjs';
+import { clubVerificationRequestsRepo } from '../repositories/club-verification-requests.repo.mjs';
+import { clubCreateSchema, clubUpdateSchema, clubVerificationRequestCreateSchema, clubVerificationRequestEditSchema, clubVerificationRequestStatusSchema } from '../schemas/club.schemas.mjs';
 import { volunteerRosterRepo } from '../repositories/volunteer-roster.repo.mjs';
 import { volunteerRepo } from '../repositories/volunteer.repo.mjs';
 import { volunteerRequestsRepo } from '../repositories/volunteer-requests.repo.mjs';
 import { attendanceRepo } from '../repositories/attendance.repo.mjs';
 import { pushTokensRepo } from '../repositories/push-tokens.repo.mjs';
 import { webPushSubsRepo } from '../repositories/web-push-subs.repo.mjs';
-import { sendPush, sendWebPush } from '../services/push.service.mjs';
+import { sendPush, sendWebPush, webPushConfigured } from '../services/push.service.mjs';
 import { buildRosterDates } from '../services/volunteer-roster.service.mjs';
 import { buildResultsReadyEmail, buildPendingApprovalEmail } from '../services/email.service.mjs';
 import { sendEmail } from '../services/email-transport.mjs';
 import { DEFAULT_VOLUNTEER_ROLE, formatVolunteerRoles } from '../../web/js/volunteer-roles.js';
 import { FiveKVerdeEventStatus } from '../models/FiveKVerdeEventStatus.mjs';
 import { FiveKVerdeEvent } from '../models/FiveKVerdeEvent.mjs';
+import { FiveKVerdeUser } from '../models/FiveKVerdeUser.mjs';
+import { FiveKVerdeNewsPost } from '../models/FiveKVerdeNewsPost.mjs';
 import { loadCourses } from '../services/courses.service.mjs';
 import { getFiveKDb } from '../db.mjs';
 import { parseFiveKBackup, restoreFiveKBackup, summarizeFiveKBackup, RESTORE_CONFIRMATION_PHRASE } from '../services/backup.service.mjs';
@@ -106,6 +109,16 @@ async function findVolunteerDateConflict({ date, courseSlug, normalizedRunnerId 
     return { error: 'VOLUNTEER_IS_RUNNER', date, courseSlug: attendanceHit?.courseSlug || eventHit?.courseSlug || '' };
   }
   return null;
+}
+
+function clubPartKey(value) {
+  return String(value || '').trim().toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+function clubSlugify(value) {
+  return clubPartKey(value).slice(0, 90) || 'club';
 }
 
 function maskEmail(email) {
@@ -453,6 +466,194 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  router.get('/admin/stats', requireAdminFieldAuth, adminReadLimit, async (_req, res) => {
+    try {
+      const realUsersFilter = { simulated: { $ne: true } };
+      const [
+        realCourses, simCourseDocs, clubs,
+        usersTotal, usersSimulated, usersProfileFilled,
+        usersWithClub, usersNoClub,
+        usersWithEmail, usersEmailVerified, usersWithGoogle,
+        usersWithGender, usersWithBirthYear, usersNew30Days,
+        usersAdmins, usersRaceDirectors, usersVolunteers,
+        newsTotal, newsPublished,
+        eventAgg, eventStatusRows,
+        rosterCount, attendanceCount, pushTokenCount, webPushSubCount, auditLogCount,
+        clubMemberAgg,
+      ] = await Promise.all([
+        Promise.resolve(loadCourses().map((c) => ({ slug: c.slug, name: c.name, simulated: false }))),
+        simulatedCoursesRepo.list().catch(() => []),
+        clubsRepo.list(true).catch(() => []),
+        FiveKVerdeUser.countDocuments({}).catch(() => 0),
+        FiveKVerdeUser.countDocuments({ simulated: true }).catch(() => 0),
+        FiveKVerdeUser.countDocuments({ ...realUsersFilter, firstName: { $nin: [null, ''] }, lastName: { $nin: [null, ''] } }).catch(() => 0),
+        FiveKVerdeUser.countDocuments({ ...realUsersFilter, club: { $nin: [null, ''] } }).catch(() => 0),
+        FiveKVerdeUser.countDocuments({ ...realUsersFilter, $or: [{ club: { $exists: false } }, { club: null }, { club: '' }] }).catch(() => 0),
+        FiveKVerdeUser.countDocuments({ ...realUsersFilter, email: { $nin: [null, ''] } }).catch(() => 0),
+        FiveKVerdeUser.countDocuments({ ...realUsersFilter, emailVerified: true }).catch(() => 0),
+        FiveKVerdeUser.countDocuments({ ...realUsersFilter, googleSub: { $nin: [null, ''] } }).catch(() => 0),
+        FiveKVerdeUser.countDocuments({ ...realUsersFilter, gender: { $in: ['Male', 'Female', 'Other'] } }).catch(() => 0),
+        FiveKVerdeUser.countDocuments({ ...realUsersFilter, birthYear: { $type: 'number' } }).catch(() => 0),
+        FiveKVerdeUser.countDocuments({ ...realUsersFilter, createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } }).catch(() => 0),
+        FiveKVerdeUser.countDocuments({ ...realUsersFilter, isAdmin: true }).catch(() => 0),
+        FiveKVerdeUser.countDocuments({ ...realUsersFilter, isRaceDirector: true }).catch(() => 0),
+        FiveKVerdeUser.countDocuments({ ...realUsersFilter, isVolunteer: true }).catch(() => 0),
+        FiveKVerdeNewsPost.countDocuments({}).catch(() => 0),
+        FiveKVerdeNewsPost.countDocuments({ published: true }).catch(() => 0),
+        FiveKVerdeEvent.aggregate([
+          { $group: { _id: { courseSlug: '$courseSlug', status: '$status', simulated: '$simulated' }, count: { $sum: 1 } } },
+        ]).catch(() => []),
+        FiveKVerdeEventStatus.find({}).sort({ eventDate: -1 }).limit(200).lean().catch(() => []),
+        volunteerRosterRepo.countAll?.().catch?.(() => 0) ?? volunteerRosterRepo.count?.().catch?.(() => 0) ?? Promise.resolve(0),
+        attendanceRepo.countAll?.().catch?.(() => 0) ?? attendanceRepo.count?.().catch?.(() => 0) ?? Promise.resolve(0),
+        pushTokensRepo.countAll?.().catch?.(() => 0) ?? pushTokensRepo.count?.().catch?.(() => 0) ?? Promise.resolve(0),
+        webPushSubsRepo.countAll?.().catch?.(() => 0) ?? webPushSubsRepo.count?.().catch?.(() => 0) ?? Promise.resolve(0),
+        auditRepo.countAll?.().catch?.(() => 0) ?? auditRepo.count?.().catch?.(() => 0) ?? Promise.resolve(0),
+        FiveKVerdeUser.aggregate([
+          { $match: { ...realUsersFilter, club: { $nin: [null, ''] } } },
+          { $group: { _id: { $toLower: '$club' }, count: { $sum: 1 }, name: { $first: '$club' } } },
+          { $sort: { count: -1 } },
+          { $limit: 20 },
+        ]).catch(() => []),
+      ]);
+
+      const allCourses = [
+        ...realCourses,
+        ...(Array.isArray(simCourseDocs) ? simCourseDocs : []).map((c) => ({ slug: c.slug, name: c.name, simulated: true })),
+      ];
+      const activeClubs = (Array.isArray(clubs) ? clubs : []).filter((c) => c && c.active !== false);
+      const activeClubNames = new Set(activeClubs.map((c) => String(c.name || '').trim().toLowerCase()).filter(Boolean));
+
+      const usersWithClubRows = await FiveKVerdeUser.find({ ...realUsersFilter, club: { $nin: [null, ''] } }).select('club').lean().catch(() => []);
+      let usersWithVerifiedClub = 0;
+      let usersWithUnverifiedClub = 0;
+      for (const row of usersWithClubRows || []) {
+        const name = String(row.club || '').trim().toLowerCase();
+        if (name && activeClubNames.has(name)) usersWithVerifiedClub += 1;
+        else if (name) usersWithUnverifiedClub += 1;
+      }
+
+      const eventsByCourse = {};
+      for (const c of allCourses) eventsByCourse[c.slug] = { total: 0, published: 0, pending: 0, simulated: 0 };
+      for (const row of Array.isArray(eventAgg) ? eventAgg : []) {
+        const slug = String(row?._id?.courseSlug || '').trim();
+        if (!slug) continue;
+        if (!eventsByCourse[slug]) eventsByCourse[slug] = { total: 0, published: 0, pending: 0, simulated: 0 };
+        const count = Number(row.count) || 0;
+        const status = String(row?._id?.status || '');
+        const simulated = row?._id?.simulated === true;
+        eventsByCourse[slug].total += count;
+        if (simulated) eventsByCourse[slug].simulated += count;
+        if (status === 'published' || status === 'approved') eventsByCourse[slug].published += count;
+        if (status === 'pending_approval' || status === 'submitted') eventsByCourse[slug].pending += count;
+      }
+
+      const courseStatusMap = new Map();
+      for (const row of Array.isArray(eventStatusRows) ? eventStatusRows : []) {
+        const slug = String(row.courseSlug || 'ciudad-real-playa-park');
+        if (!courseStatusMap.has(slug)) courseStatusMap.set(slug, row);
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      const upcomingByCourse = new Map();
+      for (const row of Array.isArray(eventStatusRows) ? eventStatusRows : []) {
+        const slug = String(row.courseSlug || 'ciudad-real-playa-park');
+        const d = String(row.eventDate || '');
+        if (d >= today && !upcomingByCourse.has(slug)) upcomingByCourse.set(slug, row);
+      }
+
+      const courseRows = allCourses.map((c) => {
+        const st = courseStatusMap.get(c.slug);
+        const up = upcomingByCourse.get(c.slug);
+        return {
+          slug: c.slug,
+          name: c.name,
+          simulated: !!c.simulated,
+          events: eventsByCourse[c.slug] || { total: 0, published: 0, pending: 0, simulated: 0 },
+          latestStatus: st ? { state: st.state || 'normal', message: st.message || '', eventDate: st.eventDate || '', editionNumber: st.editionNumber ?? null, updatedAt: st.updatedAt || st.createdAt || null } : null,
+          nextEvent: up ? { state: up.state || 'normal', message: up.message || '', eventDate: up.eventDate || '', editionNumber: up.editionNumber ?? null } : null,
+        };
+      });
+
+      const recentEventStatuses = (Array.isArray(eventStatusRows) ? eventStatusRows : []).slice(0, 25).map((r) => ({
+        courseSlug: String(r.courseSlug || 'ciudad-real-playa-park'),
+        eventDate: r.eventDate || '',
+        editionNumber: r.editionNumber ?? null,
+        state: r.state || 'normal',
+        message: r.message || '',
+        updatedAt: r.updatedAt || r.createdAt || null,
+      }));
+
+      const clubNameByLower = new Map((Array.isArray(clubs) ? clubs : []).map((c) => [String(c.name || '').trim().toLowerCase(), c]));
+      const topClubs = (Array.isArray(clubMemberAgg) ? clubMemberAgg : []).map((r) => {
+        const key = String(r?._id || '').trim().toLowerCase();
+        const club = clubNameByLower.get(key);
+        return {
+          name: club?.name || r?.name || key,
+          slug: club?.slug || '',
+          members: Number(r?.count) || 0,
+          active: club ? club.active !== false : false,
+          verified: !!club,
+        };
+      });
+
+      return res.json({
+        ok: true,
+        generatedAt: new Date().toISOString(),
+        users: {
+          total: Number(usersTotal) || 0,
+          simulated: Number(usersSimulated) || 0,
+          real: Math.max(0, (Number(usersTotal) || 0) - (Number(usersSimulated) || 0)),
+          profileFilled: Number(usersProfileFilled) || 0,
+          withEmail: Number(usersWithEmail) || 0,
+          emailVerified: Number(usersEmailVerified) || 0,
+          withGoogle: Number(usersWithGoogle) || 0,
+          withGender: Number(usersWithGender) || 0,
+          withBirthYear: Number(usersWithBirthYear) || 0,
+          newLast30Days: Number(usersNew30Days) || 0,
+          withClub: Number(usersWithClub) || 0,
+          withoutClub: Number(usersNoClub) || 0,
+          withVerifiedClub: usersWithVerifiedClub,
+          withUnverifiedClub: usersWithUnverifiedClub,
+          admins: Number(usersAdmins) || 0,
+          raceDirectors: Number(usersRaceDirectors) || 0,
+          volunteers: Number(usersVolunteers) || 0,
+        },
+        clubs: {
+          total: Array.isArray(clubs) ? clubs.length : 0,
+          active: activeClubs.length,
+          top: topClubs,
+        },
+        courses: {
+          total: allCourses.length,
+          real: realCourses.length,
+          simulated: allCourses.length - realCourses.length,
+          items: courseRows,
+        },
+        news: {
+          total: Number(newsTotal) || 0,
+          published: Number(newsPublished) || 0,
+        },
+        events: {
+          total: courseRows.reduce((s, c) => s + (c.events.total || 0), 0),
+          published: courseRows.reduce((s, c) => s + (c.events.published || 0), 0),
+          pending: courseRows.reduce((s, c) => s + (c.events.pending || 0), 0),
+          simulated: courseRows.reduce((s, c) => s + (c.events.simulated || 0), 0),
+        },
+        engagement: {
+          rosterEntries: Number(rosterCount) || 0,
+          attendanceIntents: Number(attendanceCount) || 0,
+          pushTokens: Number(pushTokenCount) || 0,
+          webPushSubs: Number(webPushSubCount) || 0,
+          auditLogs: Number(auditLogCount) || 0,
+        },
+        recentEventStatuses,
+      });
+    } catch (err) {
+      console.warn('[5k-verde] admin stats failed:', err?.message || err);
+      return res.status(500).json({ ok: false, error: 'STATS_FAILED' });
+    }
+  });
+
   // Admin-only list of real and simulated courses (used by field/admin dropdowns).
   router.get('/admin/courses', requireAdminFieldAuth, adminReadLimit, async (_req, res) => {
     try {
@@ -666,7 +867,7 @@ export function createFieldRoutes(deps = {}) {
       const status = await FiveKVerdeEventStatus.findOneAndUpdate(
         { courseSlug, eventDate },
         { $set: { courseSlug, eventDate, editionNumber: parsed.data.editionNumber ?? null, state: parsed.data.state, message: nextMessage, updatedByRunnerId: req.fivekField?.runnerId || '' } },
-        { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+        { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true }
       ).lean();
 
       // Publish a news notice for meaningful status changes (warning, cancelled, or return to normal).
@@ -948,7 +1149,7 @@ export function createFieldRoutes(deps = {}) {
         if (n && !names.has(n.toLowerCase())) { names.add(n.toLowerCase()); merged.push({ _id: null, name: n, type: 'other', location: '', website: '', logoUrl: '', active: true }); }
       }
       res.set('Cache-Control', 'no-store');
-      return res.json({ ok: true, clubs: merged.map((c) => ({ id: c._id ? String(c._id) : '', name: c.name, slug: c.slug || '', type: c.type, location: c.location, website: c.website, stravaUrl: c.stravaUrl || '', logoUrl: c.logoUrl, active: c.active !== false })) });
+      return res.json({ ok: true, clubs: merged.map((c) => ({ id: c._id ? String(c._id) : '', name: c.name, slug: c.slug || '', type: c.type, location: c.location, description: c.description || '', website: c.website, stravaUrl: c.stravaUrl || '', logoUrl: c.logoUrl, active: c.active !== false })) });
     } catch {
       return res.status(500).json({ ok: false, error: 'CLUBS_FAILED' });
     }
@@ -960,8 +1161,10 @@ export function createFieldRoutes(deps = {}) {
     try {
       const club = await clubsRepo.list(true).then((list) => list.find((c) => String(c.slug || '').toLowerCase() === slug || String(c.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-') === slug));
       if (!club) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      let stats = { participants: 0, volunteers: 0 };
+      try { stats = await usersRepo.getClubMemberStats(club.name); } catch { /* counts are optional */ }
       res.set('Cache-Control', 'no-store');
-      return res.json({ ok: true, club: { id: String(club._id), name: club.name, slug: club.slug || '', type: club.type, location: club.location, website: club.website, stravaUrl: club.stravaUrl || '', logoUrl: club.logoUrl, active: club.active !== false } });
+      return res.json({ ok: true, club: { id: String(club._id), name: club.name, slug: club.slug || '', type: club.type, location: club.location, description: club.description || '', website: club.website, stravaUrl: club.stravaUrl || '', logoUrl: club.logoUrl, active: club.active !== false, participantsCount: stats.participants, volunteersCount: stats.volunteers } });
     } catch {
       return res.status(500).json({ ok: false, error: 'CLUB_FAILED' });
     }
@@ -971,7 +1174,7 @@ export function createFieldRoutes(deps = {}) {
     try {
       const clubs = await clubsRepo.list();
       res.set('Cache-Control', 'no-store');
-      return res.json({ ok: true, clubs: clubs.map((c) => ({ id: String(c._id), name: c.name, slug: c.slug || '', type: c.type, location: c.location, website: c.website, stravaUrl: c.stravaUrl || '', logoUrl: c.logoUrl, active: c.active !== false, createdAt: c.createdAt })) });
+      return res.json({ ok: true, clubs: clubs.map((c) => ({ id: String(c._id), name: c.name, slug: c.slug || '', type: c.type, location: c.location, description: c.description || '', website: c.website, stravaUrl: c.stravaUrl || '', logoUrl: c.logoUrl, active: c.active !== false, createdAt: c.createdAt })) });
     } catch {
       return res.status(500).json({ ok: false, error: 'CLUBS_FAILED' });
     }
@@ -1036,9 +1239,14 @@ export function createFieldRoutes(deps = {}) {
         || pick(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
       if (logo) { try { logo = new URL(logo, url).toString(); } catch { logo = ''; } }
       const bestLogo = appleTouch || favicon || logo || '';
+      const decodeEntities = (s) => String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+      const rawDescription = pick(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i)
+        || pick(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i)
+        || pick(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i)
+        || pick(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:description["']/i);
       const stravaMatch = html.match(/https?:\/\/[^"'\s<>]*strava\.com[^"'\s<>]*/i);
       const stravaUrl = stravaMatch ? stravaMatch[0].replace(/[)>,.;]+$/, '') : '';
-      return res.json({ ok: true, name: name.slice(0, 80), website: url.toString(), logoUrl: bestLogo.slice(0, 500), favicon: (appleTouch || favicon).slice(0, 500), stravaUrl: stravaUrl.slice(0, 254) });
+      return res.json({ ok: true, name: name.slice(0, 80), description: decodeEntities(rawDescription).slice(0, 600), website: url.toString(), logoUrl: bestLogo.slice(0, 500), favicon: (appleTouch || favicon).slice(0, 500), stravaUrl: stravaUrl.slice(0, 254) });
     } catch {
       return res.status(502).json({ ok: false, error: 'FETCH_FAILED' });
     } finally {
@@ -1056,6 +1264,270 @@ export function createFieldRoutes(deps = {}) {
       return res.json({ ok: true });
     } catch {
       return res.status(500).json({ ok: false, error: 'CLUB_DELETE_FAILED' });
+    }
+  });
+
+  // Club verification requests (any logged-in user can request verification of a club).
+  router.get('/club-verification-requests/mine', requireAnyUser, selfLimit, async (req, res) => {
+    try {
+      const runnerId = String(req.fivekField?.runnerId || '').trim();
+      if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
+      const requests = await clubVerificationRequestsRepo.listMine(runnerId.toLowerCase());
+      return res.json({
+        ok: true,
+        requests: (requests || []).map((r) => ({
+          id: String(r._id),
+          requestedSlug: r.requestedSlug || '',
+          clubName: r.clubName || '',
+          type: r.type || 'running',
+          location: r.location || '',
+          description: r.description || '',
+          website: r.website || '',
+          stravaUrl: r.stravaUrl || '',
+          logoUrl: r.logoUrl || '',
+          note: r.note || '',
+          status: r.status || 'pending',
+          reviewNote: r.reviewNote || '',
+          createdClubSlug: r.createdClubSlug || '',
+          createdAt: r.createdAt || null,
+          reviewedAt: r.reviewedAt || null,
+        })),
+      });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'CLUB_VERIFICATION_REQUESTS_FAILED' });
+    }
+  });
+
+  router.post('/club-verification-requests', requireAnyUser, selfLimit, async (req, res) => {
+    const parsed = clubVerificationRequestCreateSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    const runnerId = String(req.fivekField?.runnerId || '').trim();
+    if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
+    try {
+      const normalizedRunnerId = runnerId.toLowerCase();
+      const user = await usersRepo.findByNormalizedRunnerId(normalizedRunnerId, { runnerId: 1, firstName: 1, lastName: 1, email: 1 });
+      if (!user) return res.status(404).json({ ok: false, error: 'USER_NOT_FOUND' });
+      const requestedName = clubPartKey(parsed.data.clubName);
+      const requestedLocation = clubPartKey(parsed.data.location || '');
+      const requestedSlug = clubSlugify(parsed.data.clubName);
+      const clubKey = `${requestedName}|${requestedLocation}`;
+      const clubs = await clubsRepo.list(true);
+      const existing = (clubs || []).find((c) => clubPartKey(c.name) === requestedName && clubPartKey(c.location || '') === requestedLocation);
+      if (existing) {
+        return res.status(409).json({ ok: false, error: 'CLUB_ALREADY_VERIFIED', clubSlug: existing.slug || '' });
+      }
+      const existingMine = await clubVerificationRequestsRepo.findMineByKey(normalizedRunnerId, clubKey);
+      if (existingMine) {
+        if (existingMine.status === 'pending') return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_PENDING' });
+        if (existingMine.status === 'accepted') return res.status(409).json({ ok: false, error: 'CLUB_ALREADY_VERIFIED', clubSlug: existingMine.createdClubSlug || '' });
+        return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_DECLINED' });
+      }
+      const otherPending = await clubVerificationRequestsRepo.findPendingByKey(clubKey);
+      if (otherPending) return res.status(409).json({ ok: false, error: 'CLUB_REQUEST_PENDING' });
+      const pendingCount = await clubVerificationRequestsRepo.countPendingByRunner(normalizedRunnerId);
+      if (pendingCount >= 5) return res.status(409).json({ ok: false, error: 'TOO_MANY_PENDING_REQUESTS' });
+      const displayName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || `@${user.runnerId || runnerId}`;
+      const doc = await clubVerificationRequestsRepo.createPending({
+        requestedSlug,
+        requestKey: clubKey,
+        clubName: parsed.data.clubName,
+        type: parsed.data.type,
+        location: parsed.data.location,
+        description: parsed.data.description,
+        website: parsed.data.website,
+        stravaUrl: parsed.data.stravaUrl,
+        logoUrl: parsed.data.logoUrl,
+        note: parsed.data.note,
+        runnerId: String(user.runnerId || runnerId),
+        normalizedRunnerId,
+        displayName,
+        email: String(user.email || '').trim(),
+      });
+      return res.status(201).json({ ok: true, request: { id: String(doc._id), clubName: doc.clubName, status: doc.status } });
+    } catch (err) {
+      if (err?.code === 11000) return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_EXISTS' });
+      return res.status(500).json({ ok: false, error: 'CLUB_VERIFICATION_REQUEST_CREATE_FAILED' });
+    }
+  });
+
+  router.delete('/club-verification-requests/:id', requireAnyUser, selfLimit, async (req, res) => {
+    const parsedId = rosterIdSchema.safeParse(req.params.id);
+    if (!parsedId.success) return res.status(400).json({ ok: false, error: 'INVALID_ID' });
+    const runnerId = String(req.fivekField?.runnerId || '').trim();
+    if (!runnerId) return res.status(400).json({ ok: false, error: 'RUNNER_ID_REQUIRED' });
+    try {
+      const existing = await clubVerificationRequestsRepo.findMineById(parsedId.data, runnerId.toLowerCase());
+      if (!existing) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      if (existing.status !== 'pending') return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_REVIEWED' });
+      const result = await clubVerificationRequestsRepo.deleteMinePending(parsedId.data, runnerId.toLowerCase());
+      if (!result?.deletedCount) return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_REVIEWED' });
+      return res.json({ ok: true });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'CLUB_VERIFICATION_REQUEST_DELETE_FAILED' });
+    }
+  });
+
+  router.get('/admin/club-verification-requests', requireAdminFieldAuth, adminReadLimit, async (_req, res) => {
+    try {
+      const requests = await clubVerificationRequestsRepo.listPending();
+      return res.json({
+        ok: true,
+        requests: (requests || []).map((r) => ({
+          id: String(r._id),
+          requestedSlug: r.requestedSlug || '',
+          clubName: r.clubName || '',
+          type: r.type || 'running',
+          location: r.location || '',
+          description: r.description || '',
+          website: r.website || '',
+          stravaUrl: r.stravaUrl || '',
+          logoUrl: r.logoUrl || '',
+          note: r.note || '',
+          runnerId: r.runnerId || '',
+          displayName: r.displayName || '',
+          email: r.email || '',
+          status: r.status || 'pending',
+          createdAt: r.createdAt || null,
+        })),
+      });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'CLUB_VERIFICATION_REQUESTS_FAILED' });
+    }
+  });
+
+  router.put('/admin/club-verification-requests/:id', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsedId = rosterIdSchema.safeParse(req.params.id);
+    if (!parsedId.success) return res.status(400).json({ ok: false, error: 'INVALID_ID' });
+    const parsed = clubVerificationRequestEditSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const existing = await clubVerificationRequestsRepo.findPendingById(parsedId.data);
+      if (!existing) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      const nameKey = clubPartKey(parsed.data.clubName);
+      const locationKey = clubPartKey(parsed.data.location || '');
+      const requestKey = `${nameKey}|${locationKey}`;
+      const otherPending = await clubVerificationRequestsRepo.findPendingByKey(requestKey);
+      if (otherPending && String(otherPending._id) !== parsedId.data) {
+        return res.status(409).json({ ok: false, error: 'CLUB_REQUEST_PENDING' });
+      }
+      const updated = await clubVerificationRequestsRepo.updatePending(parsedId.data, {
+        requestedSlug: clubSlugify(parsed.data.clubName),
+        requestKey,
+        clubName: parsed.data.clubName,
+        type: parsed.data.type,
+        location: parsed.data.location,
+        description: parsed.data.description,
+        website: parsed.data.website,
+        stravaUrl: parsed.data.stravaUrl,
+        logoUrl: parsed.data.logoUrl,
+        note: parsed.data.note,
+      });
+      if (!updated) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'club_verification.update',
+          targetType: 'club_verification_request',
+          targetId: parsedId.data,
+          summary: `Admin edited club verification request for ${updated.clubName || 'club'}`,
+          metadata: { clubName: updated.clubName || '', location: updated.location || '', requestedSlug: updated.requestedSlug || '' },
+        });
+      } catch { /* ignore audit errors */ }
+      return res.json({ ok: true, request: { id: String(updated._id), clubName: updated.clubName, status: updated.status } });
+    } catch (err) {
+      if (String(err?.code) === '11000') return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_EXISTS' });
+      return res.status(500).json({ ok: false, error: 'CLUB_VERIFICATION_REQUEST_UPDATE_FAILED' });
+    }
+  });
+
+  router.patch('/admin/club-verification-requests/:id', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const parsedId = rosterIdSchema.safeParse(req.params.id);
+    if (!parsedId.success) return res.status(400).json({ ok: false, error: 'INVALID_ID' });
+    const parsed = clubVerificationRequestStatusSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const request = await clubVerificationRequestsRepo.findPendingById(parsedId.data);
+      if (!request) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      let club = null;
+      let effectiveStatus = parsed.data.status;
+      let effectiveReviewNote = String(parsed.data.reviewNote || '').trim();
+      let autoRejected = false;
+      if (effectiveStatus === 'declined' && !effectiveReviewNote) {
+        return res.status(400).json({ ok: false, error: 'REVIEW_NOTE_REQUIRED' });
+      }
+      if (effectiveStatus === 'accepted') {
+        const requestedName = clubPartKey(request.clubName);
+        const requestedLocation = clubPartKey(request.location || '');
+        const existing = (await clubsRepo.list(true)).find((c) => clubPartKey(c.name) === requestedName && clubPartKey(c.location || '') === requestedLocation);
+        if (existing) {
+          club = existing;
+          effectiveStatus = 'declined';
+          effectiveReviewNote = 'Ya existe un club con el mismo nombre y ubicación en el directorio.';
+          autoRejected = true;
+        } else {
+          const slug = clubSlugify(request.clubName);
+          try {
+            club = await clubsRepo.create({
+              name: request.clubName,
+              slug,
+              type: request.type,
+              location: request.location,
+              description: request.description,
+              website: request.website,
+              stravaUrl: request.stravaUrl,
+              logoUrl: request.logoUrl,
+              active: true,
+            });
+          } catch (err) {
+            if (String(err?.code) === '11000') return res.status(409).json({ ok: false, error: 'CLUB_ALREADY_EXISTS' });
+            throw err;
+          }
+        }
+      }
+      const updated = await clubVerificationRequestsRepo.setStatus(
+        parsedId.data,
+        effectiveStatus,
+        req.fivekField?.runnerId || '',
+        effectiveReviewNote,
+        club ? { id: String(club._id), slug: club.slug || clubSlugify(club.name) } : {}
+      );
+      if (!updated) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: effectiveStatus === 'accepted' ? 'club_verification.accept' : (autoRejected ? 'club_verification.auto_reject' : 'club_verification.decline'),
+          targetType: 'club_verification_request',
+          targetId: parsedId.data,
+          summary: `Admin ${effectiveStatus} club verification request for ${request.clubName || request.requestedSlug || 'club'}${autoRejected ? ' (auto: duplicate name/location)' : ''}`,
+          metadata: { clubName: request.clubName || '', requestedSlug: request.requestedSlug || '', status: effectiveStatus, autoRejected, clubSlug: club?.slug || '' },
+        });
+      } catch { /* ignore audit errors */ }
+      let pushResult = null;
+      if (parsed.data.notify === true) {
+        const rid = String(request.normalizedRunnerId || request.runnerId || '').trim().toLowerCase();
+        if (rid) {
+          const accepted = effectiveStatus === 'accepted';
+          const note = String(effectiveReviewNote || '').trim();
+          const clubName = String(request.clubName || 'el club').trim();
+          const title = accepted ? 'Solicitud de verificación aceptada' : 'Solicitud de verificación rechazada';
+          const body = accepted
+            ? `Tu solicitud para verificar ${clubName} ha sido aceptada. El club ya está en el directorio verificado.`
+            : (note ? `Tu solicitud para verificar ${clubName} no ha sido aceptada. Motivo: ${note}` : `Tu solicitud para verificar ${clubName} no ha sido aceptada.`);
+          const url = accepted && (club?.slug || updated.createdClubSlug) ? `/club/${encodeURIComponent(club?.slug || updated.createdClubSlug)}` : '/verificar-club';
+          pushResult = await sendPushToRunnerIds([rid], { title, body: body.slice(0, 500), url, type: 'club_verification' }, env);
+        }
+      }
+      return res.json({
+        ok: true,
+        autoRejected,
+        request: { id: String(updated._id), status: updated.status, reviewNote: updated.reviewNote || '', createdClubSlug: updated.createdClubSlug || '' },
+        club: club ? { id: String(club._id), name: club.name, slug: club.slug || '' } : null,
+        push: pushResult,
+      });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'CLUB_VERIFICATION_REQUEST_UPDATE_FAILED' });
     }
   });
 
@@ -1858,17 +2330,27 @@ export function createFieldRoutes(deps = {}) {
       if (!user || user.isVolunteer !== true) return res.status(403).json({ ok: false, error: 'VOLUNTEER_ONLY' });
       const displayName = [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || `@${user.runnerId || runnerId}`;
       const normalizedRunnerId = String(user.runnerId || runnerId).toLowerCase();
-      const [attendanceRows, rosterHit, otherRequest] = await Promise.all([
+      const existingMine = await volunteerRequestsRepo.findMineOne(courseSlug, parsed.data.date, normalizedRunnerId);
+      if (existingMine) {
+        if (existingMine.status === 'pending') return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_PENDING' });
+        if (existingMine.status === 'accepted') return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_ACCEPTED' });
+        return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_DECLINED' });
+      }
+      const [attendanceRows, rosterHit, otherRequest, pendingMine] = await Promise.all([
         attendanceRepo.listAllMine(normalizedRunnerId, parsed.data.date),
         volunteerRosterRepo.findMineOnDate(normalizedRunnerId, parsed.data.date),
         volunteerRequestsRepo.findActiveOtherCourse(normalizedRunnerId, parsed.data.date, courseSlug),
+        volunteerRequestsRepo.listAllMine(normalizedRunnerId, today),
       ]);
       if ((attendanceRows || []).some((r) => r.date === parsed.data.date)) {
         return res.status(409).json({ ok: false, error: 'ALREADY_RUNNING' });
       }
       if (rosterHit) return res.status(409).json({ ok: false, error: 'ALREADY_VOLUNTEER' });
       if (otherRequest) return res.status(409).json({ ok: false, error: 'VOLUNTEER_REQUEST_OTHER_COURSE' });
-      const doc = await volunteerRequestsRepo.upsertPending({
+      if ((pendingMine || []).filter((r) => r.status === 'pending').length >= 8) {
+        return res.status(409).json({ ok: false, error: 'TOO_MANY_PENDING_REQUESTS' });
+      }
+      const doc = await volunteerRequestsRepo.createPending({
         courseSlug,
         date: parsed.data.date,
         runnerId: String(user.runnerId || runnerId),
@@ -1894,6 +2376,9 @@ export function createFieldRoutes(deps = {}) {
       const existing = await volunteerRequestsRepo.findMineOne?.(courseSlug, parsed.data.date, runnerId.toLowerCase());
       if (existing?.status === 'accepted') {
         return res.status(409).json({ ok: false, error: 'ACCEPTED_REQUEST_CONTACT_ADMIN' });
+      }
+      if (existing?.status === 'declined') {
+        return res.status(409).json({ ok: false, error: 'DECLINED_REQUEST_CONTACT_ADMIN' });
       }
       await volunteerRequestsRepo.deleteMine(courseSlug, parsed.data.date, runnerId.toLowerCase());
       return res.json({ ok: true });
@@ -2037,6 +2522,11 @@ export function createFieldRoutes(deps = {}) {
     try {
       const request = await volunteerRequestsRepo.findById(parsedId.data);
       if (!request) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      if (request.status !== 'pending') return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_REVIEWED' });
+      const today = new Date().toISOString().slice(0, 10);
+      if (parsed.data.status === 'accepted' && String(request.date || '') < today) {
+        return res.status(409).json({ ok: false, error: 'PAST_DATE_NOT_ALLOWED' });
+      }
       if (parsed.data.status === 'accepted') {
         const normalizedId = String(request.normalizedRunnerId || request.runnerId || '').trim().toLowerCase();
         const user = normalizedId
@@ -2191,6 +2681,7 @@ export function createFieldRoutes(deps = {}) {
         androidDevices: tokens.length,
         webDevices: webSubs.length,
         devices,
+        webPushConfigured: webPushConfigured(deps.env || process.env),
       });
     } catch {
       return res.status(500).json({ ok: false, error: 'PUSH_PREVIEW_FAILED' });

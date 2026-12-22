@@ -6,6 +6,7 @@ const schema = new mongoose.Schema({
   slug: { type: String, trim: true, maxlength: 90, unique: true, sparse: true },
   type: { type: String, enum: ['running', 'athletics', 'trail', 'other'], default: 'running' },
   location: { type: String, default: '', trim: true, maxlength: 120 },
+  description: { type: String, default: '', trim: true, maxlength: 600 },
   website: { type: String, default: '', trim: true, maxlength: 254 },
   stravaUrl: { type: String, default: '', trim: true, maxlength: 254 },
   logoUrl: { type: String, default: '', trim: true, maxlength: 500 },

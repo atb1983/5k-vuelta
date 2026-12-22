@@ -58,10 +58,10 @@ function listCourseConfigs() {
   return { defaultCourseSlug: norm.defaultCourseSlug, courses: Array.isArray(norm.courses) ? norm.courses : [] };
 }
 
-function setPublicCache(res, maxAgeSeconds, staleWhileRevalidateSeconds = maxAgeSeconds * 5) {
-  const maxAge = Math.max(0, Number(maxAgeSeconds) || 0);
-  const swr = Math.max(0, Number(staleWhileRevalidateSeconds) || 0);
-  res.set('Cache-Control', `public, max-age=${maxAge}, stale-while-revalidate=${swr}`);
+function setPublicCache(res) {
+  // Always revalidate with the server. Server-side publicApiCache and the
+  // service worker cache keep the fast path; HTTP max-age made updates look stale.
+  res.set('Cache-Control', 'no-cache');
 }
 
 function loadCourseConfig(slug = '') {
@@ -252,13 +252,20 @@ export function createPublicRoutes(deps = {}) {
     });
   });
 
-  router.get('/config', (_req, res) => {
+  router.get('/config', (req, res) => {
     const isProd = String(env.NODE_ENV || '') === 'production';
     const configuredSiteKey = String(env.TURNSTILE_SITE_KEY || '').trim();
     const hasSecret = Boolean(String(env.TURNSTILE_SECRET_KEY || '').trim());
     // Local development with only the secret set gets the visible Cloudflare test widget;
     // server verification is skipped in that half-configured development mode.
-    const turnstileSiteKey = configuredSiteKey || (!isProd && hasSecret ? '1x00000000000000000000AA' : null);
+    const devTestKey = '1x00000000000000000000AA';
+    const requestHost = String(req.hostname || '').toLowerCase().replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+    const isLocalDev = !isProd && (requestHost === 'localhost' || requestHost === '127.0.0.1' || requestHost === '::1');
+    // A production sitekey rejects localhost with Turnstile error 110200. Local dev
+    // skips server verification, so use Cloudflare's test widget there instead.
+    const turnstileSiteKey = isLocalDev && (configuredSiteKey || hasSecret)
+      ? devTestKey
+      : configuredSiteKey || (!isProd && hasSecret ? devTestKey : null);
     setPublicCache(res, 300, 3600);
     res.json({
       ok: true,

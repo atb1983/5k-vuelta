@@ -41,7 +41,7 @@ export function createMongoRateLimitStore(Model = FiveKVerdeRateLimit) {
             },
           },
         ],
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: 'after' }
       ).lean();
       return {
         count: Number(doc?.count || 1),

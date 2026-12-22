@@ -16,14 +16,46 @@
   <a class="vk-brand" href="/" aria-label="5K La Vuelta Verde"><img decoding="async" class="vk-brand-mark" src="/img/logo.svg" alt="" width="36" height="36" aria-hidden="true"><span>La Vuelta Verde</span></a>
   <nav class="vk-nav" aria-label="Principal">
     <a href="/">Inicio</a>
-    <a href="/results/">Resultados</a>
-    <a href="/about">Sobre 5K La Vuelta Verde</a>
+    <a href="/challenges" hidden>Retos</a>
+    <a href="/qr" hidden>QR</a>
+    <details class="vk-nav-more" open>
+      <summary class="vk-nav-more-btn">Más<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></summary>
+      <div class="vk-nav-more-panel">
+        <a href="/courses">Recorridos</a>
+        <a href="/results/">Resultados</a>
+        <a href="/news">Noticias</a>
+        <a href="/volunteer">Voluntariado</a>
+        <a href="/about">Sobre 5K La Vuelta Verde</a>
+      </div>
+    </details>
+    <a href="/me/" class="vk-nav-account vk-user-only" hidden>Mi perfil</a>
+    <a href="/login" class="vk-nav-account vk-guest-only">Entrar</a>
   </nav>
 </header>
 <main class="vk-main" id="main">
-  <section class="vk-card">
-    <div id="club-content"><p class="vk-help">Cargando…</p></div>
-  </section>
+  <div id="club-content"><p class="vk-help">Cargando…</p></div>
 </main>
+
+<footer class="vk-footer">
+  <section class="vk-footer-block" aria-label="Patrocinadores">
+    <p class="vk-footer-title">Colaboran</p>
+    <div class="vk-sponsors" id="vk-sponsors"><a href="https://trip-dialed-app.onrender.com/" target="_blank" rel="noopener noreferrer"><img decoding="async" loading="lazy" src="/assets/trip-dialer-logo.svg" alt="Trip Dialer"></a></div>
+  </section>
+  <nav class="vk-footer-links" aria-label="Enlaces legales">
+    <a href="/contact">Contacto</a>
+    <a href="/privacy">Privacidad</a>
+    <a href="/cookies">Cookies</a>
+    <a href="/terms">Términos y condiciones</a>
+    <a href="/safeguarding">Protección de menores y salvaguarda</a>
+  </nav>
+  <nav class="vk-footer-social" aria-label="Redes sociales">
+    <a href="#" data-social="instagram" target="_blank" rel="noopener noreferrer">Instagram</a>
+    <a href="#" data-social="facebook" target="_blank" rel="noopener noreferrer">Facebook</a>
+    <a href="#" data-social="x" target="_blank" rel="noopener noreferrer">X</a>
+    <a href="#" data-social="youtube" target="_blank" rel="noopener noreferrer">YouTube</a>
+  </nav>
+  <p class="vk-footer-note">© <span id="vk-year"></span> 5K La Vuelta Verde. Iniciativa comunitaria independiente, no afiliada a parkrun.</p>
+</footer>
+<script src="/js/main.js" type="module"></script>
 <script src="/js/club.js"></script>
 </body></html>

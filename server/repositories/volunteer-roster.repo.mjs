@@ -55,6 +55,9 @@ export function createVolunteerRosterRepo(Model = FiveKVerdeVolunteerRoster) {
     countSimulated() {
       return Model.countDocuments({ simulated: true });
     },
+    countAll() {
+      return Model.countDocuments({});
+    },
     deleteSimulated() {
       return Model.deleteMany({ simulated: true });
     },

@@ -18,6 +18,9 @@ export function createAuditRepo(Model = FiveKVerdeAuditLog) {
     deleteEventStatusHistoryById(id) {
       return Model.deleteOne({ _id: id, action: 'event.status_change', targetType: 'event_status' });
     },
+    countAll() {
+      return Model.countDocuments({});
+    },
     pruneOlderThan(days = 180, now = new Date()) {
       const numeric = Number(days);
       const bounded = Number.isFinite(numeric) ? Math.max(1, Math.min(3650, Math.trunc(numeric))) : 180;

@@ -53,21 +53,21 @@ export function createUsersRepo(Model = FiveKVerdeUser) {
       return Model.findOneAndUpdate(
         { normalizedRunnerId },
         { $set: update },
-        { new: true, runValidators: true }
+        { returnDocument: 'after', runValidators: true }
       ).lean();
     },
     setVolunteerAccess(normalizedRunnerId, isVolunteer) {
       return Model.findOneAndUpdate(
         { normalizedRunnerId },
         { $set: { isVolunteer: !!isVolunteer } },
-        { new: true }
+        { returnDocument: 'after' }
       ).lean();
     },
     setRaceDirectorAccess(normalizedRunnerId, isRaceDirector) {
       return Model.findOneAndUpdate(
         { normalizedRunnerId },
         { $set: { isRaceDirector: !!isRaceDirector } },
-        { new: true }
+        { returnDocument: 'after' }
       ).lean();
     },
     findByNormalizedRunnerIds(normalizedRunnerIds, projection) {
@@ -82,6 +82,34 @@ export function createUsersRepo(Model = FiveKVerdeUser) {
     },
     countUsers() {
       return Model.countDocuments({});
+    },
+    async getClubMemberStats(clubName) {
+      const raw = String(clubName || '').trim();
+      if (!raw) return { participants: 0, volunteers: 0 };
+      const escaped = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const rows = await Model.aggregate([
+        { $match: { simulated: { $ne: true }, club: { $regex: new RegExp(`^\\s*${escaped}\\s*$`, 'i') } } },
+        {
+          $group: {
+            _id: null,
+            participants: { $sum: 1 },
+            volunteers: {
+              $sum: {
+                $cond: [
+                  { $or: [{ $eq: ['$isVolunteer', true] }, { $gt: ['$volunteerCount', 0] }] },
+                  1,
+                  0,
+                ],
+              },
+            },
+          },
+        },
+      ]);
+      const row = Array.isArray(rows) ? rows[0] : null;
+      return {
+        participants: Number(row?.participants) || 0,
+        volunteers: Number(row?.volunteers) || 0,
+      };
     },
     findForPasswordReset(or) {
       return Model.findOne({
@@ -111,7 +139,7 @@ export function createUsersRepo(Model = FiveKVerdeUser) {
       return Model.findOneAndUpdate(
         { normalizedRunnerId },
         { $set: { pushNotificationsDisabled: !!disabled } },
-        { new: true }
+        { returnDocument: 'after' }
       ).lean();
     },
     findAllForRecalc() {

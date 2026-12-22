@@ -25,6 +25,7 @@ export function createClubsRepo(ClubModel = FiveKVerdeClub) {
         slug,
         type: ['running', 'athletics', 'trail', 'other'].includes(data?.type) ? data.type : 'running',
         location: String(data?.location || '').trim(),
+        description: String(data?.description || '').trim(),
         website: String(data?.website || '').trim(),
         stravaUrl: String(data?.stravaUrl || '').trim(),
         logoUrl: String(data?.logoUrl || '').trim(),
@@ -37,11 +38,12 @@ export function createClubsRepo(ClubModel = FiveKVerdeClub) {
       if (data?.slug !== undefined) set.slug = String(data.slug).trim() || slugify(set.name || '');
       if (data?.type !== undefined && ['running', 'athletics', 'trail', 'other'].includes(data.type)) set.type = data.type;
       if (data?.location !== undefined) set.location = String(data.location).trim();
+      if (data?.description !== undefined) set.description = String(data.description).trim();
       if (data?.website !== undefined) set.website = String(data.website).trim();
       if (data?.stravaUrl !== undefined) set.stravaUrl = String(data.stravaUrl).trim();
       if (data?.logoUrl !== undefined) set.logoUrl = String(data.logoUrl).trim();
       if (data?.active !== undefined) set.active = !!data.active;
-      return ClubModel.findByIdAndUpdate(id, { $set: set }, { new: true, runValidators: true }).lean();
+      return ClubModel.findByIdAndUpdate(id, { $set: set }, { returnDocument: 'after', runValidators: true }).lean();
     },
     delete(id) {
       return ClubModel.findByIdAndDelete(id);

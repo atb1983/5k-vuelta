@@ -1,4 +1,4 @@
-const CACHE = '5k-verde-shell-v751';
+const CACHE = '5k-verde-shell-v840';
 const SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -52,22 +52,17 @@ self.addEventListener('fetch', (event) => {
     // (me, attendance, volunteer-requests, admin, field, auth) stays network-only.
     const isSafePublicGet = /^\/api\/5k-verde\/(?:health|config|summary|volunteer-roster|news|courses?|course\/[^/]+|results(?:\/(?:latest|\d{4}-\d{2}-\d{2}))?|event-status|events\/\d+|parkrunner\/[^/]+|clubs(?:\/[^/]+)?)\/?$/.test(url.pathname);
     if (isSafePublicGet) {
-      // Stale-while-revalidate: return the cached response at once and refresh in
-      // the background, so repeat visits do not wait on (or load) the server.
+      // Network-first: always try the server so admin changes (results, news,
+      // event status, courses) appear on the next load. Fall back to cache offline.
       event.respondWith((async () => {
         const cache = await caches.open(CACHE);
         const cached = await cache.match(req);
-        const refresh = fetch(req).then((res) => {
+        try {
+          const res = await fetch(req, { cache: 'no-cache' });
           if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
           return res;
-        });
-        if (cached) {
-          refresh.catch(() => {});
-          return cached;
-        }
-        try {
-          return await refresh;
         } catch {
+          if (cached) return cached;
           return new Response(JSON.stringify({ ok: false, error: 'offline' }), {
             status: 503,
             headers: { 'Content-Type': 'application/json' },
@@ -140,12 +135,44 @@ self.addEventListener('push', (event) => {
   }
   const url = String(payload.url || '/');
   const safeUrl = url.startsWith('/') ? url : '/';
-  event.waitUntil(self.registration.showNotification(String(payload.title || '5K La Vuelta Verde'), {
-    body: String(payload.body || ''),
+  const title = String(payload.title || '5K La Vuelta Verde');
+  const body = String(payload.body || '');
+  const data = { url: safeUrl };
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
     icon: '/img/icon-192.png',
     badge: '/img/icon-192.png',
-    data: { url: safeUrl },
-  }));
+    lang: 'es',
+    data,
+  }).catch(() => self.registration.showNotification(title, { body, data })));
+});
+
+// Firefox (and other browsers) can rotate a push subscription. Re-register it
+// with the server so desktop notifications keep working after a rotation.
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil((async () => {
+    try {
+      let applicationServerKey = event.oldSubscription?.options?.applicationServerKey || null;
+      if (!applicationServerKey) {
+        const cfg = await fetch('/api/5k-verde/config', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+        const key = String(cfg?.config?.webPushPublicKey || '').trim();
+        if (!key) return;
+        const padding = '='.repeat((4 - (key.length % 4)) % 4);
+        const raw = atob((key + padding).replace(/-/g, '+').replace(/_/g, '/'));
+        applicationServerKey = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+      }
+      const sub = event.newSubscription || await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+      const body = sub.toJSON ? sub.toJSON() : { endpoint: sub.endpoint, keys: { p256dh: '', auth: '' } };
+      const csrfData = await fetch('/api/auth/csrf', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+      const csrf = csrfData?.csrfToken || '';
+      await fetch('/api/5k-verde/me/web-push-subscription', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+        body: JSON.stringify({ subscription: body }),
+      });
+    } catch { /* subscription will be refreshed when the user opens Mi perfil */ }
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {

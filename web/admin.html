@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/css/fivek-verde.css">
   <script src="/js/theme-init.js"></script>
 </head>
-<body>
+<body class="vk-page-admin">
   <a class="vk-skip" href="#main">Saltar al contenido</a>
   <div id="vk-page-loader" class="vk-page-loader" role="status" aria-live="polite" aria-label="Cargando panel">
     <div class="vk-page-loader-inner">
@@ -71,7 +71,7 @@
             <button id="tab-director" class="vk-segmented-btn" type="button" role="tab" aria-selected="false" aria-controls="admin-panel" hidden tabindex="-1">Director</button>
             <button id="tab-admin" class="vk-segmented-btn" type="button" role="tab" aria-selected="false" aria-controls="admin-panel" hidden tabindex="-1">Admin</button>
           </div>
-          <button id="field-logout" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>Cerrar sesión</button>
+          <button id="field-logout" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>Mi perfil</button>
         </div>
       </div>
 
@@ -102,13 +102,14 @@
               <button id="event-edit" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Editar quedada</button>
               <button id="event-new" class="vk-btn vk-btn-primary" type="button" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>Crear nueva quedada</button>
               <a id="event-results-link" class="vk-btn" href="#" target="_blank" rel="noopener noreferrer" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg>Ver resultados</a>
-              <button class="vk-btn vk-btn--danger-outline" type="button" data-clear-draft><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>Descartar borrador</button>
               <details class="vk-actions-menu vk-field-more-menu vk-u-30" data-menu-bound="1">
                 <summary class="vk-btn vk-btn--sm vk-actions-menu-btn" aria-label="Más acciones">⋯</summary>
                 <div class="vk-actions-menu-pop">
                   <button type="button" class="vk-actions-menu-item" data-field-more-action="export-json">Exportar JSON</button>
                   <button type="button" class="vk-actions-menu-item" data-field-more-action="export-pdf">Exportar PDF</button>
                   <a class="vk-actions-menu-item" href="/contact" data-contact-mailto="1">Contactar con administración</a>
+                  <div class="vk-actions-menu-sep" role="separator"></div>
+                  <button type="button" class="vk-actions-menu-item vk-actions-menu-item--danger" data-clear-draft>Descartar borrador</button>
                 </div>
               </details>
             </div>
@@ -294,7 +295,7 @@
               </div>
               <span class="vk-admin-course-status" title="Estado del recorrido">
                 <span class="vk-admin-course-select-label">Estado</span>
-                <span id="admin-course-status-badge" class="vk-badge">Normal</span>
+                <span id="admin-course-status-badge" class="vk-badge vk-status--normal">Activado</span>
               </span>
             </div>
             <div class="vk-admin-course-meta">
@@ -320,16 +321,17 @@
         </section>
 
         <div class="vk-tabs vk-tabs--admin" role="tablist" aria-label="Secciones de administración">
-          <button id="admin-tab-btn-publish" class="vk-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="admin-tab-publish" data-admin-tab="publish" tabindex="0">Resultados por publicar</button>
-          <button id="admin-tab-btn-news" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-news" data-admin-tab="news" tabindex="-1">Noticias</button>
-          <button id="admin-tab-btn-status" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-status" data-admin-tab="status" tabindex="-1">Próximas quedadas</button>
+          <button id="admin-tab-btn-publish" class="vk-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="admin-tab-publish" data-admin-tab="publish" tabindex="0" title="Resultados por publicar"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9z"/></svg>Publicar</button>
+          <button id="admin-tab-btn-news" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-news" data-admin-tab="news" tabindex="-1" title="Noticias"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h13v16H7a3 3 0 0 1-3-3V4Z"/><path d="M17 8h3v9a3 3 0 0 1-3 3"/><path d="M8 8h5M8 12h5"/></svg>Noticias</button>
+          <button id="admin-tab-btn-status" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-status" data-admin-tab="status" tabindex="-1" title="Próximas quedadas"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>Quedadas</button>
           <span class="vk-tabs-sep" aria-hidden="true"></span>
-          <button id="admin-tab-btn-roster" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-roster" data-admin-tab="roster" tabindex="-1">Voluntarios</button>
-          <button id="admin-tab-btn-clubs" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-clubs" data-admin-tab="clubs" tabindex="-1">Clubs</button>
-          <button id="admin-tab-btn-maint" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-maint" data-admin-tab="maint" tabindex="-1">Mantenimiento</button>
-          <button id="admin-tab-btn-audit" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-audit" data-admin-tab="audit" tabindex="-1">Auditoría</button>
+          <button id="admin-tab-btn-roster" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-roster" data-admin-tab="roster" tabindex="-1" title="Voluntarios"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg>Voluntarios</button>
+          <button id="admin-tab-btn-clubs" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-clubs" data-admin-tab="clubs" tabindex="-1" title="Clubs"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Clubs</button>
+          <button id="admin-tab-btn-maint" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-maint" data-admin-tab="maint" tabindex="-1" title="Mantenimiento"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-2.5-2.5z"/></svg>Mantenimiento</button>
+          <button id="admin-tab-btn-audit" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-audit" data-admin-tab="audit" tabindex="-1" title="Auditoría"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h6"/></svg>Auditoría</button>
+          <button id="admin-tab-btn-stats" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-stats" data-admin-tab="stats" tabindex="-1" title="Estadísticas"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18.7 8l-5.1 5.2-2.8-2.7L7 14.3"/></svg>Estadísticas</button>
           <span class="vk-tabs-sep" aria-hidden="true"></span>
-          <button id="admin-tab-btn-sim" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-sim" data-admin-tab="sim" tabindex="-1">Simulación</button>
+          <button id="admin-tab-btn-sim" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-sim" data-admin-tab="sim" tabindex="-1" title="Simulación"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>Simulación</button>
         </div>
 
         <div id="admin-tab-news" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-news" data-admin-panel="news" hidden>
@@ -366,7 +368,7 @@
                 <select id="event-status-pick" hidden aria-hidden="true"><option value="">Cargando fechas…</option></select>
               </div>
               <label id="event-status-date-manual-wrap" hidden>Otra fecha<input id="event-status-date" type="date"></label>
-              <label>Estado<select id="event-status-state"><option value="normal">Normal</option><option value="warning">Aviso</option><option value="cancelled">Cancelado</option></select></label>
+              <label>Estado<select id="event-status-state"><option value="normal">Activado</option><option value="warning">Aviso</option><option value="cancelled">Cancelado</option></select></label>
               <label>Mensaje (opcional)<input id="event-status-message" maxlength="500" placeholder="Ej. Salida retrasada 10 min"></label>
               <div class="vk-actions"><button id="event-status-save" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>Guardar estado de la quedada</button></div>
               <p id="event-status-msg" class="vk-help" role="status"></p>
@@ -579,6 +581,17 @@
           </section>
         </div>
 
+        <div id="admin-tab-stats" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-stats" data-admin-panel="stats" hidden>
+          <section class="vk-card">
+            <div class="vk-actions vk-actions--between vk-u-3">
+              <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18.7 8l-5.1 5.2-2.8-2.7L7 14.3"/></svg></span>Estadísticas</h2>
+              <button id="admin-stats-refresh" class="vk-btn vk-btn--sm" type="button">Actualizar</button>
+            </div>
+            <p class="vk-help">Resumen general de usuarios, clubs, recorridos, quedadas y noticias.</p>
+            <div id="admin-stats-content"><p class="vk-help">Cargando estadísticas…</p></div>
+          </section>
+        </div>
+
         <div id="admin-tab-sim" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-sim" data-admin-panel="sim" hidden>
           <section class="vk-card vk-sim-card">
             <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg></span>Simulación</h2>
@@ -649,32 +662,52 @@
         </div>
 
         <div id="admin-tab-clubs" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-clubs" data-admin-panel="clubs" hidden>
+          <section class="vk-card" id="admin-club-verifications-card" hidden>
+            <div class="vk-actions vk-actions--between vk-u-3">
+              <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M9 12l2 2 4-4"></path></svg></span>Verificaciones de club pendientes</h2>
+            </div>
+            <p class="vk-help">Solicitudes enviadas por usuarios para añadir un club al directorio verificado. Al aprobar se crea el club; al rechazar puedes explicar el motivo al solicitante.</p>
+            <div id="admin-club-verifications"></div>
+          </section>
           <section class="vk-card">
             <div class="vk-actions vk-actions--between vk-u-3">
               <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>Clubs</h2>
               <button id="admin-club-add" class="vk-btn vk-btn--sm" type="button">Añadir club</button>
             </div>
-            <div id="admin-club-form" class="vk-form vk-form--compact" hidden>
+            <div id="admin-club-form" class="vk-form vk-form--compact vk-club-editor" hidden>
               <input type="hidden" id="admin-club-id">
               <input type="hidden" id="admin-club-slug">
+              <h3 id="admin-club-form-title" class="vk-club-editor-title">Nuevo club</h3>
               <div class="vk-form-row">
                 <label class="vk-field"><span class="vk-field__label"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Nombre</span><input id="admin-club-name" maxlength="80" placeholder="Nombre del club"></label>
-                <label class="vk-field"><span class="vk-field__label"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg> Tipo</span><select id="admin-club-type"><option value="running">Club / grupo de running</option><option value="athletics">Atletismo</option><option value="trail">Trail</option><option value="other">Otro</option></select></label>
+                <label class="vk-field"><span class="vk-field__label"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg> Tipo</span><select id="admin-club-type"><option value="running">Running</option><option value="athletics">Atletismo</option><option value="trail">Trail</option><option value="other">Otro</option></select></label>
               </div>
-              <label class="vk-field"><span class="vk-field__label"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Ubicación</span><input id="admin-club-location" maxlength="120" placeholder="Ciudad"></label>
-              <label class="vk-field"><span class="vk-field__label"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> Web</span><input id="admin-club-website" maxlength="254" placeholder="https://..."></label>
-              <button id="admin-club-autofill" class="vk-btn vk-btn--sm" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><polyline points="21 3 21 8 16 8"/></svg> Autocompletar desde web</button>
-              <label class="vk-field"><span class="vk-field__label"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"/><line x1="12" y1="22" x2="12" y2="15.5"/><polyline points="22 8.5 12 15.5 2 8.5"/></svg> Strava</span><input id="admin-club-strava" maxlength="254" placeholder="https://..."></label>
-              <label class="vk-field"><span class="vk-field__label"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Logo URL</span><input id="admin-club-logo" maxlength="500" placeholder="https://..."></label>
-              <div id="admin-club-logo-preview" class="vk-club-logo-preview" aria-hidden="true"></div>
-              <label class="vk-checkbox"><input id="admin-club-active" type="checkbox"> Activo</label>
-              <div class="vk-actions">
-                <button id="admin-club-save" class="vk-btn vk-btn--sm vk-btn-primary" type="button">Guardar</button>
-                <button id="admin-club-cancel" class="vk-btn vk-btn--sm" type="button">Cancelar</button>
+              <div class="vk-form-row">
+                <label class="vk-field"><span class="vk-field__label"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Ubicación</span><input id="admin-club-location" maxlength="120" placeholder="Ciudad"></label>
+                <div class="vk-field">
+                  <label class="vk-field__label" for="admin-club-website"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> Web</label>
+                  <div class="vk-input-with-btn">
+                    <input id="admin-club-website" maxlength="254" placeholder="https://...">
+                    <button id="admin-club-autofill" class="vk-btn vk-btn--sm" type="button" title="Autocompletar desde la web" aria-label="Autocompletar desde la web"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><polyline points="21 3 21 8 16 8"/></svg>Autocompletar</button>
+                  </div>
+                </div>
+              </div>
+              <label class="vk-field"><span class="vk-field__label"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg> Descripción</span><textarea id="admin-club-description" rows="2" maxlength="600" placeholder="Breve descripción del club (opcional)"></textarea></label>
+              <div class="vk-form-row">
+                <label class="vk-field"><span class="vk-field__label"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"/><line x1="12" y1="22" x2="12" y2="15.5"/><polyline points="22 8.5 12 15.5 2 8.5"/></svg> Strava</span><input id="admin-club-strava" maxlength="254" placeholder="https://..."></label>
+                <label class="vk-field"><span class="vk-field__label"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Logo URL</span><input id="admin-club-logo" maxlength="500" placeholder="https://..."></label>
+              </div>
+              <div class="vk-club-editor-foot">
+                <div id="admin-club-logo-preview" class="vk-club-logo-preview" aria-hidden="true"></div>
+                <label class="vk-checkbox"><input id="admin-club-active" type="checkbox"> Activo</label>
+                <div class="vk-actions vk-actions--compact vk-club-editor-actions">
+                  <button id="admin-club-save" class="vk-btn vk-btn--sm vk-btn-primary" type="button">Guardar</button>
+                  <button id="admin-club-cancel" class="vk-btn vk-btn--sm" type="button">Cancelar</button>
+                </div>
               </div>
             </div>
             <div class="vk-club-toolbar">
-              <input id="admin-club-filter-search" placeholder="Buscar por nombre…" aria-label="Buscar club">
+              <input id="admin-club-filter-search" placeholder="Buscar club…" aria-label="Buscar club">
               <details id="admin-clubs-filters-wrap" class="vk-club-filters-wrap">
                 <summary class="vk-btn vk-btn--sm vk-club-filters-toggle"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg> Filtros</summary>
                 <div id="admin-clubs-filters" class="vk-form vk-form--compact vk-club-filters">

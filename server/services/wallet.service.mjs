@@ -121,32 +121,45 @@ export function buildGoogleWalletSaveUrl({ runnerId, env = {}, baseUrl = '', now
   const privateKey = normalizePem(env.FIVEK_VERDE_GOOGLE_WALLET_PRIVATE_KEY);
   const base = validBaseUrl(baseUrl || env.APP_BASE_URL);
   if (!issuerId || !serviceAccountEmail || !privateKey || !base) return null;
-  const classId = String(env.FIVEK_VERDE_GOOGLE_WALLET_CLASS_ID || `${issuerId}.5kverde_runner`).trim();
+  const rawClassId = String(env.FIVEK_VERDE_GOOGLE_WALLET_CLASS_ID || '5kverde_runner').trim() || '5kverde_runner';
+  // Google Wallet requires every class ID to start with the issuer ID. Accept both
+  // a short suffix ("qr_code") and a full class ID ("<issuerId>.qr_code").
+  const classId = rawClassId.startsWith(`${issuerId}.`) ? rawClassId : `${issuerId}.${rawClassId.replace(/^\.+/, '')}`;
   const id = `${issuerId}.5kverde_${sanitizeRunnerId(runnerId)}`;
   const code = `${RUNNER_CODE_PREFIX}${runnerId}`;
+  const isPublicHttps = base.startsWith('https://');
+  const genericObject = {
+    id,
+    classId,
+    state: 'ACTIVE',
+    hexBackgroundColor: PASS_COLOR,
+    cardTitle: { defaultValue: { language: 'es', value: '5K La Vuelta Verde' } },
+    header: { defaultValue: { language: 'es', value: '5K La Vuelta Verde' } },
+    subheader: { defaultValue: { language: 'es', value: `Corredor ${runnerId}` } },
+    barcode: { type: 'QR_CODE', value: code, alternateText: code },
+    textModulesData: [{
+      id: 'instructions',
+      header: 'Instrucciones',
+      body: 'Muestra este QR al llegar a meta. Sábados a las 9:00. Caminos de tierra: cuidado con coches. Puedes venir con tu perro.',
+    }],
+  };
+  // Google servers must be able to fetch the logo over HTTPS. Skip it in local dev.
+  if (isPublicHttps) {
+    genericObject.logo = {
+      sourceUri: { uri: `${base}/img/icon-192.png` },
+      contentDescription: { defaultValue: { language: 'es', value: '5K La Vuelta Verde' } },
+    };
+  }
   const claims = {
     iss: serviceAccountEmail,
     aud: 'google',
     typ: 'savetowallet',
     iat: Math.floor(now / 1000),
-    origins: [base],
+    ...(isPublicHttps ? { origins: [base] } : {}),
     payload: {
-      genericObjects: [{
-        id,
-        classId,
-        genericType: 'GENERIC_TYPE_UNSPECIFIED',
-        hexBackgroundColor: PASS_COLOR,
-        logo: { sourceUri: { uri: `${base}/img/logo.svg` } },
-        cardTitle: { defaultValue: { language: 'es', value: '5K La Vuelta Verde' } },
-        header: { defaultValue: { language: 'es', value: '5K La Vuelta Verde' } },
-        subheader: { defaultValue: { language: 'es', value: `Corredor ${runnerId}` } },
-        barcode: { type: 'QR_CODE', value: code, alternateText: code },
-        textModulesData: [{
-          id: 'instructions',
-          header: 'Instrucciones',
-          body: 'Muestra este QR al llegar a meta. Sábados a las 9:00. Caminos de tierra: cuidado con coches. Puedes venir con tu perro.',
-        }],
-      }],
+      // Include the class so Google creates it on first save if it does not exist yet.
+      genericClasses: [{ id: classId }],
+      genericObjects: [genericObject],
     },
   };
   const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));

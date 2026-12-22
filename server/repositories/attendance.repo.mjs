@@ -19,7 +19,7 @@ export function createAttendanceRepo(Model = FiveKVerdeAttendanceIntent) {
       return Model.findOneAndUpdate(
         { courseSlug, date, normalizedRunnerId },
         { $set: { runnerId, normalizedRunnerId, displayName }, $setOnInsert: { courseSlug, date } },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
       );
     },
     deleteMine(courseSlug, date, normalizedRunnerId) {
@@ -27,6 +27,9 @@ export function createAttendanceRepo(Model = FiveKVerdeAttendanceIntent) {
     },
     listByDate(courseSlug, date) {
       return Model.find({ courseSlug, date }).lean();
+    },
+    countAll() {
+      return Model.countDocuments({});
     },
     async countByDates(courseSlug, dates) {
       if (!Array.isArray(dates) || !dates.length) return new Map();

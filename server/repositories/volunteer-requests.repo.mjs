@@ -23,21 +23,22 @@ export function createVolunteerRequestsRepo(Model = FiveKVerdeVolunteerRequest) 
     findById(id) {
       return Model.findById(id);
     },
-    upsertPending({ courseSlug, date, runnerId, normalizedRunnerId, displayName, note }) {
-      return Model.findOneAndUpdate(
-        { courseSlug, date, normalizedRunnerId },
-        {
-          $set: { runnerId, normalizedRunnerId, displayName, note, status: 'pending', reviewedByRunnerId: '', reviewedAt: null },
-          $setOnInsert: { courseSlug, date },
-        },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
-      );
+    createPending({ courseSlug, date, runnerId, normalizedRunnerId, displayName, note }) {
+      return Model.create({
+        courseSlug,
+        date,
+        runnerId,
+        normalizedRunnerId,
+        displayName,
+        note: String(note || '').trim().slice(0, 280),
+        status: 'pending',
+      });
     },
     async setStatus(id, status, reviewedByRunnerId, reviewNote = '') {
-      return Model.findByIdAndUpdate(
-        id,
+      return Model.findOneAndUpdate(
+        { _id: id, status: 'pending' },
         { $set: { status, reviewedByRunnerId: reviewedByRunnerId || '', reviewedAt: new Date(), reviewNote: String(reviewNote || '').trim().slice(0, 500) } },
-        { new: true }
+        { returnDocument: 'after' }
       );
     },
     listActiveByDate(courseSlug, date) {
@@ -47,7 +48,7 @@ export function createVolunteerRequestsRepo(Model = FiveKVerdeVolunteerRequest) 
       return Model.findOne({ courseSlug, date, normalizedRunnerId }).lean();
     },
     deleteMine(courseSlug, date, normalizedRunnerId) {
-      return Model.deleteOne({ courseSlug, date, normalizedRunnerId, status: { $ne: 'accepted' } });
+      return Model.deleteOne({ courseSlug, date, normalizedRunnerId, status: 'pending' });
     },
   };
 }

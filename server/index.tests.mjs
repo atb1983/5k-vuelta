@@ -130,6 +130,11 @@ test('5K config exposes a visible dev Turnstile test site key when only the secr
   await withServer(async (base) => {
     const res = await fetch(`${base}/api/5k-verde/config`);
     const body = await res.json();
+    assert.equal(body.config.turnstileSiteKey, '1x00000000000000000000AA');
+  }, { NODE_ENV: 'development', TURNSTILE_SITE_KEY: 'production-site-key', TURNSTILE_SECRET_KEY: 'production-secret' });
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/5k-verde/config`);
+    const body = await res.json();
     assert.equal(body.config.turnstileSiteKey, null);
   }, { NODE_ENV: 'production' });
 });

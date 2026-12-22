@@ -136,7 +136,7 @@ async function getWebPush(env = process.env) {
 export async function sendWebPush(subscriptions, { title, body, url = '/' } = {}, env = process.env) {
   const subs = Array.isArray(subscriptions) ? subscriptions : [];
   if (!subs.length) return { sent: 0, failed: 0, invalidEndpoints: [], skipped: true };
-  if (!webPushConfigured(env)) return { sent: 0, failed: 0, invalidEndpoints: [], skipped: true };
+  if (!webPushConfigured(env)) return { sent: 0, failed: subs.length, invalidEndpoints: [], skipped: true, error: 'WEB_PUSH_NOT_CONFIGURED' };
   let lib;
   try {
     lib = await getWebPush(env);

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 540" role="img" aria-labelledby="t2 d2">
+  <title id="t2">Continuar la instalación con Play Protect</title>
+  <desc id="d2">Aviso de Play Protect con el botón Más detalles y después el botón Instalar de todos modos.</desc>
+  <defs>
+    <style>
+      .bg { fill: #f5f6f5; }
+      .screen { fill: #f5f6f5; }
+      .card { fill: #ffffff; stroke: #dde1df; stroke-width: 2; }
+      .title { font: 700 15px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #17251c; }
+      .body { font: 500 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #54615a; }
+      .btn { fill: #ffffff; stroke: #bfc6c2; stroke-width: 1.5; }
+      .btn-primary { fill: #1f7a45; }
+      .btn-text { font: 700 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #17251c; }
+      .btn-text-light { font: 700 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #ffffff; }
+      .muted-line { stroke: #bfc6c2; stroke-width: 2; fill: none; stroke-linecap: round; }
+      .accent { stroke: #1f7a45; stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+      .shield-bg { fill: #e8f4ed; stroke: #bfdccb; stroke-width: 1.5; }
+      .shield-line { stroke: #1f7a45; stroke-width: 2.2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+      .step { fill: #1f7a45; }
+      .step-text { font: 800 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #ffffff; }
+      .pill-text { font: 700 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #1f7a45; }
+      .pill { fill: #e8f4ed; stroke: #bfdccb; stroke-width: 1.5; }
+    </style>
+  </defs>
+
+  <rect class="bg" width="360" height="540" rx="24"/>
+  <rect x="34" y="16" width="292" height="508" rx="38" fill="#ffffff" stroke="#dde1df" stroke-width="2"/>
+  <rect class="screen" x="46" y="46" width="268" height="452" rx="22"/>
+  <rect x="140" y="26" width="80" height="8" rx="4" fill="#dde1df"/>
+  <circle cx="146" cy="61" r="2.5" fill="#bfc6c2"/>
+  <circle cx="156" cy="61" r="2.5" fill="#bfc6c2"/>
+  <rect x="242" y="57" width="24" height="8" rx="4" fill="#dde1df"/>
+
+  <!-- Step 1: Play Protect warning -->
+  <rect class="card" x="58" y="82" width="244" height="184" rx="16"/>
+  <rect class="pill" x="104" y="98" width="152" height="24" rx="12"/>
+  <text class="pill-text" x="180" y="114" text-anchor="middle">Play Protect</text>
+  <circle class="shield-bg" cx="180" cy="146" r="22"/>
+  <path class="shield-line" d="M180 133l12 5v10c0 7-5 12-12 14-7-2-12-7-12-14v-10l12-5z"/>
+  <path class="shield-line" d="M175 147l4 4 7-8"/>
+  <text class="title" x="180" y="188" text-anchor="middle">App no verificada</text>
+  <text class="body" x="180" y="208" text-anchor="middle">Play Protect no conoce al desarrollador.</text>
+  <text class="body" x="180" y="224" text-anchor="middle">Es normal fuera de Google Play.</text>
+  <rect class="btn btn-primary" x="88" y="238" width="184" height="30" rx="15"/>
+  <text class="btn-text-light" x="180" y="258" text-anchor="middle">Más detalles</text>
+  <!-- pointer to Más detalles -->
+  <path class="accent" d="M284 253c14 0 18 8 18 18"/>
+  <path class="accent" d="M296 266l6 6 6-6"/>
+  <circle class="step" cx="58" cy="82" r="13"/>
+  <text class="step-text" x="58" y="86.5" text-anchor="middle">1</text>
+
+  <!-- Arrow between steps -->
+  <path class="muted-line" d="M180 282v26"/>
+  <path class="muted-line" d="M173 302l7 7 7-7"/>
+
+  <!-- Step 2: install anyway -->
+  <rect class="card" x="58" y="324" width="244" height="148" rx="16"/>
+  <text class="title" x="180" y="356" text-anchor="middle">Instalar de todos modos</text>
+  <text class="body" x="180" y="376" text-anchor="middle">Toca esta opción para continuar.</text>
+  <rect class="btn" x="88" y="394" width="78" height="34" rx="17"/>
+  <text class="btn-text" x="127" y="415" text-anchor="middle">Cancelar</text>
+  <rect class="btn btn-primary" x="176" y="394" width="106" height="34" rx="17"/>
+  <text class="btn-text-light" x="229" y="415" text-anchor="middle">Instalar igual</text>
+  <text class="body" x="180" y="450" text-anchor="middle">Después se abre la app y ya está lista.</text>
+  <circle class="step" cx="58" cy="324" r="13"/>
+  <text class="step-text" x="58" y="328.5" text-anchor="middle">2</text>
+
+  <!-- footer safe hint -->
+  <path class="accent" d="M82 486l4 4 8-9"/>
+  <text class="body" x="204" y="492" text-anchor="middle">APK firmado por el proyecto</text>
+</svg>

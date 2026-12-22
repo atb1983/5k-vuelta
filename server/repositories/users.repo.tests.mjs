@@ -90,6 +90,23 @@ test('usersRepo upsertSimulatedRunner sets simulated once and uses upsert option
   assert.equal(captured.options.returnDocument, 'after');
 });
 
+test('usersRepo counts club participants and volunteers with a safe regex', async () => {
+  let captured = null;
+  const Model = {
+    aggregate(pipeline) {
+      captured = pipeline;
+      return Promise.resolve([{ participants: 12, volunteers: 3 }]);
+    },
+  };
+  const repo = createUsersRepo(Model);
+  const stats = await repo.getClubMemberStats('Club A+B (test)');
+  assert.deepEqual(stats, { participants: 12, volunteers: 3 });
+  assert.equal(captured[0].$match.simulated.$ne, true);
+  assert.equal(captured[0].$match.club.$regex.test('  club a+b (test) '), true);
+  assert.equal(captured[0].$match.club.$regex.test('Club A+B (test) extra'), false);
+  assert.deepEqual(await repo.getClubMemberStats('   '), { participants: 0, volunteers: 0 });
+});
+
 test('usersRepo handles batch lookups, field runners, reset queries, and saves', async () => {
   const model = fakeModel([
     { runnerId: 'Ana', normalizedRunnerId: 'ana', email: 'ana@example.com' },

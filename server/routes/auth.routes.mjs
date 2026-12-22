@@ -309,10 +309,10 @@ export function createAuthRoutes(deps = {}) {
   router.get('/me/wallet', requireUser, authLimit, async (req, res) => {
     const availability = walletAvailability(env);
     let googleUrl = '';
+    const user = await getUserByRunnerId(req.fivekUser.sub);
+    if (!user) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
     if (availability.google) {
       try {
-        const user = await getUserByRunnerId(req.fivekUser.sub);
-        if (!user) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
         googleUrl = buildGoogleWalletSaveUrl({ runnerId: user.runnerId, env, baseUrl: walletBaseUrl(req, env) });
       } catch {
         googleUrl = '';
@@ -320,6 +320,7 @@ export function createAuthRoutes(deps = {}) {
     }
     return res.json({
       ok: true,
+      runnerId: user.runnerId,
       apple: { available: availability.apple, url: '/api/5k-verde/me/wallet/apple.pkpass' },
       google: { available: Boolean(googleUrl), url: googleUrl },
     });

@@ -98,6 +98,28 @@ test('buildGoogleWalletSaveUrl signs a valid JWT save link', () => {
   assert.equal(object.barcode.type, 'QR_CODE');
   assert.equal(object.barcode.value, '5KVERDE:Runner_1');
   assert.equal(object.classId, '3388000000022222222.5kverde_runner');
+  assert.equal(object.state, 'ACTIVE');
+  assert.equal(claims.payload.genericClasses[0].id, '3388000000022222222.5kverde_runner');
+  assert.equal(object.logo.sourceUri.uri, 'https://tripdialed.app/img/icon-192.png');
   assert.equal(JSON.stringify(claims).includes('@'), true);
   assert.equal(JSON.stringify(claims).includes('password'), false);
+});
+
+test('buildGoogleWalletSaveUrl prefixes a short class ID and omits local-only fields', () => {
+  const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+  const env = {
+    FIVEK_VERDE_GOOGLE_WALLET_ISSUER_ID: '3388000000022222222',
+    FIVEK_VERDE_GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL: 'wallet@example.iam.gserviceaccount.com',
+    FIVEK_VERDE_GOOGLE_WALLET_PRIVATE_KEY: pem,
+    FIVEK_VERDE_GOOGLE_WALLET_CLASS_ID: 'qr_code',
+  };
+  const url = buildGoogleWalletSaveUrl({ runnerId: 'Runner_1', env, baseUrl: 'http://localhost:3010', now: 1700000000000 });
+  const claims = JSON.parse(Buffer.from(url.split('/').pop().split('.')[1], 'base64url').toString());
+  const object = claims.payload.genericObjects[0];
+  assert.equal(object.id, '3388000000022222222.5kverde_runner_1');
+  assert.equal(object.classId, '3388000000022222222.qr_code');
+  assert.equal(claims.payload.genericClasses[0].id, object.classId);
+  assert.equal('logo' in object, false);
+  assert.equal('origins' in claims, false);
 });

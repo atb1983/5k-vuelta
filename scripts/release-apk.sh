@@ -58,7 +58,54 @@ if [ "$MODE" = "prod" ]; then
   TAG="v${VERSION_NAME}"
   ASSET="5k-verde-android.apk"
   TITLE="5K La Vuelta Verde ${TAG} (build ${VERSION_CODE})"
-  NOTES="APK de produccion para Android (firmado). Instalalo en el movil; si Android lo pide, permite instalar apps desconocidas. Si Play Protect avisa de que no conoce al desarrollador, pulsa 'Mas detalles' y 'Instalar de todos modos'."
+  NOTES="$(cat <<'EOF'
+## 5K La Vuelta Verde para Android
+
+APK oficial, firmado y listo para instalar. Todavía no está en Google Play porque la cuenta de desarrollador tiene un coste. Por eso Android puede avisarte de que la app no viene de la tienda. Es normal: el APK está firmado por el proyecto.
+
+### Descargar
+
+- **Descarga directa:** [5k-verde-android.apk](https://github.com/REPO_PLACEHOLDER/releases/latest/download/5k-verde-android.apk)
+- También puedes usar el archivo `5k-verde-android.apk` de esta release (en “Assets”).
+
+### Instalar en 4 pasos
+
+1. Descarga el APK en tu móvil Android.
+2. Abre el archivo descargado.
+3. Si Android pide permiso, toca **Configuración** y activa **Permitir desde esta fuente**. Vuelve y pulsa **Instalar**.
+4. Si Play Protect avisa, toca **Más detalles** y luego **Instalar de todos modos**.
+5. Abre la app **5K La Vuelta Verde** e inicia sesión.
+
+### Guía visual
+
+![Permitir apps desconocidas](https://raw.githubusercontent.com/REPO_PLACEHOLDER/main/web/img/android-instalar-desconocidas.svg)
+
+![Continuar con Play Protect](https://raw.githubusercontent.com/REPO_PLACEHOLDER/main/web/img/android-play-protect.svg)
+
+Las pantallas cambian según el fabricante, pero los botones clave suelen ser **Configuración → Permitir desde esta fuente** y **Más detalles → Instalar de todos modos**.
+
+### Si ya tenías la app
+
+- Si instalas encima de una versión anterior, Android normalmente conserva tus datos.
+- La build de prueba (`es.lavueltaverde.app.test`) es otra app y se puede tener instalada a la vez.
+
+### Seguridad
+
+- Descarga el APK solo desde las releases oficiales del proyecto.
+- No instales APKs modificados por terceros.
+- No desactives Play Protect de forma permanente.
+- Si tienes dudas, abre una incidencia: https://github.com/REPO_PLACEHOLDER/issues
+
+### Notas técnicas
+
+- Versión: `VERSION_NAME_PLACEHOLDER` (build `VERSION_CODE_PLACEHOLDER`)
+- Paquete: `es.lavueltaverde.app`
+- Firma: release (firmada por el proyecto)
+EOF
+)"
+  NOTES="${NOTES//REPO_PLACEHOLDER/atb1983/5k-vuelta}"
+  NOTES="${NOTES//VERSION_NAME_PLACEHOLDER/${VERSION_NAME}}"
+  NOTES="${NOTES//VERSION_CODE_PLACEHOLDER/${VERSION_CODE}}"
 else
   bash "$ROOT_DIR/scripts/build-apk.sh" assembleDebug
   APK="$ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk"
@@ -96,7 +143,6 @@ if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
   gh release upload "$TAG" "$STAGED_APK" -R "$REPO" --clobber
 else
   if [ "$MODE" = "prod" ]; then
-    NOTES="${NOTES} Descarga directa: https://github.com/${REPO}/releases/latest"
     gh release create "$TAG" "$STAGED_APK" -R "$REPO" --title "$TITLE" --notes "$NOTES" --latest
   else
     gh release create "$TAG" "$STAGED_APK" -R "$REPO" --title "$TITLE" --notes "$NOTES" --prerelease --latest=false

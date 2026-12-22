@@ -6,7 +6,7 @@ export function createWebPushSubsRepo(Model = FiveKVerdeWebPushSub) {
       return Model.findOneAndUpdate(
         { endpoint },
         { $set: { p256dh, auth, normalizedRunnerId, runnerId, platform } },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
       ).lean();
     },
     deleteByEndpoint(endpoint, normalizedRunnerId) {
@@ -22,6 +22,9 @@ export function createWebPushSubsRepo(Model = FiveKVerdeWebPushSub) {
     listByRunnerIds(normalizedRunnerIds) {
       if (!Array.isArray(normalizedRunnerIds) || !normalizedRunnerIds.length) return Promise.resolve([]);
       return Model.find({ normalizedRunnerId: { $in: normalizedRunnerIds } }, { endpoint: 1, p256dh: 1, auth: 1, normalizedRunnerId: 1 }).lean();
+    },
+    countAll() {
+      return Model.countDocuments({});
     },
   };
 }

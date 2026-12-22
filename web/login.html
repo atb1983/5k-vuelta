@@ -37,16 +37,28 @@
     </nav>
   </header>
   <main class="vk-main" id="main">
-    <div class="vk-auth-card">
-      <p class="vk-eyebrow"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>Cuenta personal</p>
-      <h1>Iniciar sesión</h1>
-      <form id="login-form" class="vk-form vk-card" method="post"><label>Email<input name="email" type="email" autocomplete="email" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label><button class="vk-btn vk-btn-primary" type="submit"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>Entrar</button><p class="vk-help" id="login-msg" role="status"></p><p class="vk-help">¿No tienes cuenta? <a href="/register">Regístrate</a> · <a href="/forgot-password">He olvidado mi contraseña</a></p></form>
+    <section class="vk-card vk-auth-card" aria-labelledby="login-title">
+      <header class="vk-auth-head">
+        <p class="vk-eyebrow"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>Cuenta personal</p>
+        <h1 id="login-title">Iniciar sesión</h1>
+        <p class="vk-help">Entra para ver tu perfil, tus resultados y tu QR personal.</p>
+      </header>
+      <form id="login-form" class="vk-form" method="post">
+        <label>Email<input name="email" type="email" autocomplete="email" inputmode="email" placeholder="tu@email.com" required></label>
+        <label>Contraseña<input id="login-password" name="password" type="password" autocomplete="current-password" required></label>
+        <button class="vk-btn vk-btn-primary" type="submit"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>Entrar</button>
+        <p class="vk-help" id="login-msg" role="status"></p>
+        <div class="vk-auth-links">
+          <span>¿No tienes cuenta? <a href="/register">Regístrate</a></span>
+          <a href="/forgot-password">He olvidado mi contraseña</a>
+        </div>
+      </form>
       <p class="vk-auth-sep" id="google-login-sep" hidden><span>o entra con</span></p>
       <div class="vk-google-auth" id="google-login" hidden>
         <div id="google-login-btn"></div>
         <p class="vk-help">Al usar Google aceptas los <a href="/terms">Términos</a> y la <a href="/privacy">Privacidad</a>.</p>
       </div>
-    </div>
+    </section>
   </main>
 
 <footer class="vk-footer">

@@ -6,7 +6,7 @@ export function createPushTokensRepo(Model = FiveKVerdePushToken) {
       return Model.findOneAndUpdate(
         { token },
         { $set: { normalizedRunnerId, runnerId, platform } },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
       ).lean();
     },
     deleteByToken(token, normalizedRunnerId) {
@@ -22,6 +22,9 @@ export function createPushTokensRepo(Model = FiveKVerdePushToken) {
     listByRunnerIds(normalizedRunnerIds) {
       if (!Array.isArray(normalizedRunnerIds) || !normalizedRunnerIds.length) return Promise.resolve([]);
       return Model.find({ normalizedRunnerId: { $in: normalizedRunnerIds } }).lean();
+    },
+    countAll() {
+      return Model.countDocuments({});
     },
   };
 }
