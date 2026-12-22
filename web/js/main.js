@@ -143,14 +143,19 @@ function initThemeToggle() {
 
 function initMobileBottomNav() {
   if (!location.pathname.startsWith('/')) return;
-  if (document.querySelector('.vk-bottom-nav')) return;
   const path = location.pathname.replace(/\/+$/, '') || '/';
   const is = (href) => {
     const h = href.replace(/\/+$/, '') || '/';
     return path === h || (h !== '/' && path.startsWith(h + '/'));
   };
-  const mkIcon = (paths) => `<svg class="vk-bottom-nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
   const isAdminPage = is('/admin');
+  const existing = document.querySelector('.vk-bottom-nav');
+  if (existing) {
+    if (!isAdminPage) return;
+    existing.remove();
+    document.querySelector('.vk-more-sheet')?.remove();
+  }
+  const mkIcon = (paths) => `<svg class="vk-bottom-nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
 
   const nav = document.createElement('nav');
   nav.className = 'vk-bottom-nav';
@@ -1421,11 +1426,13 @@ async function loadNews() {
     host.innerHTML = posts.map((p) => {
       const date = p.publishedAt ? fmtDate(p.publishedAt) : '';
       const dateIso = p.publishedAt ? String(p.publishedAt).slice(0, 10) : '';
-      const tag = p.kind === 'report' ? 'Informe de la quedada' : 'Aviso';
+      const isReport = p.kind === 'report';
+      const isCancelled = !isReport && (String(p.eventState || '').toLowerCase() === 'cancelled' || /cancelad/i.test(String(p.title || '')));
+      const tag = isReport ? 'Informe de la quedada' : (isCancelled ? 'Aviso · Cancelación' : 'Aviso');
       const body = esc(p.body || '').replace(/\n/g, '<br>');
       const editionLink = p.editionNumber ? ` · <a href="/events/${encodeURIComponent(p.editionNumber)}?courseSlug=${encodeURIComponent(slug)}">Edición #${esc(p.editionNumber)}</a>` : '';
       const dateHtml = date ? `<time datetime="${esc(dateIso)}">${esc(date)}</time>` : '';
-      return `<article class="vk-card vk-news-post">
+      return `<article class="vk-card vk-news-post${isCancelled ? ' is-cancelled' : ''}">
         <p class="vk-eyebrow">${esc(tag)}</p>
         <h2>${esc(p.title)}</h2>
         <p class="vk-help">${dateHtml}${editionLink}</p>
@@ -1551,7 +1558,7 @@ function clubCellHtml(name) {
     || clubs.find((x) => String(x.name || '').toLowerCase().includes(n.toLowerCase()) && n.length >= 3);
   if (c && c.active !== false) {
     const slug = c.slug || String(c.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const logo = c.logoUrl ? `<img src="${esc(c.logoUrl)}" alt="" class="vk-club-cell-logo">` : '';
+    const logo = c.logoUrl ? `<img src="${esc(c.logoUrl)}" alt="" class="vk-club-cell-logo" width="14" height="14" loading="lazy">` : '';
     return `<a href="/club/${encodeURIComponent(slug)}/" class="vk-club-cell">${logo}<span>${esc(c.name)}</span></a>`;
   }
   return esc(n);
@@ -3214,9 +3221,9 @@ async function loadProfile() {
   try {
     const data = await fetchCurrentUser();
     const u = data.user || {};
-    title.textContent = `Mi perfil (${u.runnerId || ''})`;
+    title.textContent = 'Mi perfil';
     const subtitle = $('profile-subtitle');
-    if (subtitle) subtitle.textContent = u.runnerId ? `ID ${u.runnerId} · ${u.email || 'Sin email'}` : 'Gestiona tu QR, tus datos y tu cuenta.';
+    if (subtitle) subtitle.textContent = u.runnerId ? `${u.email || 'Sin email'} · ID ${u.runnerId}` : 'Gestiona tu QR, tus datos y tu cuenta.';
     const pub = $('profile-public-link');
     if (pub && u.runnerId) pub.href = `/parkrunner/${encodeURIComponent(u.runnerId)}/`;
     const adminCta = $('profile-admin-link');
@@ -4437,7 +4444,7 @@ async function loadEventStatusChoices() {
         edition: n || prev.edition || null,
         pending: prev.pending || !!isPending,
         participants,
-        completed: prev.completed || (!isPending && iso <= todayISO),
+        completed: prev.completed || !isPending,
       });
     };
     pending.forEach((ev) => add(ev, true));
@@ -4869,11 +4876,16 @@ function setFieldTab(tab, { persist = true } = {}) {
   if (fieldPanel) fieldPanel.hidden = active !== 'field';
   if (adminPanel) adminPanel.hidden = !(active === 'admin' || active === 'director');
   const sessionBar = document.querySelector('.vk-session-bar');
-  if (sessionBar) sessionBar.classList.toggle('is-admin-mode', active === 'admin' || active === 'director');
+  if (sessionBar) {
+    sessionBar.classList.toggle('is-admin-mode', active === 'admin' || active === 'director');
+    sessionBar.dataset.mode = active;
+  }
   const authCardEl = $('field-auth-card');
   if (authCardEl) authCardEl.hidden = authedField || canAdmin;
+  const hidePageFooter = Boolean(document.getElementById('field-tools'));
+  if (hidePageFooter) document.body.classList.add('vk-admin-mode-active');
   const pageFooter = document.querySelector('.vk-footer');
-  if (pageFooter && document.getElementById('field-tools')) pageFooter.hidden = active === 'admin';
+  if (pageFooter && hidePageFooter) pageFooter.hidden = true;
   if (document.getElementById('field-tools')) {
     const pageTitle = document.getElementById('field-session-title') || document.querySelector('.vk-page-head h1');
     if (pageTitle) pageTitle.textContent = active === 'field' ? 'Panel de campo' : (active === 'director' ? 'Panel de director de carrera' : 'Panel de administración');
@@ -5577,12 +5589,8 @@ async function renderDraftDatePicker() {
   const manual = $('draft-date-manual');
   if (manual) manual.hidden = !showManual;
 
-  const expanded = host.dataset.expanded === '1';
-  const primaryDates = [];
-  if (uniqDates[0]) primaryDates.push(uniqDates[0]);
-  if (selected && uniqDates.includes(selected) && !primaryDates.includes(selected)) primaryDates.push(selected);
-  const visibleDates = expanded ? uniqDates : primaryDates;
-  const hiddenCount = Math.max(0, uniqDates.length - visibleDates.length);
+  const nearestDate = uniqDates.find((d) => d >= today && !doneDates.has(d) && !existingDates.has(d)) || uniqDates.find((d) => d >= today) || uniqDates[0] || nextSat;
+  const visibleDates = nearestDate ? [nearestDate] : [];
 
   const renderDateBtn = (date) => {
     const vols = rosterByDate.get(date) || [];
@@ -5616,9 +5624,8 @@ async function renderDraftDatePicker() {
     </button>`;
   };
 
-  host.innerHTML = `<div class="vk-date-picker-head"><span class="vk-help vk-u-69">Próximas quedadas</span><span class="vk-help vk-u-64">Toca una fecha para seleccionarla</span></div>
+  host.innerHTML = `<div class="vk-date-picker-head"><span class="vk-help vk-u-69">Próxima quedada</span><span class="vk-help vk-u-64">Toca una fecha o elige otra</span></div>
   <div class="vk-date-picker-list">${visibleDates.map(renderDateBtn).join('')}
-    ${hiddenCount > 0 ? `<button type="button" class="vk-date-pick vk-date-pick--more" data-pick-more="1"><span class="vk-date-pick-main"><span class="vk-date-pick-date">Ver más fechas</span><span class="vk-date-picker-names">${hiddenCount} más</span></span></button>` : (uniqDates.length > 1 ? `<button type="button" class="vk-date-pick vk-date-pick--more" data-pick-less="1"><span class="vk-date-pick-main"><span class="vk-date-pick-date">Ver menos</span></span></button>` : '')}
     <button type="button" class="vk-date-pick vk-date-pick--other ${showManual ? 'is-selected' : ''}" data-pick-date-other="1">
       <span class="vk-date-pick-main">
         <span class="vk-date-pick-date">Otra fecha…</span>
@@ -5808,14 +5815,15 @@ async function acceptEventSetup() {
     return;
   }
   const checkDate = String($('draft-date')?.value || nd.date || '');
+  let dateStatusWarning = null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(checkDate)) {
     try {
       const data = await fetchJson(`/api/5k-verde/event-status?courseSlug=${encodeURIComponent(courseSlug)}&date=${encodeURIComponent(checkDate)}`);
-      const st = data?.status?.state || 'normal';
-      if (st === 'cancelled') {
-        await showDialog({ title: 'Quedada cancelada', message: `Esta quedada está cancelada. No se puede continuar.${data?.status?.message ? ` Aviso: ${data.status.message}` : ''}`, confirmText: 'Cerrar', showCancel: false, danger: true });
-        return;
-      }
+      const st = String(data?.status?.state || 'normal');
+      const msg = String(data?.status?.message || '').trim();
+      if (st === 'cancelled') dateStatusWarning = `Quedada cancelada${msg ? `: ${msg}` : ''}.`;
+      else if (st === 'warning') dateStatusWarning = `Aviso en la quedada${msg ? `: ${msg}` : ''}.`;
+      else if (st === 'ongoing') dateStatusWarning = 'La quedada está marcada como en curso.';
     } catch { /* ignore */ }
   }
   if (course) {
@@ -5839,15 +5847,6 @@ async function acceptEventSetup() {
     return;
   }
   const todayIso = new Date().toISOString().slice(0, 10);
-  if (date > todayIso) {
-    const okFuture = await showDialog({
-      title: 'La fecha es futura',
-      message: `La quedada seleccionada es ${fmtDateWithWeekday(date)} (fecha futura). ¿Quieres continuar igualmente?`,
-      confirmText: 'Continuar',
-      cancelText: 'Revisar fecha',
-    });
-    if (!okFuture) return;
-  }
   const slug = nd.courseSlug || course?.slug || course?.id || currentCourseSlug();
   const existing = await loadCourseEditionNumbers(slug);
   if (existing.includes(edition)) {
@@ -5856,13 +5855,39 @@ async function acceptEventSetup() {
   }
   const courseEvents = await loadCourseEvents(slug);
   const sameDay = courseEvents.find((ev) => String(ev.date || '').slice(0,10) === date && Number(ev.editionNumber) !== edition);
-  if (sameDay) {
-    void showDialog({ title: 'Ya hay una quedada ese día', message: `Ya existe la edición #${sameDay.editionNumber} para este recorrido en ${fmtDate(sameDay.date)}. Solo puede haber una quedada por recorrido y día.`, confirmText: 'Aceptar', showCancel: false });
-    return;
+  const sameDayOwn = courseEvents.find((ev) => String(ev.date || '').slice(0,10) === date && Number(ev.editionNumber) === edition);
+
+  const warnings = [];
+  if (date < todayIso) warnings.push(`La fecha está en el pasado (${fmtDateWithWeekday(date)}).`);
+  if (date > todayIso) warnings.push(`La fecha es futura (${fmtDateWithWeekday(date)}).`);
+  if (dateStatusWarning) warnings.push(dateStatusWarning);
+  if (sameDay) warnings.push(`Ya existe otra quedada en esta fecha (edición #${sameDay.editionNumber}, ${fmtDate(sameDay.date)}).`);
+  if (sameDayOwn) warnings.push(`Ya existe una quedada publicada/registrada en esta fecha (edición #${sameDayOwn.editionNumber}).`);
+  if (sameDayOwn && date <= todayIso) warnings.push('La fecha corresponde a una quedada ya realizada/publicada.');
+
+  if (warnings.length) {
+    const ok = await showDialog({
+      title: 'Avisos sobre la fecha',
+      message: `Se han detectado avisos para ${fmtDateWithWeekday(date)}:\n\n- ${warnings.join('\n- ')}\n\nPuedes continuar, pero revisa la fecha antes de seguir.`,
+      confirmText: 'Continuar igualmente',
+      cancelText: 'Revisar fecha',
+      danger: true,
+    });
+    if (!ok) return;
   }
+
   nd.editionNumber = edition;
   nd.date = date;
   nd.notes = $('draft-notes')?.value || '';
+  if (warnings.length) {
+    const stamp = `[Aviso fecha ${date}] ${warnings.join(' ')}`;
+    const notes = String(nd.notes || '');
+    if (!notes.includes(stamp)) {
+      nd.notes = notes ? `${notes}\n${stamp}` : stamp;
+      const notesEl = $('draft-notes');
+      if (notesEl) notesEl.value = nd.notes;
+    }
+  }
   nd.eventConfirmed = true;
   nd.editRequested = false;
   saveDraft(nd);
@@ -9047,7 +9072,7 @@ async function syncDraft({ silent = false, _retried = false } = {}) {
       }
       if (data.error === 'SAME_DAY_CONFLICT') {
         const ed = data.editionNumber ? ` (edición #${data.editionNumber})` : '';
-        return { ok: false, reason: 'same_day', message: `Ya existe una quedada para este recorrido en esa fecha${ed}. Elige otra fecha.` };
+        return { ok: false, reason: 'same_day', message: `Ya existe una quedada para este recorrido en esa fecha${ed}. Elige otra fecha. Si aun así quieres enviarla para revisión, exporta el JSON y envíalo por email al director/a de carrera.` };
       }
       throw new Error(data.error || `HTTP ${res.status}`);
     }
@@ -10746,6 +10771,17 @@ function bindField() {
     });
   }
 
+  const setClubEditorOpen = (open) => {
+    const form = $('admin-club-form');
+    const addBtn = $('admin-club-add');
+    const toolbar = document.querySelector('.vk-club-toolbar');
+    const list = $('admin-clubs-list');
+    if (form) form.hidden = !open;
+    if (addBtn) addBtn.hidden = !!open;
+    if (toolbar) toolbar.hidden = !!open;
+    if (list) list.hidden = !!open;
+  };
+  window.setAdminClubEditorOpen = setClubEditorOpen;
   $('admin-club-add')?.addEventListener('click', () => {
     $('admin-club-id').value = '';
     $('admin-club-name').value = '';
@@ -10756,10 +10792,11 @@ function bindField() {
     $('admin-club-strava').value = '';
     $('admin-club-logo').value = '';
     $('admin-club-active').checked = true;
-    $('admin-club-form').hidden = false;
+    setClubEditorOpen(true);
     window.updateAdminClubLogoPreview?.();
+    $('admin-club-name')?.focus();
   });
-  $('admin-club-cancel')?.addEventListener('click', () => { $('admin-club-form').hidden = true; });
+  $('admin-club-cancel')?.addEventListener('click', () => { setClubEditorOpen(false); });
   ['admin-club-filter-search','admin-club-filter-type','admin-club-filter-location','admin-club-filter-active'].forEach((id) => {
     $(id)?.addEventListener('input', () => renderAdminClubsTable());
     $(id)?.addEventListener('change', () => renderAdminClubsTable());
@@ -10815,7 +10852,7 @@ function bindField() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      $('admin-club-form').hidden = true;
+      setClubEditorOpen(false);
       await loadAdminClubs();
       toast(id ? 'Club actualizado.' : 'Club creado.');
     } catch (err) {
@@ -12383,7 +12420,7 @@ function initPlanner() {
         <span class="vk-planner-day">${esc(wd)}</span>
         <span class="vk-planner-num">${d.getDate()}</span>
         <span class="vk-planner-mon">${esc(mon)}</span>
-        ${(() => { const eventCancelled = st.state === 'cancelled'; const base = courseCancelled ? 'Cancelada' : eventCancelled ? 'Cancelada' : isDone ? 'Realizada' : pendingVol ? `Pendiente${flag ? ` · ${flag}` : ''}` : volunteer ? `Voluntario${flag ? ` · ${flag}` : ''}` : (on || plannedSet.has(iso) || otherPlannedKeys.includes(iso) ? `Correr${flag ? ` · ${flag}` : ''}` : flag); const text = base ? (selected ? `${base} · Seleccionado` : base) : (selected ? 'Seleccionado' : ''); return text ? `<span class="vk-planner-flag${selected ? ' vk-planner-flag--selected' : ''}">${esc(text)}</span>` : ''; })()}
+        ${(() => { const eventCancelled = st.state === 'cancelled'; const base = courseCancelled ? 'Cancelada' : eventCancelled ? 'Cancelada' : isDone ? 'Realizada' : pendingVol ? `Pendiente${flag ? ` · ${flag}` : ''}` : volunteer ? `Voluntario${flag ? ` · ${flag}` : ''}` : (on || plannedSet.has(iso) || otherPlannedKeys.includes(iso) ? `Correr${flag ? ` · ${flag}` : ''}` : flag); const text = base || (selected ? 'Seleccionada' : ''); return text ? `<span class="vk-planner-flag${selected ? ' vk-planner-flag--selected' : ''}">${esc(text)}</span>` : ''; })()}
         ${isDone ? (volunteer ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--volunteer" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>` : (plannedSet.has(iso) ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--run" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg></span>` : '')) : (volunteer ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--volunteer" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>` : (on ? `<span class="vk-planner-chip-icon vk-planner-chip-icon--run" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg></span>` : ''))}
       </button>`;
     }).join('');
@@ -12699,18 +12736,22 @@ async function loadPersonalHome() {
     const latest = data.latest;
     const runs = Number(r.totalRuns) || 0;
     const locs = Number(r.totalLocations) || 0;
+    const badgesHtml = `${latest.isEventPB ? '<span class="vk-badge vk-badge--pb">Mejor en recorrido</span>' : ''}${latest.isPB ? '<span class="vk-badge vk-badge--pb">Mejor marca</span>' : ''}${latest.isFirstTimer ? '<span class="vk-badge vk-badge--first">Primera vez</span>' : ''}`;
     const latestHtml = latest ? `<div class="vk-latest-card">
         <div class="vk-latest-head">
-          <span class="vk-latest-date">${esc(fmtDate(latest.date))}</span>
-          <a href="/events/${encodeURIComponent(latest.editionNumber)}">Edición #${esc(latest.editionNumber)}</a>
+          <div class="vk-latest-head-main">
+            <span class="vk-latest-eyebrow">Última quedada</span>
+            <span class="vk-latest-date">${esc(fmtDate(latest.date))}</span>
+          </div>
+          <a class="vk-latest-event-link" href="/events/${encodeURIComponent(latest.editionNumber)}">Edición #${esc(latest.editionNumber)}</a>
         </div>
         <div class="vk-latest-grid">
-          <div><span>Recorrido</span><strong>${esc(latest.locationName || 'Recorrido')}</strong></div>
-          <div><span>Tiempo</span><strong>${fmtTime(latest.timeSeconds)}</strong></div>
-          <div><span>Posición</span><strong>${latest.position ?? '—'}</strong></div>
-          <div><span>Ritmo</span><strong>${fmtPace(latest.paceSecondsPerKm)}</strong></div>
+          <div class="vk-latest-stat"><span>Recorrido</span><strong>${esc(latest.locationName || 'Recorrido')}</strong></div>
+          <div class="vk-latest-stat vk-latest-stat--key"><span>Tiempo</span><strong>${fmtTime(latest.timeSeconds)}</strong></div>
+          <div class="vk-latest-stat vk-latest-stat--key"><span>Posición</span><strong>${latest.position ?? '—'}</strong></div>
+          <div class="vk-latest-stat"><span>Ritmo</span><strong>${fmtPace(latest.paceSecondsPerKm)}</strong></div>
         </div>
-        <div class="vk-activity-badges">${latest.isEventPB ? '<span class="vk-badge vk-badge--pb">Mejor en recorrido</span>' : ''}${latest.isPB ? '<span class="vk-badge vk-badge--pb">Mejor marca</span>' : ''}${latest.isFirstTimer ? '<span class="vk-badge vk-badge--first">Primera vez</span>' : ''}</div>
+        ${badgesHtml ? `<div class="vk-activity-badges">${badgesHtml}</div>` : ''}
       </div>` : '';
     const history = Array.isArray(data.history) ? data.history : [];
     const recent = history.slice(0, 8).reverse();
@@ -12740,6 +12781,27 @@ async function loadPersonalHome() {
     const pbValue = r.pbSeconds != null ? fmtTime(r.pbSeconds) : '—';
     const volunteerCount = Number(r.volunteerCount) || 0;
     const runnerHref = r.runnerId ? `/parkrunner/${encodeURIComponent(r.runnerId)}/` : '/me/';
+    const clubObj = (currentUser && typeof currentUser.club === 'object' && currentUser.club) ? currentUser.club : null;
+    const clubName = clubObj?.name || (typeof currentUser?.club === 'string' ? String(currentUser.club).trim() : '') || (typeof r.club === 'object' ? (r.club?.name || '') : String(r.club || '').trim());
+    let clubSlug = clubObj?.slug || (typeof r.club === 'object' ? (r.club?.slug || '') : '') || (clubName ? String(clubName).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : '');
+    let clubLogo = clubObj?.logoUrl || (typeof r.club === 'object' ? (r.club?.logoUrl || '') : '') || '';
+    if (clubName && !clubLogo) {
+      let clubs = Array.isArray(window._profileClubs) ? window._profileClubs : [];
+      let m = clubs.find((c) => String(c.name || '').toLowerCase() === clubName.toLowerCase());
+      if (!m) {
+        try {
+          const cd = await fetchJson('/api/5k-verde/clubs');
+          clubs = Array.isArray(cd?.clubs) ? cd.clubs : [];
+          window._profileClubs = clubs;
+          m = clubs.find((c) => String(c.name || '').toLowerCase() === clubName.toLowerCase());
+        } catch {}
+      }
+      if (m) {
+        clubLogo = m.logoUrl || '';
+        clubSlug = m.slug || clubSlug;
+      }
+    }
+    const clubPill = clubName ? `<div class="vk-home-club"><a class="vk-profile-club-link" href="/club/${encodeURIComponent(clubSlug)}/">${clubLogo ? `<img src="${esc(clubLogo)}" alt="" class="vk-club-public-logo" width="32" height="32" loading="lazy">` : ''}<span>${esc(clubName)}</span></a></div>` : '';
     const msLink = (num, opts, text) => `<a class="vk-home-milestone" href="/challenges">${milestoneBadge(num, opts)}<span>${esc(text)}</span></a>`;
     const runNext = r.nextMilestone || r.milestone;
     const volNext = r.volunteerNextMilestone || r.volunteerMilestone;
@@ -12753,6 +12815,7 @@ async function loadPersonalHome() {
         <div>
           <p class="vk-eyebrow">Tu resumen</p>
           <h2 class="vk-home-greeting">Hola ${esc(r.displayName || r.runnerId || '')}</h2>
+          ${clubPill}
         </div>
         <a class="vk-btn vk-btn--sm vk-btn-primary vk-home-cta" href="/qr">Mi QR</a>
       </div>
@@ -14315,8 +14378,9 @@ function renderAdminClubsTable() {
       $('admin-club-strava').value = club.stravaUrl || '';
       $('admin-club-logo').value = club.logoUrl || '';
       $('admin-club-active').checked = club.active !== false;
-      $('admin-club-form').hidden = false;
+      if (window.setAdminClubEditorOpen) window.setAdminClubEditorOpen(true); else $('admin-club-form').hidden = false;
       window.updateAdminClubLogoPreview?.();
+      $('admin-club-name')?.focus();
     });
   });
 }

@@ -39,20 +39,20 @@
   <main class="vk-main" id="main">
     <section class="vk-card vk-profile-hero">
       <div class="vk-profile-head">
-        <div>
+        <div class="vk-profile-identity">
           <p class="vk-eyebrow"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Tu cuenta</p>
           <h1 id="profile-title">Mi perfil</h1>
-          <p class="vk-help" id="profile-subtitle">Aquí puedes ver tu QR y ajustar tus datos.</p>
+          <p class="vk-help vk-profile-subtitle" id="profile-subtitle">Aquí puedes ver tu QR y ajustar tus datos.</p>
+          <div id="profile-club-badge" class="vk-profile-club-badge" hidden></div>
           <div id="profile-milestone" class="vk-profile-milestone" aria-label="Hitos"></div>
           <p id="profile-volunteer-line" class="vk-help vk-profile-volunteer-line" hidden></p>
-          <div id="profile-progress" class="vk-progress-list" hidden></div>
         </div>
         <div class="vk-profile-head-actions">
           <a id="profile-public-link" class="vk-btn" href="/results/"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14L21 3"/></svg>Ver perfil público</a>
           <a id="profile-admin-link" class="vk-btn vk-btn-primary vk-profile-admin-cta" href="/admin" hidden><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>Entrar en modo admin</a>
-          <div id="profile-club-badge" class="vk-profile-club-badge" hidden></div>
         </div>
       </div>
+      <div id="profile-progress" class="vk-progress-list vk-profile-progress" hidden></div>
     </section>
 
     <div class="vk-tabs" role="tablist" aria-label="Secciones de perfil">
@@ -79,20 +79,50 @@
 
     <section class="vk-card vk-tab-panel is-active" id="tab-datos" role="tabpanel" data-tab-panel="datos">
       <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>Mis datos</h2>
+      <p class="vk-help">Estos datos se usan para tu perfil, tus resultados y el voluntariado.</p>
       <form id="profile-form" class="vk-form" method="post">
         <div class="vk-form-grid">
-          <label>Nombre<input id="profile-first" name="firstName"></label>
-          <label>Apellidos<input id="profile-last" name="lastName"></label>
+          <label>Nombre
+            <input id="profile-first" name="firstName" autocomplete="given-name" placeholder="Tu nombre">
+          </label>
+          <label>Apellidos
+            <input id="profile-last" name="lastName" autocomplete="family-name" placeholder="Tus apellidos">
+          </label>
           <div class="vk-field vk-club-field">
-            <label>Club<input id="profile-club" name="club" list="profile-club-list"><datalist id="profile-club-list"></datalist></label>
+            <label>Club
+              <input id="profile-club" name="club" list="profile-club-list" placeholder="Busca o escribe tu club" autocomplete="organization">
+              <datalist id="profile-club-list"></datalist>
+            </label>
             <span id="profile-club-help" class="vk-club-verified" hidden></span>
           </div>
-          <label>Género<select id="profile-gender" name="gender"><option value="">—</option><option value="Male">Hombre</option><option value="Female">Mujer</option><option value="Other">Otro</option></select></label>
-          <label>Año de nacimiento<select id="profile-birth-year" name="birthYear"><option value="">Selecciona año</option></select></label>
+          <label>Género
+            <select id="profile-gender" name="gender">
+              <option value="">Selecciona una opción</option>
+              <option value="Male">Hombre</option>
+              <option value="Female">Mujer</option>
+              <option value="Other">Otro</option>
+            </select>
+          </label>
+          <label>Año de nacimiento
+            <select id="profile-birth-year" name="birthYear"><option value="">Selecciona año</option></select>
+          </label>
         </div>
-        <label class="vk-check"><input id="profile-show-full" name="showFullName" type="checkbox"> Mostrar nombre completo en resultados públicos</label>
+
+        <div class="vk-profile-pref">
+          <p class="vk-profile-pref-title">Privacidad en resultados</p>
+          <label class="vk-check vk-check--stack">
+            <input id="profile-show-full" name="showFullName" type="checkbox">
+            <span>
+              <span class="vk-check-label">Mostrar nombre completo en resultados públicos</span>
+              <span class="vk-check-hint">Si no lo activas, se mostrará una versión abreviada de tu nombre.</span>
+            </span>
+          </label>
+        </div>
+
         <p id="profile-msg" class="vk-help" role="status" aria-live="polite"></p>
-        <button class="vk-btn vk-btn-primary" type="submit"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>Guardar cambios</button>
+        <div class="vk-form-actions">
+          <button class="vk-btn vk-btn-primary" type="submit"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>Guardar cambios</button>
+        </div>
       </form>
     </section>
 

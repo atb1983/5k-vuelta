@@ -189,12 +189,44 @@ export function createPageRoutes(_deps = {}) {
       if (description) tags.push(`<meta name="twitter:description" content="${escapeAttr(description)}">`);
     }
     html = html.replace(/<\/head>/i, `${tags.join('\n  ')}\n</head>`);
-    // Inject club data as a meta tag (CSP-friendly, no inline script).
+    // Render club content server-side so the page works even with stale/broken JS.
+    const typeLabel = { running: 'Club / grupo de running', athletics: 'Atletismo', trail: 'Trail', other: 'Otro' };
+    const clubHtml = club
+      ? `
+      <div class="vk-club-public">
+        ${club.logoUrl ? `<img src="${escapeAttr(String(club.logoUrl))}" alt="${escapeAttr(String(club.name || ''))}" class="vk-club-public-logo">` : `<div class="vk-club-public-badge">${escapeXml(String(club.name || '?').slice(0, 2).toUpperCase())}</div>`}
+        <h1>${escapeXml(String(club.name || 'Club'))}</h1>
+        <p class="vk-help">${escapeXml(typeLabel[club.type] || String(club.type || 'Club'))}${club.location ? ' · ' + escapeXml(String(club.location)) : ''}</p>
+        <div class="vk-actions">
+          ${club.website ? `<a class="vk-btn" href="${escapeAttr(String(club.website))}" target="_blank" rel="noopener noreferrer">Web</a>` : ''}
+          ${club.stravaUrl ? `<a class="vk-btn" href="${escapeAttr(String(club.stravaUrl))}" target="_blank" rel="noopener noreferrer">Strava</a>` : ''}
+        </div>
+      </div>`
+      : `
+      <div class="vk-club-public vk-club-public--empty">
+        <div class="vk-club-public-badge" aria-hidden="true">?</div>
+        <h1>${escapeXml(slug.replace(/-/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase()) || 'Club')}</h1>
+        <p class="vk-help">Este club todavía no tiene página en 5K La Vuelta Verde.</p>
+        <div class="vk-actions">
+          <a class="vk-btn" href="/results/">Ver resultados</a>
+          <a class="vk-btn" href="/">Ir al inicio</a>
+        </div>
+      </div>`;
+    html = html.replace('<div id="club-content"><p class="vk-help">Cargando…</p></div>', `<div id="club-content">${clubHtml}\n    </div>`);
+
+    // Inject club data as a non-executable JSON block (CSP-friendly) and as a meta tag fallback.
     if (club) {
+      const json = JSON.stringify(club).replace(/</g, '\\u003c');
+      const block = `<script type="application/json" id="club-data">${json}</script>`;
       const meta = `<meta name="club-data" content="${escapeAttr(JSON.stringify(club))}">`;
       html = html.replace('</head>', `${meta}\n</head>`);
+      if (html.includes('<script src="/js/club.js">')) {
+        html = html.replace('<script src="/js/club.js">', `${block}\n<script src="/js/club.js">`);
+      } else {
+        html = html.replace('</body>', `${block}\n</body>`);
+      }
     }
-    res.type('html').send(html);
+    res.status(club ? 200 : 404).type('html').send(html);
   };
   router.get('/club/:slug', clubPage);
   router.get('/club/:slug/', clubPage);

@@ -2,23 +2,43 @@
   const host = document.getElementById('club-content');
   if (!host) return;
   const slug = (location.pathname.split('/').filter(Boolean).pop() || '').toLowerCase();
-  if (!slug || slug === 'club.html') { host.innerHTML = '<p class="vk-help">Club no encontrado.</p>'; return; }
+  const renderEmpty = (name) => {
+    const label = name || slug.replace(/-/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase()) || 'Club';
+    document.title = `${label} · 5K La Vuelta Verde`;
+    host.innerHTML = `
+      <div class="vk-club-public vk-club-public--empty">
+        <div class="vk-club-public-badge" aria-hidden="true">?</div>
+        <h1>${escapeHtml(label)}</h1>
+        <p class="vk-help">Este club todavía no tiene página en 5K La Vuelta Verde.</p>
+        <div class="vk-actions">
+          <a class="vk-btn" href="/results/">Ver resultados</a>
+          <a class="vk-btn" href="/">Ir al inicio</a>
+        </div>
+      </div>`;
+  };
+  if (!slug || slug === 'club.html') { renderEmpty('Club'); return; }
   const timer = setTimeout(() => { if (host.textContent.includes('Cargando')) host.innerHTML = '<p class="vk-help">Tiempo de espera agotado.</p>'; }, 8000);
   try {
     let c = null;
-    const metaEl = document.querySelector('meta[name="club-data"]');
-    if (metaEl && metaEl.content) {
-      try { c = JSON.parse(metaEl.content); } catch { c = null; }
+    const dataEl = document.getElementById('club-data');
+    if (dataEl && dataEl.textContent && dataEl.textContent.trim()) {
+      try { c = JSON.parse(dataEl.textContent); } catch { c = null; }
+    }
+    if (!c) {
+      const metaEl = document.querySelector('meta[name="club-data"]');
+      if (metaEl && metaEl.content) {
+        try { c = JSON.parse(metaEl.content); } catch { c = null; }
+      }
     }
     if (!c) {
       const res = await fetch(`/api/5k-verde/clubs/${encodeURIComponent(slug)}`, { credentials: 'same-origin', cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
       clearTimeout(timer);
-      if (!res.ok || !data.club) { host.innerHTML = '<p class="vk-help">Club no encontrado.</p>'; return; }
+      if (!res.ok || !data.club) { renderEmpty(); return; }
       c = data.club;
     }
     clearTimeout(timer);
-    if (!c) { host.innerHTML = '<p class="vk-help">Club no encontrado.</p>'; return; }
+    if (!c) { renderEmpty(); return; }
     const typeLabel = { running: 'Club / grupo de running', athletics: 'Atletismo', trail: 'Trail', other: 'Otro' }[c.type] || c.type;
     document.title = `${c.name} · 5K La Vuelta Verde`;
     host.innerHTML = `
