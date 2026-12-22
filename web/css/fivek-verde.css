@@ -6049,4 +6049,4 @@ body.vk-loaded::after {
 .vk-profile-head-actions .vk-profile-club-badge { flex-basis: 100%; }
 
 .vk-club-cell { display: inline-flex; align-items: center; gap: .35rem; text-decoration: none; color: var(--brand); }
-.vk-club-cell-logo { width: 18px; height: 18px; object-fit: contain; border-radius: 4px; vertical-align: middle; }
+.vk-club-cell-logo { width: 14px; height: 14px; object-fit: contain; border-radius: 3px; vertical-align: middle; flex: 0 0 auto; }
