@@ -941,11 +941,11 @@ export function createFieldRoutes(deps = {}) {
       // Merge distinct user clubs
       const db = getFiveKDb();
       const userClubs = db ? await db.collection('fivek_verde_users').distinct('club', { club: { $ne: '' } }) : [];
-      const names = new Set(clubs.map((c) => c.name));
+      const names = new Set(clubs.map((c) => String(c.name || '').trim().toLowerCase()));
       const merged = [...clubs];
       for (const uc of userClubs) {
         const n = String(uc || '').trim();
-        if (n && !names.has(n)) { names.add(n); merged.push({ _id: null, name: n, type: 'other', location: '', website: '', logoUrl: '', active: true }); }
+        if (n && !names.has(n.toLowerCase())) { names.add(n.toLowerCase()); merged.push({ _id: null, name: n, type: 'other', location: '', website: '', logoUrl: '', active: true }); }
       }
       res.set('Cache-Control', 'no-store');
       return res.json({ ok: true, clubs: merged.map((c) => ({ id: c._id ? String(c._id) : '', name: c.name, slug: c.slug || '', type: c.type, location: c.location, website: c.website, stravaUrl: c.stravaUrl || '', logoUrl: c.logoUrl, active: c.active !== false })) });

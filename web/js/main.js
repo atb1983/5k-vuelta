@@ -3256,20 +3256,28 @@ async function loadProfile() {
     }
     const set = (id, val) => { const el = $(id); if (el && val !== undefined && val !== null) el.value = String(val); };
     set('profile-first', u.firstName || ''); set('profile-last', u.lastName || '');
-    set('profile-club', u.club || ''); set('profile-gender', u.gender || ''); set('profile-birth-year', u.birthYear || '');
     try {
       const cdata = await fetchJson('/api/5k-verde/clubs', { credentials: 'same-origin' });
+      const clubs = Array.isArray(cdata?.clubs) ? cdata.clubs : [];
+      // Canonicalize the stored club name to a managed club when possible.
+      let clubVal = u.club || '';
+      const match = clubs.find((c) => String(c.name || '').toLowerCase() === String(clubVal).trim().toLowerCase());
+      if (match) clubVal = match.name;
+      set('profile-club', clubVal);
+      set('profile-gender', u.gender || ''); set('profile-birth-year', u.birthYear || '');
       const dl = $('profile-club-list');
-      if (dl && Array.isArray(cdata?.clubs)) {
+      if (dl) {
         const counts = new Map();
-        for (const c of cdata.clubs) counts.set(c.name, (counts.get(c.name) || 0) + 1);
-        dl.innerHTML = cdata.clubs.map((c) => {
+        for (const c of clubs) counts.set(c.name, (counts.get(c.name) || 0) + 1);
+        dl.innerHTML = clubs.map((c) => {
           const showLoc = (counts.get(c.name) || 0) > 1 && c.location;
           const label = showLoc ? `${c.name} (${c.location})` : c.name;
           return `<option value="${esc(c.name)}" label="${esc(label)}"></option>`;
         }).join('');
       }
-    } catch {}
+    } catch {
+      set('profile-club', u.club || ''); set('profile-gender', u.gender || ''); set('profile-birth-year', u.birthYear || '');
+    }
     const show = $('profile-show-full'); if (show) show.checked = !!u.showFullName;
     loadWalletActions();
   } catch (e) {
