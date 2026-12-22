@@ -6028,7 +6028,7 @@ body.vk-loaded::after {
 
 .vk-club-verified { display: none; }
 .vk-club-verified:not([hidden]) { display: inline-flex; }
-.vk-club-verified.is-verified { color: #1f7a45; font-weight: 600; align-items: center; gap: .25rem; padding: .2rem .5rem; border: 1px solid #1f7a45; border-radius: 999px; background: #e6f2ea; font-size: .78rem; }
+.vk-club-verified.is-verified { color: var(--brand); font-weight: 600; align-items: center; gap: .25rem; padding: .2rem .5rem; border: 1px solid var(--brand); border-radius: 999px; background: var(--brand-soft); font-size: .78rem; }
 
 .vk-runner-history-table th, .vk-runner-history-table td { padding: .4rem .6rem; font-size: .85rem; }
 
