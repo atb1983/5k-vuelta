@@ -5,7 +5,10 @@
  * types) compressed with gzip.
  *
  * Usage:
- *   node scripts/backup-mongo.mjs [--out backups] [--db 5k-verde] [--uri "$MONGO_URI"]
+ *   node scripts/backup-mongo.mjs [--out backups] [--db 5k-verde] [--uri "$MONGO_URI"] [--keep-days 30]
+ *
+ * --keep-days removes older local backups in the output folder (default 30;
+ * 0 disables pruning). Each backup is a full independent file, not incremental.
  *
  * URI falls back to FIVEK_VERDE_MONGO_URI, FIVEK_VERDE_MONGODB_URI, MONGO_URI,
  * MONGODB_URI, then .env. Never commit backup files or share them: they contain
@@ -46,6 +49,26 @@ const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
 const allowEmpty = process.argv.includes('--allow-empty');
 const outDir = path.resolve(arg('out', 'backups'));
 const outFile = path.resolve(arg('file', path.join(outDir, `5k-verde-backup-${stamp}.json.gz`)));
+const keepDays = Number.parseInt(arg('keep-days', process.env.FIVEK_VERDE_BACKUP_KEEP_DAYS || '30'), 10);
+
+// Prune old full backup files in the output folder. Only files that match the
+// backup name pattern are removed, never the file just written.
+function pruneOldLocalBackups(dir, keep, currentFile) {
+  if (!Number.isFinite(keep) || keep <= 0) return 0;
+  const cutoff = Date.now() - keep * 24 * 60 * 60 * 1000;
+  let removed = 0;
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { return 0; }
+  for (const name of names) {
+    if (!/^5k-verde-backup-.*\.json\.gz$/.test(name)) continue;
+    const full = path.resolve(dir, name);
+    if (full === currentFile) continue;
+    try {
+      if (fs.statSync(full).mtimeMs < cutoff) { fs.unlinkSync(full); removed += 1; }
+    } catch { /* ignore */ }
+  }
+  return removed;
+}
 const uri = String(arg('uri', process.env.FIVEK_VERDE_MONGO_URI || process.env.FIVEK_VERDE_MONGODB_URI || process.env.MONGO_URI || process.env.MONGODB_URI || '')).trim();
 function dbNameFromUri(value) {
   try { return decodeURIComponent(new URL(value).pathname.replace(/^\/+/, '').split('/')[0] || ''); } catch { return ''; }
@@ -114,6 +137,8 @@ try {
   try { fs.chmodSync(outFile, 0o600); } catch {}
   console.log(`[5k-verde] backup database=${dbName} docs=${totalDocs} size=${gz.length}B file=${outFile}`);
   for (const [name, count] of Object.entries(counts)) console.log(`  ${name}: ${count}`);
+  const pruned = pruneOldLocalBackups(path.dirname(outFile), keepDays, outFile);
+  if (pruned > 0) console.log(`[5k-verde] removed ${pruned} local backup file(s) older than ${keepDays} days`);
 } catch (err) {
   console.error(`[5k-verde] backup failed: ${err?.message || err}`);
   process.exitCode = 1;

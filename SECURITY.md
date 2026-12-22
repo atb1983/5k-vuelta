@@ -56,7 +56,7 @@ This section documents the security controls that are actually present in the co
 
 - **No stack traces to clients:** the final Express error handler returns JSON (`INVALID_JSON`, `PAYLOAD_TOO_LARGE`, or `INTERNAL_ERROR`) and logs only a truncated message server-side (`server/standalone.mjs`).
 - **`x-powered-by` disabled:** `app.disable('x-powered-by')`.
-- **Proxy trust is explicit:** `app.set('trust proxy', 1)` (needed for correct client IP behind Render/proxy; rate limiting depends on `req.ip`).
+- **Proxy trust is explicit:** `app.set('trust proxy', FIVEK_VERDE_TRUST_PROXY_HOPS)` defaults to `1` (Render/proxy) and must be `2` if Cloudflare is added in front of Render. Rate limiting depends on `req.ip`.
 - **Body limits:** JSON parser limited to `256kb`; admin restore uses `express.raw(..., limit: '25mb')` only on the restore route (`server/standalone.mjs`).
 - **Health/static behavior:** `/healthz` is public; static serving ignores dotfiles (`dotfiles: 'ignore'`); legacy `/5k-verde/*` paths redirect to root.
 - **Prod config fail-fast:** production startup requires `MONGO_URI` (or 5K-specific URI), `APP_BASE_URL`, and `FIVEK_VERDE_JWT_SECRET` (`server/standalone.mjs`).
@@ -149,7 +149,7 @@ Implemented in `server/middleware/rate-limit.mjs` and `server/middleware/rate-li
   - self endpoints: `120/min`
   - public endpoints also have dedicated limits (see route files)
 - **Store:** shared Mongo-backed store when `FIVEK_VERDE_RATE_LIMIT_STORE=mongo` (`fivek_verde_rate_limits` collection, atomic upsert/update). Falls back to in-memory buckets if store unavailable.
-- **Per-account guards (in-memory, best effort):** password login (`10 failures / 15 min` per identifier) and Google mismatch/failure guard; password reset also records per-identifier attempts before generic response.
+- **Per-account guards:** password login (`10 failures / 15 min` per identifier) uses the shared Mongo store when configured, otherwise in-memory. The Google mismatch/failure guard is in-memory per instance, best effort; password reset also records per-identifier attempts before the generic response.
 - **Response:** `429 RATE_LIMITED` with `Retry-After` header (generic response used where enumeration resistance is needed).
 
 ### 7) Authorization / RBAC
@@ -191,7 +191,9 @@ Implemented in `server/db.mjs`, models, and env/config:
 - **Rate-limit collection:** shared Mongo store for IP buckets (`fivek_verde_rate_limits`).
 - **Operational safety:** backup script refuses empty backup by default and provides diagnostics; restore validates collection names/content and supports dry-run.
 
-**Atlas/infra recommendations (apply in deployment):** restrict Network Access/IP allowlist, use least-privilege DB user, enable TLS (Atlas default), enable backups/PITR as needed, separate prod/dev DBs and credentials.
+**Atlas/infra recommendations (apply in deployment):** restrict Network Access/IP allowlist to Render's outbound IPs, use a least-privilege DB user (separate read-only backup user), enable TLS (Atlas default), enable backups/PITR as needed, separate prod/dev DBs and credentials. Console/account steps are tracked in `docs/security-hardening.md`.
+
+- **Automatic audit retention:** in production the server prunes audit logs at startup and every 24h using `FIVEK_VERDE_AUDIT_RETENTION_DAYS` (disable with `FIVEK_VERDE_AUDIT_PRUNE_AUTO=false`).
 
 ### 11) Backups and restore
 
@@ -206,6 +208,9 @@ Implemented in `scripts/backup-mongo.mjs`, `scripts/restore-mongo.mjs`, `server/
 - **Admin export safety:** admin backup export strips `passwordHash`, `resetPasswordTokenHash`, `resetPasswordExpiresAt`, `emailVerificationTokenHash`, and `emailVerificationExpiresAt`.
 - **Full backup export note:** `/admin/backup/full` intentionally returns password hashes (needed for a complete restore). It is admin-only and `Cache-Control: no-store`; treat the file as sensitive.
 - **Never commit backups:** backups contain personal data and credential hashes.
+- **Local retention:** `scripts/backup-mongo.mjs` deletes local backup files older than `--keep-days` (default 30; `0` disables).
+- **Encrypted off-GitHub copy:** optional workflow step copies only the encrypted file and checksum to S3-compatible storage when `BACKUP_S3_BUCKET` and credentials are set.
+- **Restore verification:** `scripts/restore-mongo.mjs` checks restored document counts against the backup; the `mongo-backup.yml` workflow has a `verify-restore` job that decrypts and restores each backup into an empty temporary MongoDB.
 
 ### 12) GitHub Actions / CI/CD security
 
@@ -249,7 +254,7 @@ Implemented in `server/services/push.service.mjs`, `server/routes/auth.routes.mj
 ### 15) Known limitations / follow-ups
 
 - CSP still allows `'unsafe-inline'` in `style-src-elem` and `style-src-attr` (Google sign-in / dynamic styles).
-- Per-account auth rate limits are in-memory (per instance); IP limits can use shared Mongo store.
+- Google sign-in failure guard is in-memory (per instance). Password login account guard and IP limits use the shared Mongo store when `FIVEK_VERDE_RATE_LIMIT_STORE=mongo`.
 - No inbound GitHub webhook handling exists; if added later, implement signature verification + replay protection.
 - Database restore deletes and re-inserts per collection without a real transaction. It now snapshots and rolls back in memory on failure, but a rollback can still fail (`RESTORE_ROLLBACK_INCOMPLETE`); test on a non-production database first and keep a fresh backup.
 - Backup artifacts use one stored encryption key. Keep the old key until older artifacts expire when rotating (see `.github/workflows/mongo-backup.yml`).

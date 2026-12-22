@@ -83,6 +83,15 @@ try {
     if (docs.length) await db.collection(name).insertMany(docs, { ordered: false });
     console.log(`  ${name}: restored ${docs.length} docs`);
   }
+  if (!dryRun) {
+    // Verify each collection holds exactly the number of documents in the file.
+    for (const name of names) {
+      const expected = parsed.collections[name].length;
+      const actual = await db.collection(name).countDocuments();
+      if (actual !== expected) throw new Error(`RESTORE_COUNT_MISMATCH:${name}:${actual}/${expected}`);
+    }
+    console.log('[5k-verde] restore verified: document counts match the backup');
+  }
   console.log(`[5k-verde] restore ${dryRun ? 'dry-run ' : ''}done database=${dbName}`);
 } catch (err) {
   console.error(`[5k-verde] restore failed: ${err?.message || err}`);

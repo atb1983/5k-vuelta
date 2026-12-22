@@ -5,6 +5,7 @@ import express from 'express';
 import { createFiveKVerdeApiRouter, createFiveKVerdePagesRouter } from './index.mjs';
 import { clubsRepo } from './repositories/clubs.repo.mjs';
 import { connectFiveKDatabase, getFiveKDbName } from './db.mjs';
+import { auditRepo } from './repositories/audit.repo.mjs';
 import { buildPasswordResetEmail, buildVolunteerEmail, buildVerificationEmail } from './services/email.service.mjs';
 import { sendEmail } from './services/email-transport.mjs';
 import { createStandaloneCsrf } from './middleware/csrf-origin.mjs';
@@ -17,7 +18,9 @@ dotenv.config({ path: path.resolve(__dirname, '../.env'), override: false });
 
 const app = express();
 // Render sits in front of the app; trust one proxy hop so req.ip is the client.
-app.set('trust proxy', 1);
+// If Cloudflare is added in front of Render, set FIVEK_VERDE_TRUST_PROXY_HOPS=2.
+const trustProxyHops = Number.parseInt(process.env.FIVEK_VERDE_TRUST_PROXY_HOPS || '1', 10);
+app.set('trust proxy', Number.isFinite(trustProxyHops) && trustProxyHops >= 1 ? trustProxyHops : 1);
 app.disable('x-powered-by');
 
 // Baseline security headers (CSP, HSTS, nosniff, etc.) for every response.
@@ -114,6 +117,27 @@ app.use((err, req, res, _next) => {
   return res.status(500).json({ ok: false, error: 'INTERNAL_ERROR' });
 });
 
+// Automatic audit-log retention in production (FIVEK_VERDE_AUDIT_RETENTION_DAYS).
+// Runs once at startup and every 24h. Set FIVEK_VERDE_AUDIT_PRUNE_AUTO=false to
+// disable; set FIVEK_VERDE_AUDIT_RETENTION_DAYS=0 to keep audit logs forever.
+function scheduleAuditPrune() {
+  if (String(process.env.NODE_ENV || '') !== 'production') return;
+  if (String(process.env.FIVEK_VERDE_AUDIT_PRUNE_AUTO || '').toLowerCase() === 'false') return;
+  const days = Number.parseInt(process.env.FIVEK_VERDE_AUDIT_RETENTION_DAYS ?? '180', 10);
+  if (!Number.isFinite(days) || days <= 0) return;
+  const run = async () => {
+    try {
+      const result = await auditRepo.pruneOlderThan(days);
+      if (result?.deletedCount) console.log(`[5K] audit prune: removed ${result.deletedCount} entries older than ${days} days`);
+    } catch (err) {
+      console.error(`[5K] audit prune failed: ${String(err?.message || err).slice(0, 200)}`);
+    }
+  };
+  void run();
+  const timer = setInterval(run, 24 * 60 * 60 * 1000);
+  if (typeof timer.unref === 'function') timer.unref();
+}
+
 // Start listening first so static pages and /healthz stay available even when
 // Mongo is slow or down. DB connection retries in the background.
 async function connectMongoWithRetry() {
@@ -122,6 +146,7 @@ async function connectMongoWithRetry() {
     try {
       await connectFiveKDatabase(mongoUri, process.env);
       console.log(`[5K] Mongo connected (database: ${getFiveKDbName(process.env)})`);
+      scheduleAuditPrune();
       return;
     } catch (err) {
       let message = String(err?.message || err || 'unknown error');

@@ -72,7 +72,17 @@ docs/     Runbook de despliegue y operación
 
 ## Despliegue
 
-El despliegue se realiza con Render (`render.yaml`) y MongoDB Atlas. Sigue el runbook completo en `docs/runbook.md` para configurar el servicio, las variables de entorno, las copias de seguridad y las comprobaciones de salud.
+El despliegue se realiza con Render (`render.yaml`) y MongoDB Atlas. Sigue el runbook completo en `docs/runbook.md` para configurar el servicio, las variables de entorno, las copias de seguridad y las comprobaciones de salud. Las medidas que se aplican en paneles externos (Cloudflare, Atlas, 2FA, monitorización) están en `docs/security-hardening.md`.
+
+## Copias de seguridad
+
+Son copias completas (no incrementales), comprimidas y cifradas. Cada archivo se puede restaurar por separado.
+
+- Local: `npm run backup` crea `backups/5k-verde-backup-<fecha>.json.gz` (permisos `600`) y borra copias locales con más de 30 días (`--keep-days` o `FIVEK_VERDE_BACKUP_KEEP_DAYS`; `0` desactiva la limpieza).
+- Automático: el flujo `.github/workflows/mongo-backup.yml` se ejecuta a diario a las 03:15 UTC, cifra la copia y la guarda como artifact 90 días. Después, otro trabajo la descifra y la restaura en una base MongoDB temporal para comprobar que el archivo es válido.
+- Copia externa opcional: define los secretos `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY_ID` y `BACKUP_S3_SECRET_ACCESS_KEY` para subir el archivo cifrado a un almacenamiento compatible con S3 (por ejemplo Cloudflare R2).
+- Restaurar: `node scripts/restore-mongo.mjs --file <copia>.json.gz --dry-run` para revisar y después `--yes` para restaurar en una base de pruebas. El script comprueba que el número de documentos restaurados coincide con el archivo.
+- Las copias contienen datos personales y hashes de contraseñas. No las subas al repositorio ni las compartas sin cifrar.
 
 ## App Android
 

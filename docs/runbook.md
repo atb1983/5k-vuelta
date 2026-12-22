@@ -57,7 +57,7 @@ Notes:
 - `NODE_ENV=production` enables `secure` cookies.
 - Wallet passes are optional. If Apple or Google credentials are missing, the matching button is hidden; `/me` still shows the QR and PNG download. The Google Generic pass class named by `FIVEK_VERDE_GOOGLE_WALLET_CLASS_ID` must exist in Google Wallet Console. Apple signing uses the `openssl` CLI to create the PKCS#7 detached signature.
 - Rate limits use memory per instance by default. Set `FIVEK_VERDE_RATE_LIMIT_STORE=mongo` for a shared Mongo store (`fivek_verde_rate_limits`, TTL on `resetAt`). If Mongo is not connected, the limiter falls back to memory.
-- Audit logs are kept indefinitely unless pruned. `FIVEK_VERDE_AUDIT_RETENTION_DAYS` (default 180) sets the retention window for `POST /api/5k-verde/admin/audit-logs/prune`; the endpoint requires an admin field token and CSRF. Run it on a schedule (Render cron job or manual operation); `createdAt` is indexed for pruning.
+- Audit logs are pruned automatically in production once at startup and every 24 hours using `FIVEK_VERDE_AUDIT_RETENTION_DAYS` (default 180, set in `render.yaml`). Set `FIVEK_VERDE_AUDIT_PRUNE_AUTO=false` to disable, or the value to `0` to keep logs forever. The manual `POST /api/5k-verde/admin/audit-logs/prune` endpoint remains available; `createdAt` is indexed for pruning.
 - Operational logs use `[OPERATIONAL]` with events `5kverde.*`. They never include runner IDs, emails, tokens, passwords or coordinates. Password reset and volunteer emails are built by `5k-verde/server/services/email.service.mjs` with escaped HTML.
 - Rotate secrets with the process in `docs/runbooks/secret-rotation.md`; existing user sessions become invalid only when a user changes/resets their password (`sessionVersion`).
 
@@ -101,8 +101,9 @@ The target defaults to `5k-verde` (or `FIVEK_VERDE_MONGO_DB`). The script refuse
 ### Render deploy and MongoDB Atlas checks
 
 - Render must use branch `main`, Auto-Deploy **Yes**, Start Command `npm run start:prod` and Node `22.12.0` (`.node-version`, `render.yaml`). Check Deploys/Events to confirm new commits arrive.
-- MongoDB Atlas M0 has no cloud backups. Use `npm run backup` / `scripts/restore-mongo.mjs` and the daily GitHub workflow `.github/workflows/mongo-backup.yml` (see README "Copias de seguridad").
-- Atlas `tlsv1 alert internal error` (alert 80) usually means Render's IP is not in Atlas Network Access. Allow `0.0.0.0/0` or Render's static outbound IPs.
+- MongoDB Atlas M0 has no cloud backups. Use `npm run backup` / `scripts/restore-mongo.mjs` and the daily GitHub workflow `.github/workflows/mongo-backup.yml` (see README "Copias de seguridad"). The workflow also restores each backup into an empty temporary MongoDB to verify it. Local backups prune files older than 30 days by default (`--keep-days`).
+- Atlas `tlsv1 alert internal error` (alert 80) usually means Render's IP is not in Atlas Network Access. Allow Render's static outbound IPs instead of `0.0.0.0/0` when possible (see `docs/security-hardening.md`).
+- Proxy, firewall, database access, 2FA and monitoring steps are in `docs/security-hardening.md`. If Cloudflare is placed in front of Render, set `FIVEK_VERDE_TRUST_PROXY_HOPS=2`.
 - The Android APK serves its bundled web shell locally and calls `/api/...` on Render, so the UI still renders during a Render cold start.
 
 ### Correct a published event
