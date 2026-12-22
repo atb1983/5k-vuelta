@@ -10599,6 +10599,19 @@ function bindField() {
     $('admin-club-form').hidden = false;
   });
   $('admin-club-cancel')?.addEventListener('click', () => { $('admin-club-form').hidden = true; });
+  $('admin-club-autofill')?.addEventListener('click', async () => {
+    const url = $('admin-club-website').value.trim();
+    if (!url) { toast('Introduce primero la URL del sitio.'); return; }
+    try {
+      const data = await fetchJson(`/api/5k-verde/admin/clubs/autofill?url=${encodeURIComponent(url)}`, { credentials: 'same-origin' });
+      if (data?.name && !$('admin-club-name').value.trim()) $('admin-club-name').value = data.name;
+      if (data?.website && !$('admin-club-website').value.trim()) $('admin-club-website').value = data.website;
+      if (data?.logoUrl) $('admin-club-logo').value = data.logoUrl;
+      toast('Campos autocompletados.');
+    } catch (err) {
+      toast(`No se pudo autocompletar: ${err?.message || 'error'}.`);
+    }
+  });
   $('admin-club-save')?.addEventListener('click', async () => {
     const id = $('admin-club-id').value.trim();
     const body = {

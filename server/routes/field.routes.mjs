@@ -992,6 +992,41 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  router.get('/admin/clubs/autofill', requireAdminFieldAuth, adminReadLimit, async (req, res) => {
+    const raw = String(req.query?.url || '').trim();
+    if (!raw) return res.status(400).json({ ok: false, error: 'MISSING_URL' });
+    let url;
+    try { url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { return res.status(400).json({ ok: false, error: 'INVALID_URL' }); }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const r = await fetch(url.toString(), { signal: controller.signal, headers: { 'User-Agent': '5KLaVueltaVerde/1.0' } });
+      if (!r.ok) return res.status(502).json({ ok: false, error: 'FETCH_FAILED' });
+      const html = await r.text();
+      const pick = (re) => { const m = html.match(re); return m ? m[1].trim() : ''; };
+      const name = pick(/<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']+)["']/i)
+        || pick(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:site_name["']/i)
+        || pick(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)
+        || pick(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i)
+        || pick(/<title[^>]*>([^<]+)<\/title>/i);
+      let favicon = pick(/<link[^>]+rel=["'][^"']*icon[^"']*["'][^>]+href=["']([^"']+)["']/i)
+        || pick(/<link[^>]+href=["']([^"']+)["'][^>]+rel=["'][^"']*icon[^"']*["']/i);
+      if (favicon) {
+        try { favicon = new URL(favicon, url).toString(); } catch { favicon = ''; }
+      } else {
+        favicon = new URL('/favicon.ico', url).toString();
+      }
+      let logo = pick(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)
+        || pick(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+      if (logo) { try { logo = new URL(logo, url).toString(); } catch { logo = ''; } }
+      return res.json({ ok: true, name: name.slice(0, 80), website: url.toString(), logoUrl: (logo || favicon || '').slice(0, 500), favicon: favicon.slice(0, 500) });
+    } catch {
+      return res.status(502).json({ ok: false, error: 'FETCH_FAILED' });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
   router.delete('/admin/clubs/:id', requireAdminFieldAuth, adminLimit, async (req, res) => {
     const id = String(req.params.id || '').trim();
     if (!/^[a-fA-F0-9]{24}$/.test(id)) return res.status(400).json({ ok: false, error: 'INVALID_ID' });
