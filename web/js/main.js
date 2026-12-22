@@ -1747,6 +1747,30 @@ async function loadRunner() {
     const idLine = $('runner-id-line');
     const volCount = Number(r.volunteerCount) || 0;
     if (idLine) idLine.textContent = r.runnerId ? `ID ${r.runnerId} · Perfil público /parkrunner/${r.runnerId}/${volCount > 0 ? ` · ${volCount} ${volCount === 1 ? 'voluntariado' : 'voluntariados'}` : ''}` : '';
+    // Render club badge + link if the runner belongs to a club.
+    const clubBadge = $('runner-club-badge');
+    if (clubBadge && r.club) {
+      try {
+        const cdata = await fetchJson('/api/5k-verde/clubs', { credentials: 'same-origin' });
+        const clubs = Array.isArray(cdata?.clubs) ? cdata.clubs : [];
+        const clubVal = String(r.club || '').trim();
+        const clubObj = clubs.find((c) => String(c.name || '').toLowerCase() === clubVal.toLowerCase())
+          || clubs.find((c) => String(c.name || '').toLowerCase().includes(clubVal.toLowerCase()) && clubVal.length >= 3);
+        if (clubObj) {
+          const slug = clubObj.slug || clubObj.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+          const inner = clubObj.logoUrl
+            ? `<img src="${esc(clubObj.logoUrl)}" alt="" class="vk-club-public-logo">`
+            : `<div class="vk-club-public-badge">${esc((clubObj.name || '?').slice(0,2).toUpperCase())}</div>`;
+          clubBadge.hidden = false;
+          clubBadge.innerHTML = `<a class="vk-profile-club-link" href="/club/${encodeURIComponent(slug)}/">${inner}<span>${esc(clubObj.name)}</span></a>`;
+        } else {
+          clubBadge.hidden = true;
+          clubBadge.innerHTML = '';
+        }
+      } catch {
+        clubBadge.hidden = true;
+      }
+    }
     const msHost = $('runner-milestones');
     if (msHost) {
       const msHtml = `${r.milestone ? milestoneBadge(r.milestone, { className: 'vk-milestone--lg' }) : ''}${r.volunteerMilestone ? milestoneBadge(r.volunteerMilestone, { className: 'vk-milestone--lg', type: 'volunteer' }) : ''}`;
