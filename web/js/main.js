@@ -3264,6 +3264,10 @@ async function loadProfile() {
       let clubVal = u.club || '';
       const match = clubs.find((c) => String(c.name || '').toLowerCase() === String(clubVal).trim().toLowerCase());
       if (match) clubVal = match.name;
+      else {
+        const fuzzy = clubs.find((c) => String(c.name || '').toLowerCase().includes(String(u.club || '').trim().toLowerCase()) && String(u.club || '').trim().length >= 3);
+        if (fuzzy) clubVal = fuzzy.name;
+      }
       set('profile-club', clubVal);
       const updateClubHelp = () => {
         const help = $('profile-club-help'); if (!help) return;
@@ -3290,7 +3294,7 @@ async function loadProfile() {
       // Render club badge + link in profile head.
       const badgeHost = $('profile-club-badge');
       if (badgeHost) {
-        const clubObj = match || clubs.find((c) => String(c.name || '').toLowerCase() === String(clubVal).trim().toLowerCase());
+        const clubObj = match || clubs.find((c) => String(c.name || '').toLowerCase() === String(clubVal).trim().toLowerCase()) || clubs.find((c) => String(c.name || '').toLowerCase().includes(String(clubVal).trim().toLowerCase()) && String(clubVal).trim().length >= 3);
         if (clubVal && clubObj) {
           const slug = clubObj.slug || clubObj.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
           const inner = clubObj.logoUrl
