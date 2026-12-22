@@ -189,9 +189,11 @@ export function createPageRoutes(_deps = {}) {
       if (description) tags.push(`<meta name="twitter:description" content="${escapeAttr(description)}">`);
     }
     html = html.replace(/<\/head>/i, `${tags.join('\n  ')}\n</head>`);
-    // Inject club data so the page renders without a client-side fetch.
-    const payload = club ? JSON.stringify(club).replace(/</g, '\u003c') : 'null';
-    html = html.replace('</body>', `<script>window.__CLUB_DATA__ = ${payload};</script>\n</body>`);
+    // Inject club data as a meta tag (CSP-friendly, no inline script).
+    if (club) {
+      const meta = `<meta name="club-data" content="${escapeAttr(JSON.stringify(club))}">`;
+      html = html.replace('</head>', `${meta}\n</head>`);
+    }
     res.type('html').send(html);
   };
   router.get('/club/:slug', clubPage);

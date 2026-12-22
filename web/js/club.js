@@ -6,9 +6,11 @@
   const timer = setTimeout(() => { if (host.textContent.includes('Cargando')) host.innerHTML = '<p class="vk-help">Tiempo de espera agotado.</p>'; }, 8000);
   try {
     let c = null;
-    if (window.__CLUB_DATA__) {
-      c = window.__CLUB_DATA__;
-    } else {
+    const metaEl = document.querySelector('meta[name="club-data"]');
+    if (metaEl && metaEl.content) {
+      try { c = JSON.parse(metaEl.content); } catch { c = null; }
+    }
+    if (!c) {
       const res = await fetch(`/api/5k-verde/clubs/${encodeURIComponent(slug)}`, { credentials: 'same-origin', cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
       clearTimeout(timer);
