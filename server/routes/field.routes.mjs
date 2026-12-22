@@ -1019,7 +1019,9 @@ export function createFieldRoutes(deps = {}) {
       let logo = pick(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)
         || pick(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
       if (logo) { try { logo = new URL(logo, url).toString(); } catch { logo = ''; } }
-      return res.json({ ok: true, name: name.slice(0, 80), website: url.toString(), logoUrl: (logo || favicon || '').slice(0, 500), favicon: favicon.slice(0, 500) });
+      const stravaMatch = html.match(/https?:\/\/[^"'\s<>]*strava\.com[^"'\s<>]*/i);
+      const stravaUrl = stravaMatch ? stravaMatch[0].replace(/[)>,.;]+$/, '') : '';
+      return res.json({ ok: true, name: name.slice(0, 80), website: url.toString(), logoUrl: (logo || favicon || '').slice(0, 500), favicon: favicon.slice(0, 500), stravaUrl: stravaUrl.slice(0, 254) });
     } catch {
       return res.status(502).json({ ok: false, error: 'FETCH_FAILED' });
     } finally {

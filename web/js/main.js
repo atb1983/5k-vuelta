@@ -10607,6 +10607,7 @@ function bindField() {
       if (data?.name && !$('admin-club-name').value.trim()) $('admin-club-name').value = data.name;
       if (data?.website && !$('admin-club-website').value.trim()) $('admin-club-website').value = data.website;
       if (data?.logoUrl) $('admin-club-logo').value = data.logoUrl;
+      if (data?.stravaUrl && !$('admin-club-strava').value.trim()) $('admin-club-strava').value = data.stravaUrl;
       toast('Campos autocompletados.');
     } catch (err) {
       toast(`No se pudo autocompletar: ${err?.message || 'error'}.`);
@@ -10625,7 +10626,7 @@ function bindField() {
       active: $('admin-club-active').checked,
     };
     try {
-      const csrf = await getCsrf();
+      const csrf = await getCsrf(true);
       const res = await fetch(id ? `/api/5k-verde/admin/clubs/${encodeURIComponent(id)}` : '/api/5k-verde/admin/clubs', {
         method: id ? 'PUT' : 'POST',
         credentials: 'same-origin',
