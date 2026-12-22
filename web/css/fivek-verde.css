@@ -6013,5 +6013,5 @@ body.vk-loaded::after {
 .vk-club-filters-wrap > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: .35rem; padding: .4rem .7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: .85rem; }
 .vk-club-filters-wrap > summary::-webkit-details-marker { display: none; }
 .vk-club-filters-wrap[open] > summary { background: var(--surface-soft); }
-.vk-club-filters { position: absolute; top: calc(100% + .4rem); left: 0; z-index: 20; display: flex; gap: .5rem; flex-wrap: wrap; padding: .6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgba(0,0,0,.12); min-width: 260px; }
+.vk-club-filters { position: absolute; top: calc(100% + .4rem); right: 0; left: auto; z-index: 20; display: flex; gap: .5rem; flex-wrap: wrap; padding: .6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgba(0,0,0,.12); min-width: 260px; max-width: calc(100vw - 2rem); }
 .vk-club-filters select { padding: .4rem .55rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); min-width: 0; }
