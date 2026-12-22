@@ -48,9 +48,13 @@ function isPrivatePath(pathname) {
 }
 
 function readHtml(file) {
-  if (htmlCache.has(file)) return htmlCache.get(file);
-  const html = fs.readFileSync(path.join(webDir, file), 'utf8');
-  htmlCache.set(file, html);
+  const full = path.join(webDir, file);
+  let mtimeMs = 0;
+  try { mtimeMs = fs.statSync(full).mtimeMs; } catch { /* fall through to read error */ }
+  const cached = htmlCache.get(file);
+  if (cached && cached.mtimeMs === mtimeMs) return cached.html;
+  const html = fs.readFileSync(full, 'utf8');
+  htmlCache.set(file, { mtimeMs, html });
   return html;
 }
 
