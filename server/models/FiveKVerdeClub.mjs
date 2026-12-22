@@ -3,10 +3,13 @@ import { getFiveKConnection } from '../db.mjs';
 
 const schema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 80, unique: true },
-  type: { type: String, enum: ['aficionados', 'atletismo', 'otro'], default: 'aficionados' },
+  slug: { type: String, trim: true, maxlength: 90, unique: true, sparse: true },
+  type: { type: String, enum: ['running', 'athletics', 'trail', 'other'], default: 'running' },
   location: { type: String, default: '', trim: true, maxlength: 120 },
   website: { type: String, default: '', trim: true, maxlength: 254 },
+  stravaUrl: { type: String, default: '', trim: true, maxlength: 254 },
   logoUrl: { type: String, default: '', trim: true, maxlength: 500 },
+  active: { type: Boolean, default: true },
 }, { timestamps: true });
 
 

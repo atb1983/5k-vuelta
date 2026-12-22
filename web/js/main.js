@@ -10583,10 +10583,13 @@ function bindField() {
   $('admin-club-add')?.addEventListener('click', () => {
     $('admin-club-id').value = '';
     $('admin-club-name').value = '';
-    $('admin-club-type').value = 'aficionados';
+    $('admin-club-slug').value = '';
+    $('admin-club-type').value = 'running';
     $('admin-club-location').value = '';
     $('admin-club-website').value = '';
+    $('admin-club-strava').value = '';
     $('admin-club-logo').value = '';
+    $('admin-club-active').checked = true;
     $('admin-club-form').hidden = false;
   });
   $('admin-club-cancel')?.addEventListener('click', () => { $('admin-club-form').hidden = true; });
@@ -10594,10 +10597,13 @@ function bindField() {
     const id = $('admin-club-id').value.trim();
     const body = {
       name: $('admin-club-name').value.trim(),
+      slug: $('admin-club-slug').value.trim(),
       type: $('admin-club-type').value,
       location: $('admin-club-location').value.trim(),
       website: $('admin-club-website').value.trim(),
+      stravaUrl: $('admin-club-strava').value.trim(),
       logoUrl: $('admin-club-logo').value.trim(),
+      active: $('admin-club-active').checked,
     };
     try {
       const res = await fetch(id ? `/api/5k-verde/admin/clubs/${encodeURIComponent(id)}` : '/api/5k-verde/admin/clubs', {
@@ -14089,7 +14095,8 @@ async function loadAdminClubs() {
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     const clubs = Array.isArray(data.clubs) ? data.clubs : [];
     if (!clubs.length) { host.innerHTML = '<p class="vk-help">No hay clubs.</p>'; return; }
-    host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Nombre</th><th>Tipo</th><th>Ubicación</th><th>Web</th><th></th></tr></thead><tbody>${clubs.map((c) => `<tr><td data-label="Nombre">${esc(c.name)}</td><td data-label="Tipo">${esc(c.type)}</td><td data-label="Ubicación">${esc(c.location || '—')}</td><td data-label="Web">${c.website ? `<a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer">${esc(c.website)}</a>` : '—'}</td><td><button class="vk-btn vk-btn--sm" type="button" data-club-edit="${esc(c.id)}">Editar</button></td></tr>`).join('')}</tbody></table></div>`;
+    const typeLabel = { running: 'Running', athletics: 'Atletismo', trail: 'Trail', other: 'Otro' };
+    host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Nombre</th><th>Tipo</th><th>Ubicación</th><th>Web</th><th>Strava</th><th>Activo</th><th></th></tr></thead><tbody>${clubs.map((c) => `<tr><td data-label="Nombre">${esc(c.name)}</td><td data-label="Tipo">${esc(typeLabel[c.type] || c.type)}</td><td data-label="Ubicación">${esc(c.location || '—')}</td><td data-label="Web">${c.website ? `<a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer">web</a>` : '—'}</td><td data-label="Strava">${c.stravaUrl ? `<a href="${esc(c.stravaUrl)}" target="_blank" rel="noopener noreferrer">strava</a>` : '—'}</td><td data-label="Activo">${c.active ? '✓' : '—'}</td><td><button class="vk-btn vk-btn--sm" type="button" data-club-edit="${esc(c.id)}">Editar</button></td></tr>`).join('')}</tbody></table></div>`;
     host.querySelectorAll('[data-club-edit]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-club-edit');
@@ -14097,10 +14104,13 @@ async function loadAdminClubs() {
         if (!club) return;
         $('admin-club-id').value = club.id;
         $('admin-club-name').value = club.name || '';
-        $('admin-club-type').value = club.type || 'aficionados';
+        $('admin-club-slug').value = club.slug || '';
+        $('admin-club-type').value = club.type || 'running';
         $('admin-club-location').value = club.location || '';
         $('admin-club-website').value = club.website || '';
+        $('admin-club-strava').value = club.stravaUrl || '';
         $('admin-club-logo').value = club.logoUrl || '';
+        $('admin-club-active').checked = club.active !== false;
         $('admin-club-form').hidden = false;
       });
     });

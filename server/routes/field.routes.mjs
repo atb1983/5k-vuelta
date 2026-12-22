@@ -945,10 +945,10 @@ export function createFieldRoutes(deps = {}) {
       const merged = [...clubs];
       for (const uc of userClubs) {
         const n = String(uc || '').trim();
-        if (n && !names.has(n)) { names.add(n); merged.push({ _id: null, name: n, type: 'otro', location: '', website: '', logoUrl: '' }); }
+        if (n && !names.has(n)) { names.add(n); merged.push({ _id: null, name: n, type: 'other', location: '', website: '', logoUrl: '', active: true }); }
       }
       res.set('Cache-Control', 'no-store');
-      return res.json({ ok: true, clubs: merged.map((c) => ({ id: c._id ? String(c._id) : '', name: c.name, type: c.type, location: c.location, website: c.website, logoUrl: c.logoUrl })) });
+      return res.json({ ok: true, clubs: merged.map((c) => ({ id: c._id ? String(c._id) : '', name: c.name, slug: c.slug || '', type: c.type, location: c.location, website: c.website, stravaUrl: c.stravaUrl || '', logoUrl: c.logoUrl, active: c.active !== false })) });
     } catch {
       return res.status(500).json({ ok: false, error: 'CLUBS_FAILED' });
     }
@@ -958,7 +958,7 @@ export function createFieldRoutes(deps = {}) {
     try {
       const clubs = await clubsRepo.list();
       res.set('Cache-Control', 'no-store');
-      return res.json({ ok: true, clubs: clubs.map((c) => ({ id: String(c._id), name: c.name, type: c.type, location: c.location, website: c.website, logoUrl: c.logoUrl, createdAt: c.createdAt })) });
+      return res.json({ ok: true, clubs: clubs.map((c) => ({ id: String(c._id), name: c.name, slug: c.slug || '', type: c.type, location: c.location, website: c.website, stravaUrl: c.stravaUrl || '', logoUrl: c.logoUrl, active: c.active !== false, createdAt: c.createdAt })) });
     } catch {
       return res.status(500).json({ ok: false, error: 'CLUBS_FAILED' });
     }
