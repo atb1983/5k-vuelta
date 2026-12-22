@@ -13584,7 +13584,9 @@ async function loadPersonalHome() {
     const latest = data.latest;
     const runs = Number(r.totalRuns) || 0;
     const locs = Number(r.totalLocations) || 0;
-    const badgesHtml = `${latest.isEventPB ? '<span class="vk-badge vk-badge--pb">Mejor en recorrido</span>' : ''}${latest.isPB ? '<span class="vk-badge vk-badge--pb vk-badge--pbm">Mejor marca</span>' : ''}${latest.isFirstTimer ? '<span class="vk-badge vk-badge--first">Primera vez</span>' : ''}`;
+    const badgesHtml = latest
+      ? `${latest.isEventPB ? '<span class="vk-badge vk-badge--pb">Mejor en recorrido</span>' : ''}${latest.isPB ? '<span class="vk-badge vk-badge--pb vk-badge--pbm">Mejor marca</span>' : ''}${latest.isFirstTimer ? '<span class="vk-badge vk-badge--first">Primera vez</span>' : ''}`
+      : '';
     const latestHref = latest ? `/events/${encodeURIComponent(latest.editionNumber)}` : '';
     const latestHtml = latest ? `<a class="vk-latest-card" href="${latestHref}">
         <div class="vk-latest-head">
