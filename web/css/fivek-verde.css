@@ -6047,3 +6047,6 @@ body.vk-loaded::after {
 .vk-vol-role { margin-left: auto; color: var(--muted); font-weight: 600; }
 
 .vk-profile-head-actions .vk-profile-club-badge { flex-basis: 100%; }
+
+.vk-club-cell { display: inline-flex; align-items: center; gap: .35rem; text-decoration: none; color: var(--brand); }
+.vk-club-cell-logo { width: 18px; height: 18px; object-fit: contain; border-radius: 4px; vertical-align: middle; }

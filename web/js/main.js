@@ -1527,6 +1527,36 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   window.location.href = '/challenges';
 });
+let _clubsCache = null;
+let _clubsCachePromise = null;
+function loadClubsCache() {
+  if (_clubsCache) return Promise.resolve(_clubsCache);
+  if (_clubsCachePromise) return _clubsCachePromise;
+  _clubsCachePromise = (async () => {
+    try {
+      const data = await fetchJson('/api/5k-verde/clubs');
+      _clubsCache = Array.isArray(data?.clubs) ? data.clubs : [];
+    } catch {
+      _clubsCache = [];
+    }
+    return _clubsCache;
+  })();
+  return _clubsCachePromise;
+}
+function clubCellHtml(name) {
+  const n = String(name || '').trim();
+  if (!n || n === '—') return esc(n || '—');
+  const clubs = _clubsCache || [];
+  const c = clubs.find((x) => String(x.name || '').toLowerCase() === n.toLowerCase())
+    || clubs.find((x) => String(x.name || '').toLowerCase().includes(n.toLowerCase()) && n.length >= 3);
+  if (c && c.active !== false) {
+    const slug = c.slug || String(c.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const logo = c.logoUrl ? `<img src="${esc(c.logoUrl)}" alt="" class="vk-club-cell-logo">` : '';
+    return `<a href="/club/${encodeURIComponent(slug)}/" class="vk-club-cell">${logo}<span>${esc(c.name)}</span></a>`;
+  }
+  return esc(n);
+}
+
 function renderEventRows(tbody) {
   if (!tbody) return;
   const query = $('results-search')?.value || '';
@@ -1541,7 +1571,7 @@ function renderEventRows(tbody) {
     const genderLabel = genderLabels[f.gender] || f.gender || '';
     const gender = genderLabel ? `${esc(genderLabel)}${f.genderPosition ? ` (${f.genderPosition}/${f.genderTotal || '?'})` : ''}` : '—';
     const age = f.ageGroup ? `${esc(formatAgeGroup(f.ageGroup))}${f.ageGrade ? ` · ${Number(f.ageGrade).toFixed(2)}%` : ''}` : (f.ageGrade ? `${Number(f.ageGrade).toFixed(2)}%` : '—');
-    return `<tr><td>${f.position}</td><td>${name}${milestone}<div class="vk-sub">${totalRuns} ${totalRuns === 1 ? 'quedada' : 'quedadas'}</div></td><td>${gender}</td><td>${age}</td><td>${esc(f.club || '—')}</td><td>${fmtTime(f.timeSeconds)}${timeBadges}</td></tr>`;
+    return `<tr><td>${f.position}</td><td>${name}${milestone}<div class="vk-sub">${totalRuns} ${totalRuns === 1 ? 'quedada' : 'quedadas'}</div></td><td>${gender}</td><td>${age}</td><td>${clubCellHtml(f.club)}</td><td>${fmtTime(f.timeSeconds)}${timeBadges}</td></tr>`;
   }).join('') : '<tr><td colspan="6">No hay resultados.</td></tr>';
   syncResultsSortHeaders();
 }
@@ -1697,7 +1727,7 @@ async function loadEventDetail() {
     renderEventStats(ev, _eventFinishers);
     renderEventVolunteers(ev.volunteers);
     void renderEventStatusBanner(ev);
-    renderEventRows(tbody);
+    loadClubsCache().then(() => renderEventRows(tbody));
   } catch {
     if (seq !== _eventDetailSeq || !tbody.isConnected) return;
     title.textContent = 'Quedada no encontrada';
@@ -7168,7 +7198,7 @@ function buildEventResultsPrintHtml(ev, finishers = []) {
     const age = f.ageGroup ? `${formatAgeGroup(f.ageGroup)}${f.ageGrade ? ` · ${Number(f.ageGrade).toFixed(2)}%` : ''}` : (f.ageGrade ? `${Number(f.ageGrade).toFixed(2)}%` : '—');
     const badges = [f.isPB ? 'Mejor marca' : '', f.isFirstTimer ? 'Primera vez' : ''].filter(Boolean);
     const time = fmtTime(Number(f.timeSeconds) || 0);
-    return `<tr><td>${esc(f.position ?? '')}</td><td><span class="runner-name">${esc(name)}</span>${subParts.length ? `<span class="runner-sub">${esc(subParts.join(' · '))}</span>` : ''}</td><td>${esc(gender)}</td><td>${esc(age)}</td><td>${esc(f.club || '—')}</td><td><span class="time">${esc(time)}</span>${badges.length ? `<span class="runner-sub">${esc(badges.join(' · '))}</span>` : ''}</td></tr>`;
+    return `<tr><td>${esc(f.position ?? '')}</td><td><span class="runner-name">${esc(name)}</span>${subParts.length ? `<span class="runner-sub">${esc(subParts.join(' · '))}</span>` : ''}</td><td>${esc(gender)}</td><td>${esc(age)}</td><td>${clubCellHtml(f.club)}</td><td><span class="time">${esc(time)}</span>${badges.length ? `<span class="runner-sub">${esc(badges.join(' · '))}</span>` : ''}</td></tr>`;
   }).join('') || '<tr><td colspan="6">Sin resultados.</td></tr>';
   const volRows = vols.length ? vols.map((v) => {
     const id = String(v.runnerId || '').trim();
