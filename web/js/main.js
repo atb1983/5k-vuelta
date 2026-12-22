@@ -4476,7 +4476,7 @@ function renderEventStatusDatePicker(entries, selectedDate) {
     const volCount = Number(info.volunteers) || 0;
     const going = Number(info.participants) || 0;
     const completed = !!info.completed;
-    const meta = `${completed ? '<span class="vk-date-pill is-done">Realizada</span>' : ''}${statusPill(info.status)}<span class="vk-date-pill ${volCount ? 'is-ok' : ''}">${volCount} vol.</span><span class="vk-date-pill">${going} apuntados</span>`;
+    const meta = `${completed ? '<span class="vk-date-pill is-done">Realizada</span>' : ''}${statusPill(info.status)}<span class="vk-date-pill ${volCount ? 'is-ok' : ''}">${volCount} vol.</span><span class="vk-date-pill">${going} corredores</span>`;
     return `<button type="button" class="vk-date-pick ${isSelected ? 'is-selected' : ''} ${statusClass(info.status)} ${completed ? 'is-done is-blocked' : ''}" data-event-pick-date="${esc(date)}" ${completed ? 'disabled' : ''} title="${completed ? 'Esta quedada ya se ha realizado' : ''}">
       <span class="vk-date-pick-main"><span class="vk-date-pick-date">${esc(fmtDateWithWeekday(date))}</span></span>
       <span class="vk-date-pick-meta">${meta}</span>
