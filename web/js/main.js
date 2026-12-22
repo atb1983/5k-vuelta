@@ -3,7 +3,7 @@ import { qrSvgDataUrl, qrPngDataUrl } from './qr.js';
 import { geojsonToLatLngs, parseGpxTrack, decodePolyline, cumulativeDistances, pointAtDistance, haversineMeters } from './course-track.js';
 import { buildSimulatedFinishers, SIMULATED_FINISHER_COUNT, SIMULATED_RUNNER_RANGE } from './simulate-event.js';
 import { parseTimeInput, arrivalSplitSeconds, linkArrivalToRunner } from './field-timing.js';
-export const WEB_VERSION = '1.4.0';
+export const WEB_VERSION = '1.4.1';
 const _nativeAppInfo = (typeof window !== 'undefined' && window.__FIVEK_APP_INFO__ && typeof window.__FIVEK_APP_INFO__ === 'object') ? window.__FIVEK_APP_INFO__ : null;
 // Native Android shell injects its real APK version; browsers use the web build version.
 export const APP_VERSION = String(_nativeAppInfo?.version || WEB_VERSION);
@@ -1275,9 +1275,85 @@ async function showHomeEventCancelledBanner(slug) {
   }
 }
 
+const DISMISSED_NOTICE_KEYS_KEY = 'vk_dismissed_notice_keys';
+function readDismissedNotices() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(DISMISSED_NOTICE_KEYS_KEY) || '[]');
+    return new Set(Array.isArray(arr) ? arr.filter((x) => typeof x === 'string' && x) : []);
+  } catch { return new Set(); }
+}
+function writeDismissedNotices(set) {
+  const arr = [...set].slice(-400);
+  try { localStorage.setItem(DISMISSED_NOTICE_KEYS_KEY, JSON.stringify(arr)); } catch {}
+  return arr;
+}
+function isNoticeDismissed(key) {
+  if (!key) return false;
+  return readDismissedNotices().has(key);
+}
+async function dismissNotice(key, opts = {}) {
+  if (!key) return;
+  const set = readDismissedNotices();
+  set.add(key);
+  const arr = writeDismissedNotices(set);
+  if (opts.legacyLocalStorageKey && opts.legacyValue !== undefined) {
+    try { localStorage.setItem(opts.legacyLocalStorageKey, opts.legacyValue); } catch {}
+  }
+  if (opts.legacyLocalStorageArrayKey) {
+    try {
+      const cur = JSON.parse(localStorage.getItem(opts.legacyLocalStorageArrayKey) || '[]');
+      const legacyKey = opts.legacyArrayValue ?? key;
+      if (!cur.includes(legacyKey)) cur.push(legacyKey);
+      localStorage.setItem(opts.legacyLocalStorageArrayKey, JSON.stringify(cur));
+    } catch {}
+  }
+  if (currentUser) {
+    try {
+      const res = await fetch('/api/5k-verde/me', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dismissedNoticeKeys: arr }) });
+      if (res?.ok) {
+        const data = await res.json().catch(() => null);
+        if (Array.isArray(data?.user?.dismissedNoticeKeys)) currentUser.dismissedNoticeKeys = data.user.dismissedNoticeKeys;
+        else currentUser.dismissedNoticeKeys = arr;
+      }
+    } catch {}
+  }
+}
+function mergeDismissedNoticesFromUser(user) {
+  const serverKeys = Array.isArray(user?.dismissedNoticeKeys) ? user.dismissedNoticeKeys.filter((x) => typeof x === 'string' && x) : [];
+  const set = readDismissedNotices();
+  let changedLocal = false;
+  for (const k of serverKeys) { if (!set.has(k)) { set.add(k); changedLocal = true; } }
+  if (changedLocal) writeDismissedNotices(set);
+  // One-way sync up: if this device has local dismissals not on server, persist them.
+  const localKeys = [...set];
+  const missingOnServer = localKeys.filter((k) => !serverKeys.includes(k));
+  if (missingOnServer.length && currentUser) {
+    const merged = [...new Set([...serverKeys, ...localKeys])].slice(-400);
+    try {
+      void fetch('/api/5k-verde/me', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dismissedNoticeKeys: merged }) })
+        .then(async (res) => {
+          if (!res?.ok) return;
+          const data = await res.json().catch(() => null);
+          if (Array.isArray(data?.user?.dismissedNoticeKeys)) currentUser.dismissedNoticeKeys = data.user.dismissedNoticeKeys;
+          else currentUser.dismissedNoticeKeys = merged;
+        }).catch(() => {});
+    } catch {}
+  }
+}
+
 const HOME_STATUS_DISMISS_KEY = 'vk_home_status_dismissed';
-function readHomeStatusDismissed() { try { return new Set(JSON.parse(localStorage.getItem(HOME_STATUS_DISMISS_KEY) || '[]')); } catch { return new Set(); } }
-function writeHomeStatusDismissed(set) { try { localStorage.setItem(HOME_STATUS_DISMISS_KEY, JSON.stringify([...set])); } catch {} }
+function readHomeStatusDismissed() {
+  const set = readDismissedNotices();
+  try {
+    const legacy = JSON.parse(localStorage.getItem(HOME_STATUS_DISMISS_KEY) || '[]');
+    if (Array.isArray(legacy)) legacy.forEach((k) => { if (typeof k === 'string' && k) set.add(k); });
+  } catch {}
+  return set;
+}
+function writeHomeStatusDismissed(set) {
+  writeDismissedNotices(set);
+  try { localStorage.setItem(HOME_STATUS_DISMISS_KEY, JSON.stringify([...set])); } catch {}
+}
 
 document.addEventListener('click', (e) => {
   const btn = e.target && e.target.closest ? e.target.closest('.vk-home-status-dismiss') : null;
@@ -1287,6 +1363,7 @@ document.addEventListener('click', (e) => {
   const set = readHomeStatusDismissed();
   set.add(key);
   writeHomeStatusDismissed(set);
+  void dismissNotice(key);
   const banner = document.getElementById('home-status');
   if (banner) { banner.hidden = true; banner.innerHTML = ''; }
 });
@@ -1297,6 +1374,7 @@ document.addEventListener('click', (e) => {
   const d = btn.getAttribute('data-next-event-date');
   if (!d) return;
   try { localStorage.setItem('vk_next_event_dismissed', d); } catch {}
+  void dismissNotice(`next_event:${d}`);
   const sec = document.getElementById('next-event');
   if (sec) { sec.hidden = true; sec.innerHTML = ''; }
 });
@@ -1353,7 +1431,7 @@ async function loadHome() {
       if (heroLink) heroLink.href = `${courseBase(slug)}/`;
       const evDate = ev ? String(ev.date).slice(0, 10) : '';
       const dismissedDate = (localStorage.getItem('vk_next_event_dismissed') || '').trim();
-      const isDismissed = Boolean(evDate && dismissedDate === evDate);
+      const isDismissed = Boolean(evDate && (dismissedDate === evDate || isNoticeDismissed(`next_event:${evDate}`)));
       nextEl.hidden = !ev || isDismissed;
       if (ev && !isDismissed) {
         nextEl.innerHTML = `<h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1"/><path d="M17 6h3a2 2 0 0 1-2 4h-1"/></svg></span><a href="${courseResultsBase(evSlug)}/${evDate}/">Última edición</a></h2><div class="vk-next-event-body"><p class="vk-help">Edición #${ev.editionNumber} · ${esc(evCourseName)} · ${fmtDate(ev.date)} · ${ev.finishersCount} llegadas · <a href="${courseResultsBase(evSlug)}/${evDate}/">Ver resultados</a></p><button type="button" class="vk-btn vk-btn--sm vk-next-event-dismiss" data-next-event-date="${esc(evDate)}" aria-label="Cerrar">Entendido</button></div>`;
@@ -2854,6 +2932,7 @@ function fetchCurrentUser() {
   if (!mePromise) {
     mePromise = fetchJson('/api/5k-verde/me', { credentials: 'same-origin' }).then((data) => {
       currentUser = data?.user || null;
+      try { mergeDismissedNoticesFromUser(currentUser); } catch {}
       // Session identity can arrive after draft render; refresh field volunteer list so "Tú" appears.
       try { if (document.getElementById('publish-volunteers-list')) renderPublishVolunteers(); } catch {}
       return data;
@@ -2870,7 +2949,7 @@ async function logoutAccount() {
 
 const AUTH_NAV_HREFS = ['/challenges', '/qr', '/barcode'];
 function applyAuthUi(authed) {
-  if (authed && currentUser) saveUiAuthSnapshot(currentUser);
+  if (authed && currentUser) { try { mergeDismissedNoticesFromUser(currentUser); } catch {} saveUiAuthSnapshot(currentUser); }
   else if (!authed) saveUiAuthSnapshot(null);
   document.documentElement.dataset.auth = authed ? 'user' : 'guest';
   document.querySelectorAll('.vk-nav a').forEach((a) => {
@@ -2987,7 +3066,8 @@ function renderProfileBanner() {
   if (!missing.length) return;
   let dismissed = '';
   try { dismissed = localStorage.getItem(PROFILE_BANNER_DISMISS_KEY) || ''; } catch {}
-  if (dismissed && dismissed === String(currentUser.runnerId || '')) return;
+  const runnerId = String(currentUser.runnerId || '');
+  if ((dismissed && dismissed === runnerId) || (runnerId && isNoticeDismissed(`profile_banner:${runnerId}`))) return;
   const el = document.createElement('section');
   el.id = 'profile-complete-banner';
   el.className = 'vk-card vk-profile-banner';
@@ -3000,7 +3080,9 @@ function renderProfileBanner() {
       <button type="button" class="vk-btn vk-profile-banner-close" aria-label="Cerrar aviso" title="Cerrar aviso"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>`;
   el.querySelector('.vk-profile-banner-close')?.addEventListener('click', () => {
-    try { localStorage.setItem(PROFILE_BANNER_DISMISS_KEY, String(currentUser?.runnerId || '')); } catch {}
+    const rid = String(currentUser?.runnerId || '');
+    try { localStorage.setItem(PROFILE_BANNER_DISMISS_KEY, rid); } catch {}
+    if (rid) void dismissNotice(`profile_banner:${rid}`);
     el.remove();
   });
   main.prepend(el);
@@ -3067,9 +3149,11 @@ function renderVolunteerRequestAnswerBanner(requests) {
   const isAdminPage = Boolean(document.getElementById('field-tools') || location.pathname.replace(/\/+$/, '') === '/admin');
   let dismissed = [];
   try { dismissed = JSON.parse(localStorage.getItem(VOLUNTEER_REQUEST_ANSWER_DISMISS_KEY) || '[]'); } catch { dismissed = []; }
+  const dismissedSet = readDismissedNotices();
   const pendingToShow = answered.filter((r) => {
     const key = `${r.id}:${r.status}`;
-    return !dismissed.includes(key) && !dismissed.includes(String(r.id));
+    return !dismissed.includes(key) && !dismissed.includes(String(r.id))
+      && !dismissedSet.has(`vol_req:${key}`) && !dismissedSet.has(`vol_req:${String(r.id)}`);
   });
   if (!pendingToShow.length) {
     if (!isAdminPage) removeRequestStatusHubGroup('volunteer');
@@ -3111,6 +3195,7 @@ function renderVolunteerRequestAnswerBanner(requests) {
           if (!cur.includes(key)) cur.push(key);
           localStorage.setItem(VOLUNTEER_REQUEST_ANSWER_DISMISS_KEY, JSON.stringify(cur));
         } catch {}
+        void dismissNotice(`vol_req:${id}:${status}`);
         const item = btn.closest('.vk-volunteer-answer-item');
         if (item) item.remove();
         if (!scope.querySelector('.vk-volunteer-answer-item')) onEmpty();
@@ -3144,10 +3229,12 @@ function renderClubVerifyAnswerBanner(requests) {
   const visibleRequests = (Array.isArray(requests) ? requests : []).filter((r) => statuses.includes(String(r?.status || 'pending')));
   let dismissed = [];
   try { dismissed = JSON.parse(localStorage.getItem(CLUB_VERIFY_ANSWER_DISMISS_KEY) || '[]'); } catch { dismissed = []; }
+  const dismissedSet = readDismissedNotices();
   const pendingToShow = visibleRequests.filter((r) => {
     const status = String(r.status || 'pending');
     const key = `${r.id}:${status}`;
-    return !dismissed.includes(key) && !(status !== 'pending' && dismissed.includes(String(r.id)));
+    return !dismissed.includes(key) && !(status !== 'pending' && dismissed.includes(String(r.id)))
+      && !dismissedSet.has(`club_req:${key}`) && !(status !== 'pending' && dismissedSet.has(`club_req:${String(r.id)}`));
   });
   if (!pendingToShow.length) { removeRequestStatusHubGroup('clubs'); return; }
   const items = pendingToShow.map((r) => {
@@ -3191,6 +3278,7 @@ function renderClubVerifyAnswerBanner(requests) {
         if (!cur.includes(key)) cur.push(key);
         localStorage.setItem(CLUB_VERIFY_ANSWER_DISMISS_KEY, JSON.stringify(cur));
       } catch {}
+      void dismissNotice(`club_req:${id}:${status}`);
       btn.closest('.vk-club-verify-answer-item')?.remove();
       if (!body.querySelector('.vk-club-verify-answer-item')) {
         group.remove();
@@ -5901,8 +5989,8 @@ function renderDraftDateCurrent(date) {
   el.className = `vk-date-current${isPast ? ' is-warning' : (isToday ? ' is-ok' : '')}`;
   const hint = isPast
     ? 'Está en el pasado. Elige una próxima fecha o pulsa «Otra fecha…».'
-    : (isToday ? 'La quedada es hoy.' : 'Puedes cambiarla abajo.');
-  el.innerHTML = `<span class="vk-date-current-main"><span class="vk-date-current-label">Fecha seleccionada</span><strong>${esc(fmtDateWithWeekday(iso))}</strong></span><span class="vk-date-current-hint">${esc(hint)}</span>`;
+    : (isToday ? 'La quedada es hoy.' : 'Puedes cambiarla arriba.');
+  el.innerHTML = `<span class="vk-date-current-hint">${esc(hint)}</span><span class="vk-date-current-main"><span class="vk-date-current-label">Fecha seleccionada</span><strong>${esc(fmtDateWithWeekday(iso))}</strong></span>`;
 }
 
 let _draftDatePickerReq = 0;
@@ -6086,12 +6174,14 @@ function renderEventSetup(d) {
   const courseOptions = courses.length
     ? `${selectedCourse ? '' : '<option value="">Selecciona recorrido</option>'}${courses.map((c) => `<option value="${esc(c.id)}"${c.id === selectedCourse?.id ? ' selected' : ''}>${esc(c.name)} · ${esc(c.distanceKm)} km</option>`).join('')}`
     : `<option value="">${esc(d.locationName || 'Recorrido actual')}</option>`;
+  const singleCourse = courses.length === 1 ? (selectedCourse || courses[0]) : null;
   host.innerHTML = `
     <div class="vk-form vk-draft-form">
       <div class="vk-form-row vk-form-row--setup">
         <label class="vk-field">
-          <span class="vk-field-label-row">Recorrido <span class="vk-help vk-u-68">Estado: <button type="button" id="draft-course-status-badge" class="vk-badge vk-status--normal vk-u-12" data-status-state="normal" data-status-message="">Activado</button></span></span>
-          <select id="draft-course">${courseOptions}</select>
+          ${singleCourse
+            ? `<span class="vk-field-label-row vk-field-label-row--course"><span class="vk-course-single"><span class="vk-course-single-label">Recorrido</span><strong class="vk-course-single-name">${esc(singleCourse.name)}</strong></span><span class="vk-course-single-status">Estado <button type="button" id="draft-course-status-badge" class="vk-badge vk-status--normal" data-status-state="normal" data-status-message="">Activado</button></span></span><select id="draft-course" hidden aria-hidden="true" tabindex="-1">${courseOptions}</select>`
+            : `<span class="vk-field-label-row">Recorrido <span class="vk-help vk-u-68">Estado: <button type="button" id="draft-course-status-badge" class="vk-badge vk-status--normal vk-u-12" data-status-state="normal" data-status-message="">Activado</button></span></span><select id="draft-course">${courseOptions}</select>`}
         </label>
         <div class="vk-field vk-field--edition" hidden aria-hidden="true">
           <div class="vk-field-head">
@@ -6105,7 +6195,6 @@ function renderEventSetup(d) {
       </div>
 
       <div class="vk-field vk-field--date">
-        <div id="draft-date-current" class="vk-date-current" role="status" aria-live="polite" hidden></div>
         <div id="draft-date-picker" class="vk-date-picker" aria-label="Próximas quedadas"></div>
         <div id="draft-date-manual" class="vk-date-manual" hidden>
           <label class="vk-help vk-u-14" for="draft-date">Otra fecha</label>
@@ -6121,6 +6210,7 @@ function renderEventSetup(d) {
         </div>
         <button class="vk-btn vk-btn--danger-outline" type="button" data-clear-draft ${isDraftCaptureBlocked(d) ? 'hidden' : ''}>${svgIcon('trash')}Borrar borrador</button>
       </div>
+      <div id="draft-date-current" class="vk-date-current" role="status" aria-live="polite" hidden></div>
       <p id="event-setup-msg" class="vk-help" role="status"></p>
     </div>`;
 
@@ -9641,6 +9731,41 @@ function showClientUpdateRequired() {
   retry?.addEventListener('click', () => location.reload());
   try { retry?.focus(); } catch {}
 }
+async function checkClientUpdateSuggestion() {
+  if (!nativeAppPlatform()) return;
+  try {
+    const data = await fetchJson('/api/5k-verde/app-version', { credentials: 'same-origin' }).catch(() => null);
+    const recommended = String(data?.recommendedVersion || '').trim();
+    const info = getAppInfoForSupport();
+    const current = String(info.apkVersion || info.webVersion || WEB_VERSION).trim();
+    if (!recommended || !current) return;
+    if (compareSemver(current, recommended) >= 0) return;
+    const dismissKey = `vk_update_suggest_${recommended}_${current}`;
+    try { if (sessionStorage.getItem(dismissKey) === '1') return; } catch {}
+    if (document.getElementById('vk-update-suggest') || document.getElementById('vk-update-banner')) return;
+    const bar = document.createElement('div');
+    bar.id = 'vk-update-suggest';
+    bar.className = 'vk-update-overlay vk-update-overlay--soft';
+    bar.setAttribute('role', 'dialog');
+    bar.setAttribute('aria-labelledby', 'vk-update-suggest-title');
+    const downloadUrl = String(data?.androidDownloadUrl || 'https://github.com/atb1983/5k-vuelta/releases/latest');
+    bar.innerHTML = `<div class="vk-update-card">
+      <h2 id="vk-update-suggest-title" class="vk-update-title">Hay una nueva versión</h2>
+      <p class="vk-update-text">Tienes la versión ${esc(current)}. Hay una versión nueva (${esc(recommended)}) con mejoras. Te recomendamos actualizar.</p>
+      <div class="vk-update-actions">
+        <a href="${esc(downloadUrl)}" target="_blank" rel="noopener" class="vk-btn vk-btn-primary">Descargar actualización</a>
+        <button type="button" class="vk-btn" data-update-later>Ahora no</button>
+      </div>
+    </div>`;
+    document.body.appendChild(bar);
+    bar.querySelector('[data-update-later]')?.addEventListener('click', () => {
+      try { sessionStorage.setItem(dismissKey, '1'); } catch {}
+      bar.remove();
+    });
+  } catch {}
+}
+void checkClientUpdateSuggestion();
+
 // Avoid double loader on pages that ship their own #vk-page-loader overlay.
 if (document.getElementById('vk-page-loader')) { try { document.body.classList.add('vk-loaded'); } catch {} }
 
@@ -12999,7 +13124,7 @@ function initPlanner() {
       : '';
     const volunteerAssignedActionsHtml = '';
     const detailHtml = viewIso ? `
-      <div class="vk-planner-plan vk-planner-detail${cancelled ? ' is-cancelled' : warning ? ' is-warning' : ''}${pendingVol ? ' vk-planner-detail--pending' : ''}" aria-live="polite">
+      <div class="vk-planner-plan vk-planner-detail${cancelled ? ' is-cancelled' : warning ? ' is-warning' : ''}${pendingVol ? ' vk-planner-detail--pending' : ''}${volunteer ? ' is-volunteer' : ''}" aria-live="polite">
         <div class="vk-planner-detail-head">
           <div class="vk-planner-plan-info">
             <span class="vk-eyebrow${volunteer ? ' is-volunteer' : ''}">${volunteer ? 'Voluntariado' : viewIso === nextIso ? 'Próxima quedada' : 'Día seleccionado'}</span>

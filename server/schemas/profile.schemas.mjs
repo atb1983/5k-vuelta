@@ -11,6 +11,7 @@ export const profileUpdateSchema = z.object({
   club: z.string().trim().max(80).optional(),
   gender: z.enum(['Male', 'Female', 'Other', '']).optional(),
   birthYear: z.number().int().min(1900).max(2100).nullable().optional(),
+  dismissedNoticeKeys: z.array(z.string().trim().min(1).max(160)).max(400).optional(),
 }).strict();
 
 export const passwordChangeSchema = z.object({

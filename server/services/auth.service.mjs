@@ -62,6 +62,7 @@ export function publicUser(u) {
     totalRuns: u.totalRuns || 0,
     pbSeconds: u.pbSeconds ?? null,
     pushNotificationsDisabled: !!u.pushNotificationsDisabled,
+    dismissedNoticeKeys: Array.isArray(u.dismissedNoticeKeys) ? u.dismissedNoticeKeys.slice(-400) : [],
   };
 }
 

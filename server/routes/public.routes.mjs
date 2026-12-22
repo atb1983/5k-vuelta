@@ -22,6 +22,7 @@ import { buildRosterDates } from '../services/volunteer-roster.service.mjs';
 import { FiveKVerdeEventStatus } from '../models/FiveKVerdeEventStatus.mjs';
 import { getFiveKReadyState } from '../db.mjs';
 import { publicApiCache } from '../services/cache.service.mjs';
+import { MIN_CLIENT_VERSION, RECOMMENDED_CLIENT_VERSION } from '../app-version.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const courseConfigPath = path.resolve(__dirname, '../../data/course-config.json');
@@ -249,6 +250,16 @@ export function createPublicRoutes(deps = {}) {
       ok: true,
       service: '5k-verde',
       db: dbStates[getFiveKReadyState()] || 'unknown',
+    });
+  });
+
+  router.get('/app-version', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      ok: true,
+      minVersion: MIN_CLIENT_VERSION,
+      recommendedVersion: RECOMMENDED_CLIENT_VERSION,
+      androidDownloadUrl: 'https://github.com/atb1983/5k-vuelta/releases/latest',
     });
   });
 

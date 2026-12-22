@@ -30,6 +30,7 @@ const schema = new mongoose.Schema({
   bestAgeGrade: { type: Number, default: null },
   volunteerCount: { type: Number, default: 0 },
   pushNotificationsDisabled: { type: Boolean, default: false },
+  dismissedNoticeKeys: { type: [String], default: [] },
   volunteerRoles: { type: [String], default: [] },
   volunteerCourses: { type: [String], default: [] },
   resetPasswordTokenHash: { type: String, default: null, select: false },
