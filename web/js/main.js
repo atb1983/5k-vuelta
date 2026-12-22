@@ -1340,7 +1340,7 @@ async function loadHome() {
       const isDismissed = Boolean(evDate && dismissedDate === evDate);
       nextEl.hidden = !ev || isDismissed;
       if (ev && !isDismissed) {
-        nextEl.innerHTML = `<h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1"/><path d="M17 6h3a2 2 0 0 1-2 4h-1"/></svg></span><a href="${courseResultsBase(evSlug)}/${evDate}/">Última edición</a></h2><p class="vk-help">Edición #${ev.editionNumber} · ${esc(evCourseName)} · ${fmtDate(ev.date)} · ${ev.finishersCount} llegadas · <a href="${courseResultsBase(evSlug)}/${evDate}/">Ver resultados</a> <button type="button" class="vk-btn vk-btn--sm vk-next-event-dismiss" data-next-event-date="${esc(evDate)}" aria-label="Cerrar">Entendido</button></p>`;
+        nextEl.innerHTML = `<h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1"/><path d="M17 6h3a2 2 0 0 1-2 4h-1"/></svg></span><a href="${courseResultsBase(evSlug)}/${evDate}/">Última edición</a></h2><div class="vk-next-event-body"><p class="vk-help">Edición #${ev.editionNumber} · ${esc(evCourseName)} · ${fmtDate(ev.date)} · ${ev.finishersCount} llegadas · <a href="${courseResultsBase(evSlug)}/${evDate}/">Ver resultados</a></p><button type="button" class="vk-btn vk-btn--sm vk-next-event-dismiss" data-next-event-date="${esc(evDate)}" aria-label="Cerrar">Entendido</button></div>`;
       } else {
         nextEl.innerHTML = '';
       }
@@ -2978,7 +2978,7 @@ async function loadWalletActions(wrapId = 'wallet-actions', { fallback = '<p cla
     const isAndroid = platform === 'android' || /Android/i.test(ua);
     const isIOS = platform === 'ios' || /iPhone|iPad|iPod/i.test(ua);
     const appleBtn = data.apple?.available ? `<a class="vk-btn${isIOS ? ' vk-btn-primary' : ''}" href="${esc(data.apple.url)}">Añadir a Apple Wallet</a>` : '';
-    const googleBtn = (data.google?.available && data.google.url) ? `<a class="vk-btn${isAndroid ? ' vk-btn-primary' : ''}" href="${esc(data.google.url)}" target="_blank" rel="noopener noreferrer">Añadir a Google Wallet</a>` : '';
+    const googleBtn = (isAndroid && data.google?.available && data.google.url) ? `<a class="vk-btn vk-btn-primary" href="${esc(data.google.url)}" target="_blank" rel="noopener noreferrer">Añadir a Google Wallet</a>` : '';
     const parts = isAndroid ? [googleBtn, appleBtn] : [appleBtn, googleBtn];
     const html = parts.filter(Boolean).join('');
     wrap.innerHTML = html || fallback;
@@ -2993,12 +2993,25 @@ let _qrWakeLock = null;
 let _qrBrightnessBound = false;
 async function setQrScreenBrightness(on) {
   const cap = window.Capacitor;
-  let plugin = cap?.Plugins?.ScreenBrightness || null;
+  let plugin = cap?.Plugins?.ScreenBrightness || cap?.Plugins?.CapgoBrightness || null;
   try {
-    if (!plugin && cap && typeof cap.registerPlugin === 'function') plugin = cap.registerPlugin('ScreenBrightness');
+    if (!plugin && cap && typeof cap.registerPlugin === 'function') {
+      try { plugin = cap.registerPlugin('ScreenBrightness'); } catch {}
+      if (!plugin) { try { plugin = cap.registerPlugin('CapgoBrightness'); } catch {} }
+    }
   } catch {}
-  if (plugin && typeof plugin.set === 'function') {
-    try { await plugin.set({ brightness: on ? 1 : -1 }); } catch {}
+  if (on) {
+    const setFn = plugin && (typeof plugin.setBrightness === 'function' ? plugin.setBrightness : (typeof plugin.set === 'function' ? plugin.set : null));
+    if (setFn) {
+      try { await setFn.call(plugin, { brightness: 1 }); } catch {}
+    }
+  } else if (plugin) {
+    if (typeof plugin.restoreSystemBrightness === 'function') {
+      try { await plugin.restoreSystemBrightness(); } catch {}
+    } else {
+      const setFn = typeof plugin.setBrightness === 'function' ? plugin.setBrightness : (typeof plugin.set === 'function' ? plugin.set : null);
+      if (setFn) { try { await setFn.call(plugin, { brightness: -1 }); } catch {} }
+    }
   }
   if (on) {
     try {
@@ -4567,8 +4580,12 @@ function renderAuditLogsList(logs) {
     const summaryCellBase = url ? `<a href="${esc(url)}">${summary}</a>` : summary;
     const editionNum = Number(log.targetId);
     const isPublishedEventAudit = ['event.publish', 'event.publish_sync', 'event.correct'].includes(String(log.action || '')) && Number.isInteger(editionNum) && editionNum > 0;
+    const isPushAudit = String(log.action || '') === 'admin.notify_push';
     const exportCourse = esc(String(log.metadata?.courseSlug || ''));
-    const exportBtn = isPublishedEventAudit ? ` <button type="button" class="vk-btn vk-btn--sm" data-audit-export-json="${esc(editionNum)}" data-audit-export-course="${exportCourse}" title="Exportar resultados publicados en JSON" aria-label="Exportar edición #${esc(editionNum)} en JSON">Exportar JSON</button>` : '';
+    const exportBtns = [];
+    if (isPublishedEventAudit) exportBtns.push(` <button type="button" class="vk-btn vk-btn--sm" data-audit-export-json="${esc(editionNum)}" data-audit-export-course="${exportCourse}" title="Exportar resultados publicados en JSON" aria-label="Exportar edición #${esc(editionNum)} en JSON">Exportar JSON</button>`);
+    if (isPushAudit) exportBtns.push(` <button type="button" class="vk-btn vk-btn--sm" data-audit-export-push="${esc(log.id || '')}" title="Exportar resultado del push en JSON" aria-label="Exportar push en JSON">Exportar JSON</button>`);
+    const exportBtn = exportBtns.join('');
     const summaryCell = `${summaryCellBase}${exportBtn}`;
     const actionLabel = AUDIT_ACTION_LABELS[log.action] || log.action || '—';
     return `<tr${url ? ` class="vk-row-link" data-audit-url="${esc(url)}"` : ''}><td data-label="Fecha" data-sort-value="${esc(log.createdAt || '')}">${esc(fmtDateTime(log.createdAt))}</td><td data-label="Acción"><span class="vk-badge vk-audit-action">${esc(actionLabel)}</span></td><td data-label="Resumen">${summaryCell}</td></tr>`;
@@ -4597,6 +4614,36 @@ function renderAuditLogsList(logs) {
         btn.disabled = false;
         btn.textContent = original;
       }
+    });
+  });
+  host.querySelectorAll('[data-audit-export-push]').forEach((btn) => {
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const logId = btn.getAttribute('data-audit-export-push') || '';
+      const log = (_auditLogsCache || []).find((l) => String(l.id || '') === String(logId));
+      if (!log) { toast('No se encontró el registro.'); return; }
+      const meta = log.metadata || {};
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        createdAt: log.createdAt || null,
+        action: log.action || '',
+        summary: log.summary || '',
+        audience: meta.audience || '',
+        sent: meta.sent ?? null,
+        failed: meta.failed ?? null,
+        devices: meta.devices ?? null,
+        androidDevices: meta.androidDevices ?? null,
+        webDevices: meta.webDevices ?? null,
+        androidSent: meta.androidSent ?? null,
+        webSent: meta.webSent ?? null,
+        errors: Array.isArray(meta.errors) ? meta.errors : [],
+        recipients: meta.recipients ?? null,
+        log,
+      };
+      const date = String(log.createdAt || '').slice(0, 10);
+      const filename = `5k-verde-push-${date || 'sin-fecha'}.json`;
+      downloadTextFile(filename, JSON.stringify(payload, null, 2), 'application/json');
+      toast('JSON exportado: Notificación push.');
     });
   });
 }
@@ -12134,25 +12181,23 @@ function initPlanner() {
     const actionItems = [];
     if (viewIso && !cancelled && !state.doneDates.has(viewIso)) {
       const calendarCourse = otherCourse ? { name: otherCourseName, location: otherCourseName } : state.course;
-      actionItems.push(`<a class="vk-btn vk-btn--sm" href="${esc(googleCalendarUrl(viewIso, calendarCourse))}" target="_blank" rel="noopener noreferrer">Google Calendar</a>`);
+      actionItems.push(`<a class="vk-btn vk-btn--sm vk-btn--icon" href="${esc(googleCalendarUrl(viewIso, calendarCourse))}" target="_blank" rel="noopener noreferrer" title="Añadir a Google Calendar" aria-label="Añadir a Google Calendar"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v3M16 2v3M3 9h18M5 6h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="M12 13v6M9 16h6"/></svg></a>`);
     }
     const calendarHtml = actionItems.length ? actionItems.join('') : '';
     const attendHtml = viewIso && !cancelled && !volunteer && !state.doneDates.has(viewIso) && state.courseState?.state !== 'cancelled'
-      ? `<button type="button" class="vk-planner-attend${on ? ' is-checked' : ''}" role="checkbox" aria-checked="${on ? 'true' : 'false'}" data-planner-toggle="${viewIso}"${otherCourse ? ` title="Quitar de tu plan en ${esc(otherCourseName)}"` : ''}><span class="vk-planner-attend-box" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg></span><span>Me apunto a correr</span></button>`
+      ? `<button type="button" class="vk-planner-attend${on ? ' is-checked' : ''}" role="checkbox" aria-checked="${on ? 'true' : 'false'}" data-planner-toggle="${viewIso}"${otherCourse ? ` title="Quitar de tu plan en ${esc(otherCourseName)}"` : ''}><span class="vk-planner-attend-box" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="vk-runner-head" cx="16" cy="4.2" r="2.1"/><path d="M13.5 8.2 11.5 13.2l3.4 1.8-.8 4.2"/><path d="M13.5 8.2 16 7l2.2 2.2"/><path d="M13.5 8.2 9.4 10.6"/><path d="m11.5 13.2-3 2.8-2.2 2.8"/></svg></span><span>${on ? 'Me he apuntado a correr' : 'Me apunto a correr'}</span></button>`
       : '';
     const volunteerLinkHtml = viewIso && !cancelled && !volunteer && !on && !otherCourse && !state.doneDates.has(viewIso)
       ? `<a class="vk-btn vk-btn--sm vk-planner-volunteer-link" href="/volunteer?date=${encodeURIComponent(viewIso)}#volunteer-request-section"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Quiero ayudar como voluntario</a>`
       : '';
-    const volunteerAssignedActionsHtml = volunteerAssigned
-      ? `<span class="vk-help">¿No puedes venir?</span><a class="vk-btn vk-btn--sm" data-contact-mailto="1" href="${esc(volContact.contactHref)}">Contactar con la organización</a>`
-      : '';
+    const volunteerAssignedActionsHtml = '';
     const detailHtml = viewIso ? `
       <div class="vk-planner-plan vk-planner-detail${cancelled ? ' is-cancelled' : warning ? ' is-warning' : ''}${pendingVol ? ' vk-planner-detail--pending' : ''}" aria-live="polite">
         <div class="vk-planner-detail-head">
           <div class="vk-planner-plan-info">
-            <span class="vk-eyebrow">${volunteer ? 'Voluntariado' : viewIso === nextIso ? 'Próxima quedada' : 'Día seleccionado'}</span>
+            <span class="vk-eyebrow${volunteer ? ' is-volunteer' : ''}">${volunteer ? 'Voluntariado' : viewIso === nextIso ? 'Próxima quedada' : 'Día seleccionado'}</span>
             <h3 class="vk-planner-plan-title">${esc(fmtChipDate(viewIso))}</h3>
-            <span class="vk-help">9:00 · <a href="${esc(plannerCourseHref)}">${esc(plannerCourseName)}</a>${volunteer ? '' : (flag ? ` · ${esc(flag)}` : '')}</span>
+                         <span class="vk-help"><span class="vk-planner-time">9:00</span> · <a href="${esc(plannerCourseHref)}">${esc(plannerCourseName)}</a>${volunteer ? '' : (flag ? ` · ${esc(flag)}` : '')}</span>
           </div>
           <div class="vk-planner-detail-tools">
             ${pendingVol ? '<span class="vk-badge vk-badge--pending">Pendiente</span>' : volunteerAssigned ? `<span class="vk-badge">Asignado · ${esc(volRole)}</span>` : ''}
@@ -12161,7 +12206,7 @@ function initPlanner() {
         </div>
         ${volunteerAssigned ? `<div class="vk-planner-volunteer-detail">
                   <p>Llega a la zona de salida unos 20-30 minutos antes del inicio. ¡Gracias por ayudar!</p>
-          <p class="vk-help">Si necesitas algo, <span class="vk-vol-contact-slot"></span>.</p>
+          <p class="vk-help">Si necesitas algo o no puedes venir, <span class="vk-vol-contact-slot"></span>.</p>
         </div>` : pendingVol ? `<div class="vk-planner-volunteer-detail vk-planner-volunteer-detail--pending">
           <div class="vk-planner-pending-main">
             <span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>
@@ -12172,7 +12217,7 @@ function initPlanner() {
           </div>
           <div class="vk-planner-pending-actions">
             <button type="button" class="vk-btn vk-btn--sm" data-planner-vol-cancel="${esc(viewIso)}">Cancelar solicitud</button>
-            <p class="vk-help">Si necesitas algo, <span class="vk-vol-contact-slot"></span>.</p>
+            <p class="vk-help">Si necesitas algo o no puedes venir, <span class="vk-vol-contact-slot"></span>.</p>
           </div>
         </div>` : ''}
         ${otherCourse ? `<p class="vk-planner-alert">En tu plan: <strong>${esc(otherCourseName)}</strong> este día. Solo puedes apuntarte a una quedada por día.</p>` : ''}
@@ -12686,6 +12731,18 @@ async function loadBarcode() {
     if (qrEl && u.runnerId) {
       qrEl.textContent = '';
       const qrText = `5KVERDE:${u.runnerId}`;
+      if (idEl) {
+        idEl.style.cursor = 'pointer';
+        idEl.title = 'Copiar código QR';
+        idEl.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(qrText);
+            toast('Código QR copiado.');
+          } catch {
+            toast('No se pudo copiar.');
+          }
+        });
+      }
       const img = document.createElement('img');
       img.className = 'vk-qr-img vk-barcode-img';
       img.src = qrSvgDataUrl(qrText);
@@ -12703,10 +12760,9 @@ async function loadBarcode() {
       }
     }
     const platform = nativeAppPlatform();
+    const isAndroid = platform === 'android' || /Android/i.test(navigator.userAgent || '');
     const isIOS = platform === 'ios' || /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-    void loadWalletActions('barcode-wallet-actions', { fallback: isIOS ? '<p class="vk-help">Puedes guardar el QR en Fotos o en Apple Wallet si tu organizador ha activado el pase.</p>' : '' });
-    const hint = $('barcode-brightness-hint');
-    if (hint && platform === 'android') hint.textContent = 'Brillo de pantalla al máximo. Muestra este QR en meta.';
+    void loadWalletActions('barcode-wallet-actions', { fallback: isAndroid ? '' : '<p class="vk-help">Puedes descargar el QR o mostrarlo en meta al llegar.</p>' });
     void setQrScreenBrightness(true);
     if (!_qrBrightnessBound) {
       _qrBrightnessBound = true;
@@ -12838,7 +12894,7 @@ function renderHomeVolunteerCard() {
   host.innerHTML = `
     <div class="vk-home-head">
       <div>
-        <p class="vk-eyebrow">Voluntariado</p>
+        <p class="vk-eyebrow is-volunteer">Voluntariado</p>
         <h3 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true">${icon}</span>Tu próxima quedada como voluntario</h3>
       </div>
       <div class="vk-home-quick">
