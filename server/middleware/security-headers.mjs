@@ -10,7 +10,7 @@ export function buildCsp(env = process.env) {
     // Refactor those styles to classes or nonces before removing it.
     "style-src-elem 'self' 'unsafe-inline' https://accounts.google.com",
     "style-src-attr 'unsafe-inline'",
-    "img-src 'self' data: blob: https://server.arcgisonline.com https://*.arcgisonline.com https://*.tile.openstreetmap.org",
+    "img-src 'self' data: blob: https: https://server.arcgisonline.com https://*.arcgisonline.com https://*.tile.openstreetmap.org",
     "font-src 'self' data:",
     "connect-src 'self' https://challenges.cloudflare.com https://accounts.google.com",
     "frame-src https://challenges.cloudflare.com https://accounts.google.com",

@@ -10609,7 +10609,12 @@ function bindField() {
     const url = ($('admin-club-logo')?.value || '').trim();
     if (!url) { host.innerHTML = ''; host.hidden = true; return; }
     host.hidden = false;
-    host.innerHTML = `<img src="${esc(url)}" alt="Vista previa del logo" onerror="this.parentElement.innerHTML='<span class=\'vk-help\'>URL no válida</span>';">`;
+    host.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = 'Vista previa del logo';
+    img.addEventListener('error', () => { host.innerHTML = "<span class='vk-help'>URL no válida</span>"; });
+    host.appendChild(img);
   };
   window.updateAdminClubLogoPreview = updateClubLogoPreview;
   $('admin-club-logo')?.addEventListener('input', updateClubLogoPreview);
@@ -14134,7 +14139,8 @@ function renderAdminClubsTable() {
   if (activeF === '1') list = list.filter((c) => c.active !== false);
   if (activeF === '0') list = list.filter((c) => c.active === false);
   if (!list.length) { host.innerHTML = '<p class="vk-help">No hay clubs que coincidan.</p>'; return; }
-  host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Logo</th><th>Nombre</th><th>Tipo</th><th>Ubicación</th><th>Web</th><th>Strava</th><th>Activo</th><th></th></tr></thead><tbody>${list.map((c) => `<tr><td data-label="Logo">${c.logoUrl ? `<img src="${esc(c.logoUrl)}" alt="" class="vk-club-logo-thumb" onerror="this.style.display='none'">` : '—'}</td><td data-label="Nombre">${esc(c.name)}</td><td data-label="Tipo">${esc(typeLabel[c.type] || c.type)}</td><td data-label="Ubicación">${esc(c.location || '—')}</td><td data-label="Web">${c.website ? `<a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer">web</a>` : '—'}</td><td data-label="Strava">${c.stravaUrl ? `<a href="${esc(c.stravaUrl)}" target="_blank" rel="noopener noreferrer">strava</a>` : '—'}</td><td data-label="Activo">${c.active ? '✓' : '—'}</td><td><button class="vk-btn vk-btn--sm" type="button" data-club-edit="${esc(c.id)}">Editar</button></td></tr>`).join('')}</tbody></table></div>`;
+  host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Logo</th><th>Nombre</th><th>Tipo</th><th>Ubicación</th><th>Web</th><th>Strava</th><th>Activo</th><th></th></tr></thead><tbody>${list.map((c) => `<tr><td data-label="Logo">${c.logoUrl ? `<img src="${esc(c.logoUrl)}" alt="" class="vk-club-logo-thumb">` : '—'}</td><td data-label="Nombre">${esc(c.name)}</td><td data-label="Tipo">${esc(typeLabel[c.type] || c.type)}</td><td data-label="Ubicación">${esc(c.location || '—')}</td><td data-label="Web">${c.website ? `<a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer">web</a>` : '—'}</td><td data-label="Strava">${c.stravaUrl ? `<a href="${esc(c.stravaUrl)}" target="_blank" rel="noopener noreferrer">strava</a>` : '—'}</td><td data-label="Activo">${c.active ? '✓' : '—'}</td><td><button class="vk-btn vk-btn--sm" type="button" data-club-edit="${esc(c.id)}">Editar</button></td></tr>`).join('')}</tbody></table></div>`;
+  host.querySelectorAll('.vk-club-logo-thumb').forEach((img) => { img.addEventListener('error', () => { img.style.display = 'none'; }); });
   host.querySelectorAll('[data-club-edit]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-club-edit');
