@@ -11917,27 +11917,6 @@ document.addEventListener('click', async (e) => {
   await showAdminActionDialog({ title: titles[state] || 'Estado del recorrido', bodyHtml: body, showCancel: false, confirmText: 'Cerrar' });
 });
 
-function initSessionBarScrollHide() {
-  const bar = document.querySelector('.vk-session-bar');
-  if (!bar) return;
-  let lastY = window.scrollY || 0;
-  let ticking = false;
-  window.addEventListener('scroll', () => {
-    if (ticking) return;
-    ticking = true;
-    requestAnimationFrame(() => {
-      const y = window.scrollY || 0;
-      const delta = y - lastY;
-      if (Math.abs(delta) > 8) {
-        const hide = delta > 0 && y > 140;
-        bar.classList.toggle('is-scroll-hidden', hide);
-        lastY = y;
-      }
-      ticking = false;
-    });
-  }, { passive: true });
-}
-
 const PLANNER_KEY = 'fkv_planner';
 function plannerKey(slug = currentCourseSlug()) { return `${PLANNER_KEY}:${slug}`; }
 function readPlanner(slug = currentCourseSlug()) {
@@ -12808,10 +12787,8 @@ initMobileBottomNav();
 initAdminTableSorting();
 initDesktopNavExtras();
 _updateNavCurrent(location.pathname);
-const _sessionBar = document.querySelector('.vk-session-bar');
-const _header = document.querySelector('.vk-header');
-if (_sessionBar && _header && window.matchMedia('(max-width: 760px)').matches) _header.appendChild(_sessionBar);
-initSessionBarScrollHide();
+// Keep the session bar in normal page flow instead of pinning it to the header.
+
 const year = $('vk-year');
 if (year) year.textContent = String(new Date().getFullYear());
 function volunteerContactInfo() {
