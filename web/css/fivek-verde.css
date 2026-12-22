@@ -650,7 +650,7 @@ a:hover { color: var(--green-950); }
 .vk-goal-copy span { font-size: .78rem; color: var(--muted); font-weight: 600; }
 .vk-stat-card--goal .vk-progress-bar { margin-top: .4rem; }
 .vk-event-stats { display:grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap:.75rem; margin: 1rem 0; }
-#event-stats.vk-event-stats { display:flex; flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+#event-stats.vk-event-stats { display:flex; flex-wrap:wrap; gap:.5rem; }
 #event-stats .vk-event-stat { flex:0 0 auto; min-width:150px; }
 @media (max-width: 700px) {
   #event-stats .vk-event-stat { min-width:120px; padding:.5rem; }
