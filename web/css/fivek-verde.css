@@ -6007,9 +6007,11 @@ body.vk-loaded::after {
 
 .vk-club-logo-thumb { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; vertical-align: middle; }
 
-.vk-club-toolbar { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-bottom: .5rem; }
-.vk-club-toolbar > input { flex: 1 1 180px; min-width: 0; }
+.vk-club-toolbar { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-bottom: .6rem; }
+.vk-club-toolbar > input { flex: 1 1 200px; min-width: 0; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
 .vk-club-filters-wrap { position: relative; }
-.vk-club-filters-wrap > summary { list-style: none; cursor: pointer; }
+.vk-club-filters-wrap > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: .35rem; padding: .4rem .7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: .85rem; }
 .vk-club-filters-wrap > summary::-webkit-details-marker { display: none; }
-.vk-club-filters { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .5rem; }
+.vk-club-filters-wrap[open] > summary { background: var(--surface-soft); }
+.vk-club-filters { position: absolute; top: calc(100% + .4rem); left: 0; z-index: 20; display: flex; gap: .5rem; flex-wrap: wrap; padding: .6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgba(0,0,0,.12); min-width: 260px; }
+.vk-club-filters select { padding: .4rem .55rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); min-width: 0; }
