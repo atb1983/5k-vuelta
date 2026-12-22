@@ -636,13 +636,13 @@ a:hover { color: var(--green-950); }
 #runner-summary.vk-grid { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
 .vk-runner-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: .65rem; }
 .vk-runner-stats-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
-#runner-summary .vk-stat-card { background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--brand) 6%, var(--surface))); border: 1px solid var(--line); padding: .8rem .9rem; gap: .2rem; }
+#runner-summary .vk-stat-card { background: var(--surface); border: 1px solid var(--line); padding: .5rem .6rem; gap: .15rem; }
 #runner-summary .vk-stat-label { min-height: 0; align-items: center; font-size: .72rem; letter-spacing: .03em; }
 #runner-summary .vk-stat-icon { width: 26px; height: 26px; margin-top: 0; }
 #runner-summary .vk-stat-value { font-size: clamp(1.3rem, 2.4vw, 1.65rem); padding-top: .15rem; }
 .vk-runner-stats-grid .vk-stat-card:nth-child(3n+2) .vk-stat-icon { background: var(--sky-soft); color: var(--sky); }
 .vk-runner-stats-grid .vk-stat-card:nth-child(3n) .vk-stat-icon { background: var(--sun-soft, var(--brand-soft)); color: var(--sun, var(--brand)); }
-#runner-summary .vk-stat-card--goal { border-color: color-mix(in srgb, var(--brand) 26%, var(--line)); background: linear-gradient(160deg, color-mix(in srgb, var(--brand-soft) 44%, var(--surface)), var(--surface) 70%); }
+#runner-summary .vk-stat-card--goal { border-color: var(--line); background: var(--surface); }
 .vk-goal-body { display: flex; align-items: center; gap: .65rem; padding-top: .25rem; }
 .vk-goal-body .vk-badge--milestone { margin-left: 0; }
 .vk-goal-copy { display: grid; gap: .05rem; min-width: 0; }
@@ -2222,7 +2222,7 @@ body.vk-dialog-open { overflow: hidden; }
 .vk-challenge-meta { margin: .45rem 0 0; }
 
 .vk-activities-list { display: grid; gap: .85rem; }
-.vk-activity-card { padding: 1rem 1.1rem; border: 1px solid var(--line); border-top: 4px solid var(--brand); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-sm); }
+.vk-activity-card { padding: .6rem .75rem; border: 1px solid var(--line); border-top: 3px solid var(--brand); border-radius: 12px; background: var(--surface); box-shadow: none; }
 .vk-activity-card--volunteer { border-top-color: var(--sky); }
 
 .vk-barcode-stage { display: grid; place-items: center; }
@@ -6029,3 +6029,5 @@ body.vk-loaded::after {
 .vk-profile-club-help { display: none; }
 .vk-profile-club-help:not([hidden]) { display: block; }
 .vk-profile-club-help.is-verified { color: #1f7a45; font-weight: 600; }
+
+.vk-runner-history-table th, .vk-runner-history-table td { padding: .4rem .6rem; font-size: .85rem; }
