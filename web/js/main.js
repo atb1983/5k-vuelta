@@ -10366,7 +10366,7 @@ function bindField() {
         }
         if (msg) msg.textContent = `Quedada simulada #${edition} eliminada.`;
         invalidateAdminPendingFetch();
-        void loadPendingServerEvents(true);
+        await loadPendingServerEvents(true);
         await renderAdminPublishedList();
         await loadAdminSimEvents();
         await loadAuditLogs();
