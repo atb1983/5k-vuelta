@@ -950,7 +950,9 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 .vk-field-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-bottom:.35rem; min-width:0; }
 .vk-field-head > :first-child { white-space: nowrap; }
 .vk-field-head-meta { white-space: nowrap; flex: 0 1 auto; min-width: 0; }
-.vk-field { min-width: 0; }
+.vk-field { display: block; min-width: 0; }
+.vk-field__label { display: inline-flex; align-items: center; gap: .35rem; margin-bottom: .25rem; font-size: .85rem; font-weight: 600; }
+.vk-field__label .vk-icon { width: 1em; height: 1em; }
 
 /* Toolbar, tables & badges */
 .vk-page-head--row { display:flex; justify-content:space-between; align-items:center; gap:.5rem; flex-wrap:wrap; margin: .5rem 0 1rem; }
@@ -5998,3 +6000,7 @@ body.vk-loaded::after {
     transform: none;
   }
 }
+
+.vk-club-logo-preview { display: none; margin: .25rem 0 .5rem; }
+.vk-club-logo-preview:not([hidden]) { display: block; }
+.vk-club-logo-preview img { width: 48px; height: 48px; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); }

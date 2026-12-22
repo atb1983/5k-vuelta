@@ -10597,8 +10597,19 @@ function bindField() {
     $('admin-club-logo').value = '';
     $('admin-club-active').checked = true;
     $('admin-club-form').hidden = false;
+    window.updateAdminClubLogoPreview?.();
   });
   $('admin-club-cancel')?.addEventListener('click', () => { $('admin-club-form').hidden = true; });
+  const updateClubLogoPreview = () => {
+    const host = $('admin-club-logo-preview'); if (!host) return;
+    const url = ($('admin-club-logo')?.value || '').trim();
+    if (!url) { host.innerHTML = ''; host.hidden = true; return; }
+    host.hidden = false;
+    host.innerHTML = `<img src="${esc(url)}" alt="Vista previa del logo" onerror="this.parentElement.innerHTML='<span class=\'vk-help\'>URL no válida</span>';">`;
+  };
+  window.updateAdminClubLogoPreview = updateClubLogoPreview;
+  $('admin-club-logo')?.addEventListener('input', updateClubLogoPreview);
+  $('admin-club-logo')?.addEventListener('blur', updateClubLogoPreview);
   $('admin-club-autofill')?.addEventListener('click', async () => {
     const url = $('admin-club-website').value.trim();
     if (!url) { toast('Introduce primero la URL del sitio.'); return; }
@@ -14133,6 +14144,7 @@ async function loadAdminClubs() {
         $('admin-club-logo').value = club.logoUrl || '';
         $('admin-club-active').checked = club.active !== false;
         $('admin-club-form').hidden = false;
+        window.updateAdminClubLogoPreview?.();
       });
     });
   } catch (err) {
