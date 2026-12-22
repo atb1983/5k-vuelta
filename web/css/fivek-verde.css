@@ -6026,8 +6026,15 @@ body.vk-loaded::after {
 .vk-profile-club-link::after { content: "→"; margin-left: .25rem; opacity: .6; }
 .vk-profile-club-link img, .vk-profile-club-link .vk-club-public-logo, .vk-profile-club-link .vk-club-public-badge { width: 32px; height: 32px; }
 
-.vk-profile-club-help { display: none; }
-.vk-profile-club-help:not([hidden]) { display: block; }
-.vk-profile-club-help.is-verified { color: #1f7a45; font-weight: 600; }
+.vk-club-verified { display: none; }
+.vk-club-verified:not([hidden]) { display: inline-flex; }
+.vk-club-verified.is-verified { color: #1f7a45; font-weight: 600; align-items: center; gap: .25rem; padding: .2rem .5rem; border: 1px solid #1f7a45; border-radius: 999px; background: #e6f2ea; font-size: .78rem; }
 
 .vk-runner-history-table th, .vk-runner-history-table td { padding: .4rem .6rem; font-size: .85rem; }
+
+.vk-club-field { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.vk-club-field > label { flex: 1 1 180px; min-width: 0; }
+.vk-club-field input { width: 100
+.vk-club-field { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.vk-club-field > label { flex: 1 1 180px; min-width: 0; }
+.vk-club-field input { width: 100%; }
