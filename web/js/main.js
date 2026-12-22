@@ -3261,7 +3261,13 @@ async function loadProfile() {
       const cdata = await fetchJson('/api/5k-verde/clubs', { credentials: 'same-origin' });
       const dl = $('profile-club-list');
       if (dl && Array.isArray(cdata?.clubs)) {
-        dl.innerHTML = cdata.clubs.map((c) => `<option value="${esc(c.name)}"></option>`).join('');
+        const counts = new Map();
+        for (const c of cdata.clubs) counts.set(c.name, (counts.get(c.name) || 0) + 1);
+        dl.innerHTML = cdata.clubs.map((c) => {
+          const showLoc = (counts.get(c.name) || 0) > 1 && c.location;
+          const label = showLoc ? `${c.name} (${c.location})` : c.name;
+          return `<option value="${esc(c.name)}" label="${esc(label)}"></option>`;
+        }).join('');
       }
     } catch {}
     const show = $('profile-show-full'); if (show) show.checked = !!u.showFullName;
