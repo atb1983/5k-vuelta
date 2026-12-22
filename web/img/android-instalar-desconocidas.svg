@@ -72,7 +72,7 @@
   <text class="step-text" x="58" y="344.5" text-anchor="middle">2</text>
 
   <!-- footer hint -->
-  <path class="line" d="M126 486l-5 5 5 5"/>
-  <path class="line" d="M121 491h48"/>
-  <text class="body" x="178" y="495" text-anchor="middle">Vuelve y pulsa Instalar</text>
+  <path class="line" d="M82 475l-5 5 5 5"/>
+  <path class="line" d="M77 480h30"/>
+  <text class="body" x="196" y="484" text-anchor="middle">Vuelve y pulsa Instalar</text>
 </svg>

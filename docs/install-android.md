@@ -17,9 +17,9 @@ La app Android de **5K La Vuelta Verde** se distribuye como APK firmado desde Gi
 
 ## Guía visual
 
-![Permitir apps desconocidas](../web/img/android-instalar-desconocidas.svg)
+![Permitir apps desconocidas](../web/img/android-instalar-desconocidas.png)
 
-![Continuar con Play Protect](../web/img/android-play-protect.svg)
+![Continuar con Play Protect](../web/img/android-play-protect.png)
 
 Las pantallas cambian según la versión de Android y el fabricante, pero los botones clave suelen ser **Configuración → Permitir desde esta fuente** y **Más detalles → Instalar de todos modos**.
 

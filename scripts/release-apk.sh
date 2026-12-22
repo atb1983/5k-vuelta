@@ -78,9 +78,9 @@ APK oficial, firmado y listo para instalar. Todavía no está en Google Play por
 
 ### Guía visual
 
-![Permitir apps desconocidas](https://raw.githubusercontent.com/REPO_PLACEHOLDER/main/web/img/android-instalar-desconocidas.svg)
+![Permitir apps desconocidas](https://raw.githubusercontent.com/REPO_PLACEHOLDER/main/web/img/android-instalar-desconocidas.png)
 
-![Continuar con Play Protect](https://raw.githubusercontent.com/REPO_PLACEHOLDER/main/web/img/android-play-protect.svg)
+![Continuar con Play Protect](https://raw.githubusercontent.com/REPO_PLACEHOLDER/main/web/img/android-play-protect.png)
 
 Las pantallas cambian según el fabricante, pero los botones clave suelen ser **Configuración → Permitir desde esta fuente** y **Más detalles → Instalar de todos modos**.
 

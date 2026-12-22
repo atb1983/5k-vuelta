@@ -28,7 +28,7 @@ test('mongo rate limit store increments atomically with an expiry window', async
   const call = model.calls[0];
   assert.deepEqual(call.filter, { _id: 'key' });
   assert.equal(call.options.upsert, true);
-  assert.equal(call.options.new, true);
+  assert.equal(call.options.returnDocument, 'after');
   assert.ok(Array.isArray(call.update));
   await store.reset();
   assert.equal(model.calls.at(-1).op, 'deleteMany');
