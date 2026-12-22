@@ -6038,3 +6038,10 @@ body.vk-loaded::after {
 .vk-club-field { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .vk-club-field > label { flex: 1 1 180px; min-width: 0; }
 .vk-club-field input { width: 100%; }
+
+.vk-vol-list { display: grid; gap: .35rem; }
+.vk-vol-row { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .4rem .5rem; border-bottom: 1px solid var(--line); font-size: .85rem; }
+.vk-vol-row:last-child { border-bottom: none; }
+.vk-vol-date { color: var(--muted); font-weight: 600; }
+.vk-vol-course { color: var(--brand); text-decoration: none; }
+.vk-vol-role { margin-left: auto; color: var(--muted); font-weight: 600; }

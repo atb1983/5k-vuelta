@@ -1838,13 +1838,12 @@ async function loadRunner() {
         const slug = String(v.courseSlug || '').trim().toLowerCase();
         const courseHref = slug ? `/course/?courseSlug=${encodeURIComponent(slug)}` : '/course/';
         const courseName = String(v.locationName || '').trim() || 'Recorrido';
-        return `<article class="vk-activity-card vk-activity-card--volunteer">
-          <div class="vk-activity-head"><span class="vk-activity-date">${esc(fmtDateWithWeekday(v.date))}</span><a href="/events/${encodeURIComponent(v.editionNumber)}">Edición #${esc(v.editionNumber)}</a></div>
-          <div class="vk-activity-grid">
-            <div><span>Recorrido</span><strong><a href="${courseHref}">${esc(courseName)}</a></strong></div>
-            <div><span>Rol</span><strong>${esc(v.role || 'Voluntario')}</strong></div>
-          </div>
-        </article>`;
+        return `<div class="vk-vol-row">
+          <span class="vk-vol-date">${esc(fmtDateWithWeekday(v.date))}</span>
+          <a href="/events/${encodeURIComponent(v.editionNumber)}">Edición #${esc(v.editionNumber)}</a>
+          <a href="${courseHref}" class="vk-vol-course">${esc(courseName)}</a>
+          <span class="vk-vol-role">${esc(v.role || 'Voluntario')}</span>
+        </div>`;
       }).join('');
     }
   } catch {
