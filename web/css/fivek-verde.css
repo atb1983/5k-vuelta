@@ -2247,7 +2247,7 @@ body.vk-admin-mode-active .vk-footer { display: none !important; }
 .vk-planner-head .vk-eyebrow { margin-bottom: .2rem; }
 .vk-planner-strip { display: flex; flex-wrap: nowrap; gap: .65rem; padding: .2rem .25rem .45rem; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; scrollbar-width: thin; }
 .vk-planner-strip::after { content: ""; flex: 0 0 1px; }
-.vk-planner-chip { appearance: none; flex: 1 0 84px; min-width: 84px; display: grid; justify-items: center; gap: .1rem; min-height: 88px; padding: .55rem .45rem; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; transition: border-color .15s ease, background .15s ease; scroll-snap-align: start; }
+.vk-planner-chip { appearance: none; flex: 1 0 84px; min-width: 84px; display: grid; justify-items: center; gap: .1rem; min-height: 88px; padding: .55rem .45rem; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease, background .15s ease; scroll-snap-align: start; }
 .vk-planner-chip:not(.is-blocked):not(:disabled):hover { border-color: var(--brand); transform: translateY(-1px); box-shadow: 0 6px 14px rgba(15, 47, 31, .10); background: color-mix(in srgb, var(--brand) 6%, var(--surface)); }
 .vk-planner-chip.is-active { background: var(--brand-fill); border-color: var(--brand-fill); color: var(--on-brand); }
 .vk-planner-day, .vk-planner-mon { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; opacity: .85; }
@@ -5778,7 +5778,8 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-page-home .vk-planner-chip.is-warning.is-selected { outline: none; box-shadow: inset 0 0 0 2px var(--warning); }
 .vk-planner-chip.is-cancelled.is-selected,
 .vk-page-home .vk-planner-chip.is-cancelled.is-selected { outline: none; box-shadow: inset 0 0 0 2px var(--danger); }
-.vk-page-home .vk-planner-chip:not(.is-blocked):not(:disabled):hover { transform: translateY(-6px) scale(1.04); box-shadow: 0 18px 32px rgba(15, 47, 31, .28); }
+.vk-page-home .vk-planner-chip:not(.is-blocked):not(:disabled):hover { transform: translateY(-6px) scale(1.04); box-shadow: 0 18px 32px rgba(15, 47, 31, .28); border-color: var(--ok, var(--brand)); }
+.vk-planner-chip:not(.is-blocked):not(:disabled):hover { transform: translateY(-6px) scale(1.04) !important; box-shadow: 0 18px 32px rgba(15, 47, 31, .28) !important; border-color: var(--ok, var(--brand)) !important; }
 .vk-planner-detail { display: grid; gap: .25rem; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
 .vk-planner-chip.is-selected { background: var(--surface); border-color: var(--ok, var(--brand)); }
 .vk-planner-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: .25rem 0 0; font-size: .75rem; color: var(--muted); }
@@ -6633,7 +6634,8 @@ body.vk-loaded::after {
 #home-agenda .vk-planner-count-item--run { background: var(--brand-soft); color: var(--brand-strong); }
 #home-agenda .vk-planner-count-item--vol { background: var(--sky-soft); color: var(--sky); }
 #home-agenda .vk-planner-count-item--pending { background: var(--warning-soft); color: var(--warning); }
-#home-agenda .vk-planner-strip { gap: .5rem; padding: .35rem .15rem .5rem; }
+#home-agenda .vk-planner-strip { gap: .5rem; padding: 1.1rem .15rem .5rem; overflow-y: visible; }
+#home-agenda .vk-planner-chip:not(.is-blocked):not(:disabled):hover { transform: translateY(-6px) scale(1.04) !important; box-shadow: 0 18px 32px rgba(15, 47, 31, .28) !important; border-color: var(--ok, var(--brand)) !important; }
 #home-agenda .vk-planner-chip { flex: 1 0 88px; min-width: 88px; min-height: 82px; gap: .1rem; padding: .5rem .4rem; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface-2); color: var(--text); box-shadow: none; }
 #home-agenda .vk-planner-day { font-size: .64rem; font-weight: 800; letter-spacing: .06em; color: var(--muted); opacity: 1; }
 #home-agenda .vk-planner-num { font-size: 1.32rem; font-weight: 800; line-height: 1.05; }
@@ -8395,6 +8397,7 @@ body.vk-loaded::after {
   box-shadow: inset 0 0 0 1px var(--planner-chip-accent) !important;
   outline: none;
 }
+#home-agenda .vk-planner-chip:not(.is-active):not(.is-warning):not(.is-volunteer):not(.is-cancelled):not(.is-done).is-selected { border-color: var(--ok, var(--brand)); box-shadow: inset 0 0 0 1px var(--ok, var(--brand)) !important; }
 
 /* Quedada setup: clearer summary, warning callout, and compact date picker */
 #event-setup-card #event-summary-text .vk-event-main { display: grid; gap: .12rem; margin-bottom: .55rem; }
