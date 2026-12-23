@@ -50,6 +50,9 @@ export function createVolunteerRequestsRepo(Model = FiveKVerdeVolunteerRequest) 
     deleteMine(courseSlug, date, normalizedRunnerId) {
       return Model.deleteOne({ courseSlug, date, normalizedRunnerId, status: 'pending' });
     },
+    deleteMineAny(courseSlug, date, normalizedRunnerId) {
+      return Model.deleteOne({ courseSlug, date, normalizedRunnerId });
+    },
   };
 }
 

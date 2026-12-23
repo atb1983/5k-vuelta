@@ -2464,8 +2464,14 @@ export function createFieldRoutes(deps = {}) {
       const existingMine = await volunteerRequestsRepo.findMineOne(courseSlug, parsed.data.date, normalizedRunnerId);
       if (existingMine) {
         if (existingMine.status === 'pending') return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_PENDING' });
-        if (existingMine.status === 'accepted') return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_ACCEPTED' });
-        return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_DECLINED' });
+        if (existingMine.status === 'accepted') {
+          const stillAssigned = await volunteerRosterRepo.findMineOnDate(normalizedRunnerId, parsed.data.date);
+          if (stillAssigned) return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_ACCEPTED' });
+          // Withdrawn (accepted but no longer assigned): allow re-requesting.
+          await volunteerRequestsRepo.deleteMineAny(courseSlug, parsed.data.date, normalizedRunnerId);
+        } else {
+          return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_DECLINED' });
+        }
       }
       const [attendanceRows, rosterHit, otherRequest, pendingMine] = await Promise.all([
         attendanceRepo.listAllMine(normalizedRunnerId, parsed.data.date),
