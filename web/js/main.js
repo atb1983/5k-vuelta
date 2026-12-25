@@ -5715,16 +5715,18 @@ function updateFieldTools() {
   if (isDirector) { void loadAdminVolunteers(); void loadAdminVolunteerRequests(); void loadAdminRoster(); void loadEventStatusHistory(); }
 }
 
-async function deleteSimulatedServerEvent(edition, courseSlug) {
+async function deleteSimulatedServerEvent(edition, courseSlug, { skipConfirm = false } = {}) {
   const msg = $('simulate-msg');
   if (!Number.isInteger(edition) || edition < 1) return false;
-  const ok = await showDialog({
-    title: `Eliminar quedada simulada #${edition}`,
-    message: `Se eliminará la edición simulada #${edition} y se recalcularán las estadísticas. Solo se permite borrar quedadas simuladas. Esta acción no se puede deshacer.`,
-    confirmText: 'Eliminar quedada simulada',
-    danger: true,
-  });
-  if (!ok) return false;
+  if (!skipConfirm) {
+    const ok = await showDialog({
+      title: `Eliminar quedada simulada #${edition}`,
+      message: `Se eliminará la edición simulada #${edition} y se recalcularán las estadísticas. Solo se permite borrar quedadas simuladas. Esta acción no se puede deshacer.`,
+      confirmText: 'Eliminar quedada simulada',
+      danger: true,
+    });
+    if (!ok) return false;
+  }
   try {
     const csrf = await getCsrf();
     const res = await fetch(`/api/5k-verde/admin/events/${edition}?courseSlug=${encodeURIComponent(courseSlug || '')}`, {
@@ -5760,21 +5762,63 @@ async function removeSimulatedDraftAndServer() {
   const savedOnServer = !!(d.publishedAt || d.lastSyncedAt || d.pendingSync);
   const edition = Number(d.editionNumber);
   const courseSlug = String(d.courseSlug || d.courseId || '').trim();
-  if (savedOnServer && Number.isInteger(edition) && edition >= 1) {
-    const deleted = await deleteSimulatedServerEvent(edition, courseSlug);
+  const hasServerEvent = savedOnServer && Number.isInteger(edition) && edition >= 1;
+  const ok = await showDialog({
+    title: 'Eliminar simulación',
+    message: hasServerEvent
+      ? `Se eliminará la simulación #${edition}: borrador local, quedada simulada del servidor y usuarios/voluntarios simulados. Esta acción no se puede deshacer.`
+      : 'Se eliminará la simulación: borrador local y usuarios/voluntarios simulados. Esta acción no se puede deshacer.',
+    confirmText: 'Eliminar simulación',
+    cancelText: 'Cancelar',
+    danger: true,
+  });
+  if (!ok) return;
+
+  const msg = $('simulate-msg');
+  if (msg) msg.textContent = 'Eliminando simulación…';
+
+  if (hasServerEvent) {
+    const deleted = await deleteSimulatedServerEvent(edition, courseSlug, { skipConfirm: true });
     if (!deleted) return;
   }
-  await removeSimulatedDraft(true);
+
+  // Best-effort cleanup of simulated users/volunteers tied to simulations.
+  try {
+    const csrf = await getCsrf();
+    const headers = { 'Accept': 'application/json', 'X-CSRF-Token': csrf };
+    const [volRes, usersRes] = await Promise.all([
+      fetch('/api/5k-verde/admin/simulated-volunteers', { method: 'DELETE', credentials: 'same-origin', headers }),
+      fetch('/api/5k-verde/admin/simulated-users', { method: 'DELETE', credentials: 'same-origin', headers }),
+    ]);
+    const volData = await volRes.json().catch(() => ({}));
+    const usersData = await usersRes.json().catch(() => ({}));
+    if (!volRes.ok || !usersRes.ok) {
+      if (msg) msg.textContent = 'La simulación se eliminó, pero no se pudieron borrar todos los usuarios/voluntarios simulados.';
+    } else {
+      const usersDeleted = Number(usersData.deleted) || 0;
+      const volUsers = Number(volData.deleted?.users ?? volData.deleted?.volunteers) || 0;
+      if (msg) msg.textContent = hasServerEvent
+        ? `Simulación #${edition} eliminada (usuarios simulados: ${usersDeleted}, voluntarios simulados: ${volUsers}).`
+        : `Simulación eliminada (usuarios simulados: ${usersDeleted}, voluntarios simulados: ${volUsers}).`;
+    }
+  } catch {
+    if (msg) msg.textContent = 'La simulación se eliminó, pero hubo un error al borrar usuarios/voluntarios simulados.';
+  }
+
+  try { await loadAdminSimEvents(); } catch {}
+  try { await loadAuditLogs(); } catch {}
+  void loadSimulatedCounts();
+  await removeSimulatedDraft(true, true);
 }
 
-async function removeSimulatedDraft(skipConfirm = false) {
+async function removeSimulatedDraft(skipConfirm = false, silent = false) {
   const d = loadDraft();
   const savedOnServer = !!(d.publishedAt || d.lastSyncedAt || d.pendingSync);
   if (!skipConfirm) {
     const ok = await showDialog({
       title: 'Eliminar simulación',
       message: savedOnServer
-        ? 'Se quitará el borrador local de la simulación. La quedada guardada en el servidor no se borra; si es simulada, usa «Borrar datos simulados» para eliminarla.'
+        ? 'Se quitará el borrador local de la simulación. La quedada guardada en el servidor no se borra.'
         : 'Se borrará el borrador local de la simulación. No afecta al servidor.',
       confirmText: 'Eliminar simulación',
       cancelText: 'Cancelar',
@@ -5788,10 +5832,12 @@ async function removeSimulatedDraft(skipConfirm = false) {
   } catch {}
   try { resetStopwatch(); } catch {}
   renderDraft();
-  const msg = $('simulate-msg');
-  if (msg) msg.textContent = savedOnServer
-    ? 'Borrador local quitado. La quedada del servidor no cambia.'
-    : 'Simulación quitada.';
+  if (!silent) {
+    const msg = $('simulate-msg');
+    if (msg) msg.textContent = savedOnServer
+      ? 'Borrador local quitado. La quedada del servidor no cambia.'
+      : 'Simulación quitada.';
+  }
 }
 
 function renderSimulatedEventSummary() {
