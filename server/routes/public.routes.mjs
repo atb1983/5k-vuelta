@@ -74,7 +74,7 @@ function loadCourseConfig(slug = '') {
   return courses.find((c) => String(c?.course?.slug || '').toLowerCase() === wanted) || null;
 }
 
-async function eventDto(ev) {
+export async function eventDto(ev) {
   if (!ev) return null;
   const finishers = Array.isArray(ev.finishers) ? ev.finishers : [];
   const male = finishers.find((f) => f.genderSnapshot === 'Male' && f.genderPosition === 1);
@@ -113,7 +113,7 @@ async function eventDto(ev) {
   };
 }
 
-async function eventDetailDto(ev) {
+export async function eventDetailDto(ev) {
   if (!ev) return null;
   const volList = (Array.isArray(ev.volunteers) ? ev.volunteers : [])
     .map((v) => ({ runnerId: String(v?.runnerId || '').trim(), name: String(v?.name || '').trim(), role: String(v?.role || 'Voluntario').trim() || 'Voluntario' }))
@@ -194,7 +194,7 @@ async function eventDetailDto(ev) {
   };
 }
 
-async function eventWithDateStatus(ev) {
+export async function eventWithDateStatus(ev) {
   if (!ev) return ev;
   const date = new Date(ev.date).toISOString().slice(0, 10);
   const courseSlug = String(ev.courseSlug || 'ciudad-real-playa-park').toLowerCase();
