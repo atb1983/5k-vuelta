@@ -1679,7 +1679,7 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 .vk-vol-inline .vk-cell-input { width: 100%; max-width: 100%; }
 .vk-vol-inline .vk-help:empty { display: none; }
 .vk-vol-row--new td, .vk-vol-row--editing td { vertical-align: middle; }
-.vk-vol-row td { vertical-align: middle; padding: .4rem .35rem; }
+.vk-vol-row td { vertical-align: middle; padding: .55rem .75rem; }
 .vk-actions-menu-btn { min-width: 36px; min-height: 36px; }
 .vk-role-compact { font-weight: 600; }
 .vk-role-compact { display: inline-block; padding: .15rem .5rem; border-radius: 999px; background: var(--surface-muted); border: 1px solid var(--line); font-size: .8rem; color: var(--ink); white-space: nowrap; }
@@ -1687,6 +1687,44 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 .vk-inline-id .vk-help { white-space: nowrap; }
 @media (max-width: 760px) {
   .vk-inline-id, .vk-inline-id .vk-help { white-space: normal; }
+}
+
+/* Admin volunteers table: use full width with clear column sizing */
+.vk-volunteers-admin-table { table-layout: fixed; width: 100%; min-width: 0; }
+.vk-volunteers-admin-table .vk-vol-col-name { width: 44%; }
+.vk-volunteers-admin-table .vk-vol-col-role { width: 30%; }
+.vk-volunteers-admin-table .vk-vol-col-count { width: 12%; }
+.vk-volunteers-admin-table .vk-vol-col-actions { width: 14%; }
+.vk-volunteers-admin-table th.vk-vol-th-center,
+.vk-volunteers-admin-table .vk-vol-cell-count { text-align: center; }
+.vk-volunteers-admin-table th.vk-vol-th-actions,
+.vk-volunteers-admin-table .vk-vol-cell-actions { text-align: right; }
+.vk-volunteers-admin-table .vk-vol-cell-actions .vk-actions-menu { margin-left: auto; }
+.vk-volunteers-admin-table .vk-vol-actions-end { justify-content: flex-end; gap: .4rem; flex-wrap: wrap; }
+.vk-volunteers-admin-table .vk-vol-row--new { background: color-mix(in srgb, var(--brand-tint) 45%, var(--surface)); }
+.vk-volunteers-admin-table .vk-vol-row--new:hover { background: color-mix(in srgb, var(--brand-tint) 70%, var(--surface)); }
+.vk-volunteers-admin-table .vk-vol-row--new td:first-child { box-shadow: inset 3px 0 0 var(--brand-soft); }
+.vk-volunteers-admin-table .vk-vol-inline .vk-cell-input { min-width: 0; }
+.vk-volunteers-admin-table .vk-role-picker-summary { min-height: 40px; }
+.vk-vol-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.6rem;
+  padding: .1rem .45rem;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .vk-volunteers-admin-table .vk-vol-cell-count,
+  .vk-volunteers-admin-table .vk-vol-cell-actions { text-align: right; }
+  .vk-volunteers-admin-table .vk-vol-row--new td:first-child { box-shadow: none; }
+  .vk-volunteers-admin-table .vk-vol-actions-end { justify-content: flex-end; }
 }
 
 .vk-roster-date-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .75rem; }
@@ -1918,6 +1956,47 @@ body.vk-dialog-open { overflow: hidden; }
 .vk-faq > div:nth-child(3n) { border-left-color: var(--sun); }
 .vk-faq h3 { margin-bottom: 0.25rem; font-size: 1rem; }
 .vk-faq p { margin: 0; }
+
+/* About FAQ accordion */
+.vk-about-faq { display: grid; gap: .75rem; margin-top: .75rem; }
+.vk-about-faq-item {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+  overflow: clip;
+}
+.vk-about-faq-item[open] { background: var(--surface); box-shadow: var(--shadow-sm); }
+.vk-about-faq-item summary {
+  list-style: none;
+  cursor: pointer;
+  padding: .95rem 2.75rem .95rem 1rem;
+  font-weight: 700;
+  color: var(--ink);
+  position: relative;
+  line-height: 1.35;
+}
+.vk-about-faq-item summary::-webkit-details-marker { display: none; }
+.vk-about-faq-item summary::after {
+  content: '';
+  position: absolute;
+  right: 1rem;
+  top: 1.15rem;
+  width: .5rem;
+  height: .5rem;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  transition: transform .15s ease;
+}
+.vk-about-faq-item[open] summary::after { transform: rotate(-135deg); top: 1.35rem; }
+.vk-about-faq-item summary:hover { color: var(--brand-strong); }
+.vk-about-faq-item summary:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: 12px; }
+.vk-about-faq-body { padding: 0 1rem 1rem; color: var(--text); }
+.vk-about-faq-body p { margin: 0 0 .75rem; }
+.vk-about-faq-body p:last-child,
+.vk-about-faq-body ul:last-child { margin-bottom: 0; }
+.vk-about-faq-body ul { margin: 0 0 .75rem; padding-left: 1.2rem; display: grid; gap: .5rem; }
+.vk-about-faq-body li { line-height: 1.5; }
 
 /* Course colour accents */
 #course-overview .vk-card { border-top-color: var(--brand); background: linear-gradient(160deg, var(--glass) 45%, var(--brand-tint) 100%); }
@@ -3847,6 +3926,8 @@ html { -webkit-tap-highlight-color: transparent; }
 .vk-form-row .vk-role-picker,
 .vk-form-row .vk-role-picker-summary { width:100%; }
 .vk-form-row .vk-role-picker-summary { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.vk-form-row > .vk-field:has(#roster-role-picker[hidden]) { display: none; }
+.vk-form-row:has(> .vk-field > #roster-role-picker[hidden]) { grid-template-columns: 1fr; }
 @media (max-width: 700px) {
   .vk-form-row { grid-template-columns: 1fr; }
 }
@@ -4965,7 +5046,11 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-roster-date-pick .vk-date-piker-names,
 .vk-roster-date-pick .vk-date-picker-names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 36ch; }
 .vk-date-pick--more { font: inherit; text-align: left; }
-.vk-roster-extra-date { margin-top: .85rem; padding-top: .75rem; border-top: 1px solid var(--line); max-width: 260px; }
+.vk-roster-extra-date { margin-top: .85rem; padding-top: .75rem; border-top: 1px solid var(--line); max-width: min(260px, 100%); }
+@media (max-width: 560px) {
+  .vk-roster-dates-head { flex-direction: column; align-items: stretch; }
+  .vk-roster-dates-head .vk-btn { align-self: flex-start; }
+}
 
 /* Illustration polish: step art, section art and volunteer role art */
 .vk-step-art, .vk-section-art {
@@ -5795,6 +5880,7 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-planner-detail .vk-planner-plan-info { gap: .15rem; }
 .vk-planner-detail .vk-planner-plan-title { margin: 0; font-size: 1.05rem; font-weight: 800; text-transform: none; letter-spacing: 0; color: var(--text); }
 .vk-planner-time { color: var(--brand, #1f7a45); font-weight: 700; }
+.vk-planner-detail.is-volunteer .vk-planner-time { color: var(--sky, #2563eb); }
 .vk-planner-detail .vk-planner-alert { margin: 0; }
 .vk-planner-volunteer-detail { display: grid; gap: .25rem; font-size: .85rem; line-height: 1.35; padding-left: .5rem; margin-top: .35rem; border-left: 3px solid var(--sky, #2563eb); }
 .vk-planner-choice.is-volunteer { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid var(--line); }
@@ -5843,6 +5929,7 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 .vk-planner-attend.is-checked .vk-planner-attend-box { border-color: transparent; background: transparent; color: var(--on-brand, #fff); }
 .vk-planner-attend.is-checked.is-volunteer { border-color: var(--sky, #2563eb); background: var(--sky, #2563eb); color: #fff; }
 .vk-planner-attend.is-checked.is-volunteer .vk-planner-attend-box { color: #fff; }
+.vk-planner-attend.is-checked.is-volunteer .vk-planner-attend-box svg { fill: currentColor; stroke: none; }
 .vk-planner-volunteer-link { min-height: 40px; display: inline-flex; align-items: center; gap: .45rem; padding: .4rem .85rem; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--text); font-weight: 700; }
 .vk-planner-volunteer-link:hover { border-color: var(--sky); background: var(--sky-soft); color: var(--sky); }
 .vk-planner-volunteer-link:hover .vk-icon { fill: currentColor; stroke: none; }
@@ -6363,8 +6450,8 @@ body.vk-loaded::after {
 .vk-form-grid > .vk-club-field { grid-column: 1 / -1; }
 
 .vk-vol-list { display: grid; gap: .35rem; }
-.vk-vol-row { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: .5rem .75rem; padding: .4rem .5rem; border-bottom: 1px solid var(--line); font-size: .85rem; }
-.vk-vol-row:last-child { border-bottom: none; }
+.vk-vol-list > .vk-vol-row { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: .5rem .75rem; padding: .4rem .5rem; border-bottom: 1px solid var(--line); font-size: .85rem; }
+.vk-vol-list > .vk-vol-row:last-child { border-bottom: none; }
 .vk-vol-date { color: var(--muted); font-weight: 600; }
 .vk-vol-course { color: var(--brand); text-decoration: none; }
 .vk-vol-role { margin-left: auto; color: var(--muted); font-weight: 600; }
@@ -6740,6 +6827,7 @@ body.vk-loaded::after {
 #home-agenda .vk-planner-attend.is-checked .vk-planner-attend-box { border-color: var(--brand-fill); background: var(--brand-fill); color: var(--on-brand); }
 #home-agenda .vk-planner-attend.is-checked.is-volunteer { border-color: var(--sky, #2563eb); background: var(--sky, #2563eb); color: #fff; box-shadow: none; }
 #home-agenda .vk-planner-attend.is-checked.is-volunteer .vk-planner-attend-box { border-color: transparent; background: transparent; color: #fff; }
+#home-agenda .vk-planner-attend.is-checked.is-volunteer .vk-planner-attend-box svg { fill: currentColor; stroke: none; }
 #home-agenda .vk-planner-volunteer-link { min-height: 44px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--text); font-weight: 700; }
 #home-agenda .vk-planner-volunteer-link:hover { border-color: var(--sky); background: var(--sky-soft); color: var(--sky); }
 .vk-planner-volunteer-link:hover .vk-icon { fill: currentColor; stroke: none; }
@@ -8610,6 +8698,17 @@ body.vk-loaded::after {
 .vk-request-hub .vk-volunteer-answer-dismiss,
 .vk-request-hub .vk-club-verify-answer-dismiss { padding: .25rem .55rem; font-size: .75rem; min-height: 30px; }
 #home-personal .vk-home-club { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
-#home-personal .vk-home-club-badge { padding: .08rem .38rem; font-size: .62rem; line-height: 1.15; height: 32px; display: inline-flex; align-items: center; box-sizing: border-box; }
+#home-personal .vk-home-club-badge { padding: .08rem .38rem; font-size: .62rem; line-height: 1.15; display: inline-flex; align-items: center; box-sizing: border-box; }
+.vk-profile-club-link .vk-home-club-badge { margin-left: .1rem; flex: 0 0 auto; white-space: nowrap; }
+.vk-profile-club-link .vk-profile-club-name { min-width: 0; }
 #runner-club-badge { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
 #runner-club-badge .vk-home-club-badge { padding: .08rem .38rem; font-size: .62rem; line-height: 1.15; }
+
+.vk-key-list { display: grid; gap: 0.65rem; }
+.vk-key-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2, var(--surface)); }
+.vk-key-row-main { min-width: 0; display: grid; gap: 0.15rem; flex: 1 1 12rem; }
+.vk-key-row-title { font-weight: 700; overflow-wrap: anywhere; }
+.vk-key-row-meta { font-size: 0.8rem; opacity: 0.8; overflow-wrap: anywhere; }
+.vk-key-secret { display: grid; gap: 0.45rem; padding: 0.75rem; border: 1px solid color-mix(in srgb, var(--brand) 35%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--brand-soft, var(--surface)) 45%, var(--surface)); }
+.vk-key-secret code { display: block; padding: 0.5rem 0.6rem; border-radius: 8px; background: var(--surface); font-size: 0.82rem; overflow-wrap: anywhere; user-select: all; }
+@media (max-width: 640px) { .vk-key-row .vk-btn { width: 100%; justify-content: center; } }

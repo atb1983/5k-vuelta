@@ -1913,7 +1913,7 @@ async function loadRunner() {
             ? `<img src="${esc(clubObj.logoUrl)}" alt="" class="vk-club-public-logo">`
             : `<div class="vk-club-public-badge">${esc((clubObj.name || '?').slice(0,2).toUpperCase())}</div>`;
           clubBadge.hidden = false;
-          clubBadge.innerHTML = `<a class="vk-profile-club-link" href="/club/${encodeURIComponent(slug)}/">${inner}<span>${esc(clubObj.name)}</span></a><span class="vk-badge vk-status--normal vk-home-club-badge">Verificado</span>`;
+          clubBadge.innerHTML = `<a class="vk-profile-club-link" href="/club/${encodeURIComponent(slug)}/">${inner}<span class="vk-profile-club-name">${esc(clubObj.name)}</span><span class="vk-badge vk-status--normal vk-home-club-badge">Verificado</span></a>`;
         } else {
           clubBadge.hidden = true;
           clubBadge.innerHTML = '';
@@ -3802,7 +3802,7 @@ async function loadProfile() {
             ? `<img src="${esc(clubObj.logoUrl)}" alt="" class="vk-club-public-logo">`
             : `<div class="vk-club-public-badge">${esc((clubObj.name || '?').slice(0,2).toUpperCase())}</div>`;
           badgeHost.hidden = false;
-          badgeHost.innerHTML = `<a class="vk-profile-club-link" href="/club/${encodeURIComponent(slug)}/">${inner}<span>${esc(clubObj.name)}</span></a><span class="vk-badge vk-status--normal vk-home-club-badge">Verificado</span>`;
+          badgeHost.innerHTML = `<a class="vk-profile-club-link" href="/club/${encodeURIComponent(slug)}/">${inner}<span class="vk-profile-club-name">${esc(clubObj.name)}</span><span class="vk-badge vk-status--normal vk-home-club-badge">Verificado</span></a>`;
         } else {
           badgeHost.hidden = true;
           badgeHost.innerHTML = '';
@@ -13363,7 +13363,10 @@ function initPlanner() {
             <button type="button" class="vk-btn vk-btn--sm" data-planner-vol-cancel="${esc(viewIso)}">Cancelar solicitud</button>
             <p class="vk-help">Si necesitas algo o no puedes venir, <span class="vk-vol-contact-slot"></span>.</p>
           </div>
-        </div>` : ''}
+        </div>` : (on && !otherCourse && !state.doneDates.has(viewIso) ? `<div class="vk-planner-volunteer-detail vk-planner-runner-detail">
+          <p>Llega unos minutos antes de las 9:00 para calentar y escuchar el briefing. Si tienes QR, llévalo para registrar tu tiempo al terminar.</p>
+          <p class="vk-help">¿Primera vez o tienes dudas? Consulta las <a href="/about#faq">preguntas frecuentes</a>.</p>
+        </div>` : '')}
         ${otherCourse ? `<p class="vk-planner-alert">En tu plan: <strong>${esc(otherCourseName)}</strong> este día. Solo puedes apuntarte a una quedada por día.</p>` : ''}
         ${stateText ? `<p class="vk-planner-alert${cancelled ? ' is-cancelled' : ' is-warning'}">${esc(stateText)}</p>` : ''}
         ${attendHtml || volunteerLinkHtml || volunteerAssignedActionsHtml ? `<div class="vk-planner-choice${volunteer ? ' is-volunteer' : ''}" role="group" aria-label="Elige cómo participar este día">${attendHtml && volunteerLinkHtml ? '<p class="vk-help vk-planner-choice-label">¿Quieres correr o ayudar como voluntario?</p>' : ''}<div class="vk-planner-detail-actions">${attendHtml}${volunteerLinkHtml}${volunteerAssignedActionsHtml}</div></div>` : ''}
@@ -13679,7 +13682,7 @@ async function loadPersonalHome() {
     const clubInner = clubLogo
       ? `<img src="${esc(clubLogo)}" alt="" class="vk-club-public-logo" width="32" height="32" loading="lazy">`
       : `<div class="vk-club-public-badge">${esc(String(clubName || '?').slice(0, 2).toUpperCase())}</div>`;
-    const clubPill = clubName ? `<div class="vk-home-club"><a class="vk-profile-club-link" href="/club/${encodeURIComponent(clubSlug)}/">${clubInner}<span>${esc(clubName)}</span></a><span class="vk-badge ${clubBadgeClass} vk-home-club-badge">${esc(clubBadge)}</span></div>` : '';
+    const clubPill = clubName ? `<div class="vk-home-club"><a class="vk-profile-club-link" href="/club/${encodeURIComponent(clubSlug)}/">${clubInner}<span class="vk-profile-club-name">${esc(clubName)}</span><span class="vk-badge ${clubBadgeClass} vk-home-club-badge">${esc(clubBadge)}</span></a></div>` : '';
     const msLink = (num, opts, text, sub, pct, isVol) => `<a class="vk-home-milestone${isVol ? ' vk-home-milestone--volunteer' : ''}" href="/challenges">${milestoneBadge(num, opts)}<span class="vk-home-milestone-body"><strong>${esc(text)}</strong><span class="vk-home-milestone-sub">${esc(sub)}</span><span class="vk-home-milestone-bar" aria-hidden="true"><span style="width:${pct}%"></span></span></span></a>`;
     const runNext = r.nextMilestone || r.milestone;
     const volNext = r.volunteerNextMilestone || r.volunteerMilestone;
@@ -15345,8 +15348,8 @@ async function loadAdminVolunteers({ refetch = true } = {}) {
           </div>
         </td>
         <td data-label="Rol">${teamRolePickerHtml('vol-new', 'Voluntario')}</td>
-        <td data-label="Asignadas" class="vk-help">—</td>
-        <td data-label="Acciones"><div class="vk-actions vk-u-21"><button class="vk-btn vk-btn-primary vk-btn--sm" type="button" data-volunteer-create="1">Añadir</button></div></td>
+        <td data-label="Asignadas" class="vk-vol-cell-count"><span class="vk-help">—</span></td>
+        <td data-label="Acciones" class="vk-vol-cell-actions"><div class="vk-actions vk-vol-actions-end"><button class="vk-btn vk-btn-primary vk-btn--sm" type="button" data-volunteer-create="1">Añadir</button></div></td>
       </tr>`;
 
     const renderEditRow = (v) => {
@@ -15364,8 +15367,8 @@ async function loadAdminVolunteers({ refetch = true } = {}) {
           </div>
         </td>
         <td data-label="Rol">${teamRolePickerHtml('vol-edit', v.defaultRole || 'Voluntario')}</td>
-        <td data-label="Asignadas" data-sort-value="${esc(assignCount)}">${assignCount}</td>
-        <td data-label="Acciones"><div class="vk-actions vk-u-21"><button class="vk-btn vk-btn-primary vk-btn--sm" type="button" data-volunteer-save="${esc(v.id)}">Guardar</button><button class="vk-btn vk-btn--sm" type="button" data-volunteer-cancel-edit="1">Cancelar</button></div></td>
+        <td data-label="Asignadas" data-sort-value="${esc(assignCount)}" class="vk-vol-cell-count"><span class="vk-help vk-u-10">${assignCount}</span></td>
+        <td data-label="Acciones" class="vk-vol-cell-actions"><div class="vk-actions vk-vol-actions-end"><button class="vk-btn vk-btn-primary vk-btn--sm" type="button" data-volunteer-save="${esc(v.id)}">Guardar</button><button class="vk-btn vk-btn--sm" type="button" data-volunteer-cancel-edit="1">Cancelar</button></div></td>
       </tr>`;
     };
 
@@ -15386,8 +15389,8 @@ async function loadAdminVolunteers({ refetch = true } = {}) {
       return `<tr class="vk-vol-row" data-volunteer-row="${esc(v.id)}">
       <td data-label="Voluntario"><span class="vk-inline-id">${nameHtml}${metaHtml}</span></td>
       <td data-label="Rol"><span class="vk-role-compact" title="${esc(role.full)}">${esc(role.text)}</span></td>
-      <td data-label="Asignadas" data-sort-value="${esc(assignCount)}"><span class="vk-help vk-u-10">${assignCount}</span></td>
-      <td data-label="Acciones">
+      <td data-label="Asignadas" data-sort-value="${esc(assignCount)}" class="vk-vol-cell-count"><span class="vk-vol-count-pill">${assignCount}</span></td>
+      <td data-label="Acciones" class="vk-vol-cell-actions">
         <details class="vk-actions-menu">
           <summary class="vk-btn vk-btn--sm vk-actions-menu-btn" aria-label="Más acciones">⋯</summary>
           <div class="vk-actions-menu-pop">
@@ -15402,7 +15405,7 @@ async function loadAdminVolunteers({ refetch = true } = {}) {
     };
 
     const rows = adminVolunteers.map((v) => (editingVolunteerId && editingVolunteerId === v.id) ? renderEditRow(v) : renderViewRow(v)).join('');
-    host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Voluntario</th><th scope="col">Rol</th><th scope="col">Asignadas</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${rows}${renderAddRow()}</tbody></table></div>`;
+    host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack vk-volunteers-admin-table"><colgroup><col class="vk-vol-col-name"><col class="vk-vol-col-role"><col class="vk-vol-col-count"><col class="vk-vol-col-actions"></colgroup><thead><tr><th scope="col">Voluntario</th><th scope="col">Rol</th><th scope="col" class="vk-vol-th-center">Asignadas</th><th scope="col" class="vk-vol-th-actions"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${rows}${renderAddRow()}</tbody></table></div>`;
 
     // Actions menus as popovers
     if (!window.__vkActionsMenuCloseBound) {
