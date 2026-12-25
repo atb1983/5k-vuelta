@@ -3095,7 +3095,7 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
-  router.get('/admin/backup', requireAdminFieldAuth, adminReadLimit, async (_req, res) => {
+  router.get('/admin/backup', requireAdminFieldAuth, adminReadLimit, async (req, res) => {
     try {
       const db = getFiveKDb();
       if (!db) return res.status(503).json({ ok: false, error: 'DB_NOT_READY' });
@@ -3119,6 +3119,7 @@ export function createFieldRoutes(deps = {}) {
       const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Content-Disposition', `attachment; filename="5k-la-vuelta-verde-backup-${stamp}.json"`);
       try {
         await auditRepo.createLog({
@@ -3142,7 +3143,7 @@ export function createFieldRoutes(deps = {}) {
     try {
       const db = getFiveKDb();
       if (!db) return res.status(503).json({ ok: false, error: 'DB_NOT_READY' });
-      const names = ['fivek_verde_users', 'fivek_verde_events', 'fivek_verde_event_statuses', 'fivek_verde_news_posts', 'fivek_verde_site_status', 'fivek_verde_volunteers', 'fivek_verde_volunteer_roster', 'fivek_verde_audit_logs'];
+      const names = ['fivek_verde_users', 'fivek_verde_events', 'fivek_verde_event_statuses', 'fivek_verde_news_posts', 'fivek_verde_site_status', 'fivek_verde_volunteers', 'fivek_verde_volunteer_roster', 'fivek_verde_audit_logs', 'fivek_verde_integration_keys'];
       const out = { exportedAt: new Date().toISOString(), app: '5k-la-vuelta-verde', format: 'ejson', collections: {} };
       for (const name of names) {
         const docs = await db.collection(name).find({}).toArray();
@@ -3151,6 +3152,7 @@ export function createFieldRoutes(deps = {}) {
       const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Content-Disposition', `attachment; filename="5k-la-vuelta-verde-full-backup-${stamp}.json"`);
       try {
         await auditRepo.createLog({

@@ -16734,8 +16734,12 @@ function fmtIntegrationKeyDate(value) {
 function renderIntegrationKeys() {
   const host = $('integration-key-list');
   if (!host) return;
+  const activeCount = _integrationKeys.filter((k) => k.active !== false).length;
+  const createBtn = $('integration-key-create');
+  if (createBtn) createBtn.disabled = activeCount >= 10;
+  const limitNote = `<p class="vk-help">${activeCount}/10 claves activas · máx. 10 activas</p>`;
   if (!_integrationKeys.length) {
-    host.innerHTML = '<p class="vk-help">Sin API keys creadas.</p>';
+    host.innerHTML = '<p class="vk-help">Sin API keys creadas.</p>' + limitNote;
     return;
   }
   host.innerHTML = _integrationKeys.map((k) => {
@@ -16753,7 +16757,7 @@ function renderIntegrationKeys() {
       </div>
       ${active ? `<button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-integration-key-revoke="${esc(k.id)}" data-integration-key-label="${esc(k.label || '')}">Revocar</button>` : ''}
     </div>`;
-  }).join('');
+  }).join('') + limitNote;
 }
 
 async function loadIntegrationKeys() {
@@ -16777,7 +16781,24 @@ async function createIntegrationKey() {
   const msg = $('integration-key-msg');
   const secretWrap = $('integration-key-secret-wrap');
   const secretEl = $('integration-key-secret');
-  const label = String($('integration-key-label')?.value || '').trim() || 'Carrerasbots';
+  const input = $('integration-key-label');
+  const label = String(input?.value || '').trim();
+  if (msg) msg.textContent = '';
+  if (!label || label.length < 2) {
+    if (msg) msg.textContent = 'Escribe un nombre para la app (mínimo 2 caracteres).';
+    input?.focus();
+    return;
+  }
+  if (label.length > 80) {
+    if (msg) msg.textContent = 'El nombre es demasiado largo (máximo 80 caracteres).';
+    input?.focus();
+    return;
+  }
+  const activeCount = _integrationKeys.filter((k) => k.active !== false).length;
+  if (activeCount >= 10) {
+    if (msg) msg.textContent = 'Máximo 10 claves activas. Revoca una antes de crear otra.';
+    return;
+  }
   if (btn) btn.disabled = true;
   try {
     const csrf = await getCsrf();
@@ -16789,7 +16810,14 @@ async function createIntegrationKey() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.ok) {
-      if (msg) msg.textContent = res.status === 401 ? 'Sesión caducada o sin permisos de administración.' : 'No se pudo crear la API key.';
+      const err = data?.error || '';
+      if (msg) msg.textContent =
+        res.status === 401 ? 'Sesión caducada o sin permisos de administración.'
+        : err === 'LABEL_TOO_SHORT' ? 'El nombre debe tener al menos 2 caracteres.'
+        : err === 'LABEL_TOO_LONG' ? 'El nombre es demasiado largo (máximo 80).'
+        : err === 'ACTIVE_KEYS_LIMIT' ? `Máximo ${data?.maxActive || 10} claves activas. Revoca una antes de crear otra.`
+        : err === 'TOTAL_KEYS_LIMIT' ? 'Se alcanzó el límite total de claves guardadas.'
+        : 'No se pudo crear la API key.';
       return;
     }
     if (secretEl) secretEl.textContent = data.key?.key || '';

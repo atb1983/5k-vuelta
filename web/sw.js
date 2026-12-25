@@ -1,4 +1,4 @@
-const CACHE = '5k-verde-shell-v961';
+const CACHE = '5k-verde-shell-v986';
 const SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -33,7 +33,16 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => Promise.all(SHELL.map((u) => cache.add(u).catch(() => {})))));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.allSettled(SHELL.map(async (u) => {
+      try {
+        const req = new Request(u, { cache: 'reload' });
+        const res = await fetch(req);
+        if (res && res.ok) await cache.put(req, res);
+      } catch {}
+    }));
+  })());
   self.skipWaiting();
 });
 
