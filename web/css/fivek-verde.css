@@ -5110,11 +5110,12 @@ details.vk-maint-group > summary:focus-visible { outline: 2px solid var(--brand)
 
 /* Event status inline table */
 .vk-event-status-table { table-layout: fixed; width: 100%; min-width: 0; }
-.vk-event-status-table .vk-es-col-date { width: 24%; }
+.vk-event-status-table .vk-es-col-date { width: 22%; }
+.vk-event-status-table .vk-es-col-edition { width: 7%; }
 .vk-event-status-table .vk-es-col-vols { width: 8%; }
 .vk-event-status-table .vk-es-col-runners { width: 10%; }
-.vk-event-status-table .vk-es-col-state { width: 18%; }
-.vk-event-status-table .vk-es-col-msg { width: 30%; }
+.vk-event-status-table .vk-es-col-state { width: 16%; }
+.vk-event-status-table .vk-es-col-msg { width: 27%; }
 .vk-event-status-table .vk-es-col-actions { width: 10%; }
 .vk-event-status-table th:last-child,
 .vk-event-status-table td:last-child { text-align: right; }

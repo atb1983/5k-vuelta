@@ -4507,6 +4507,7 @@ let _auditLogsCache = [];
 let _adminPublishedRows = [];
 let _adminPublishedEvents = [];
 let _eventStatusEdition = null;
+let _eventStatusView = 'future';
 function resetNewsManualForm() {
   editingNewsId = '';
   const title = $('news-manual-title'); if (title) title.value = '';
@@ -5015,7 +5016,13 @@ async function loadEventStatusChoices() {
 function renderEventStatusDatePicker(entries, selectedDate) {
   const host = $('event-status-date-picker');
   if (!host) return;
-  const visible = entries.slice(0, 8);
+  const todayISO = new Date().toISOString().slice(0, 10);
+  const view = _eventStatusView === 'past' ? 'past' : 'future';
+  const filtered = entries.filter(([date, info]) => {
+    const isPast = String(date) < todayISO || !!info.completed;
+    return view === 'past' ? isPast : !isPast;
+  });
+  const visible = (view === 'past' ? filtered.slice().reverse() : filtered).slice(0, 20);
   const showManual = !!(selectedDate && !entries.some(([d]) => d === selectedDate));
   const statusOptions = (current) => `
       <option value="normal"${current === 'normal' ? ' selected' : ''}>Activado</option>
@@ -5026,8 +5033,10 @@ function renderEventStatusDatePicker(entries, selectedDate) {
     const going = Number(info.participants) || 0;
     const completed = !!info.completed;
     const state = ['normal', 'warning', 'cancelled'].includes(info.status) ? info.status : 'normal';
-    return `<tr class="vk-event-status-row${completed ? ' is-done' : ''}" data-status-row="${esc(date)}" data-orig-state="${esc(state)}" data-orig-message="${esc(info.message || '')}">
+    const edition = Number(info.edition) || null;
+    return `<tr class="vk-event-status-row${completed ? ' is-done' : ''}" data-status-row="${esc(date)}" data-status-edition="${esc(edition || '')}" data-orig-state="${esc(state)}" data-orig-message="${esc(info.message || '')}">
       <td data-label="Fecha"><span class="vk-event-status-date">${esc(fmtDateWithWeekday(date))}</span></td>
+      <td data-label="Edición" class="vk-num">${edition ? `#${edition}` : '—'}</td>
       <td data-label="Voluntarios" class="vk-num">${volCount}</td>
       <td data-label="Corredores" class="vk-num">${going}</td>
       <td data-label="Estado">
@@ -5041,7 +5050,14 @@ function renderEventStatusDatePicker(entries, selectedDate) {
       </td>
     </tr>`;
   };
-  host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack vk-event-status-table"><colgroup><col class="vk-es-col-date"><col class="vk-es-col-vols"><col class="vk-es-col-runners"><col class="vk-es-col-state"><col class="vk-es-col-msg"><col class="vk-es-col-actions"></colgroup><thead><tr><th scope="col">Fecha</th><th scope="col">Vol.</th><th scope="col">Corredores</th><th scope="col">Estado</th><th scope="col">Mensaje</th><th scope="col" class="vk-vol-th-actions"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${visible.map(renderRow).join('')}</tbody></table></div>
+  host.innerHTML = `
+  <div class="vk-actions vk-u-24" style="margin-bottom:10px;">
+    <div class="vk-segmented" role="tablist" aria-label="Quedadas">
+      <button type="button" class="vk-segmented-btn ${view === 'future' ? 'is-active' : ''}" role="tab" aria-selected="${view === 'future' ? 'true' : 'false'}" data-status-view="future">Próximas</button>
+      <button type="button" class="vk-segmented-btn ${view === 'past' ? 'is-active' : ''}" role="tab" aria-selected="${view === 'past' ? 'true' : 'false'}" data-status-view="past">Pasadas</button>
+    </div>
+  </div>
+  <div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack vk-event-status-table"><colgroup><col class="vk-es-col-date"><col class="vk-es-col-edition"><col class="vk-es-col-vols"><col class="vk-es-col-runners"><col class="vk-es-col-state"><col class="vk-es-col-msg"><col class="vk-es-col-actions"></colgroup><thead><tr><th scope="col">Fecha</th><th scope="col">Ed.</th><th scope="col">Vol.</th><th scope="col">Corredores</th><th scope="col">Estado</th><th scope="col">Mensaje</th><th scope="col" class="vk-vol-th-actions"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${visible.length ? visible.map(renderRow).join('') : '<tr><td colspan="7" class="vk-help">No hay quedadas en esta vista.</td></tr>'}</tbody></table></div>
   <div class="vk-actions vk-u-24 vk-event-status-footer">
     <button type="button" class="vk-btn vk-btn--sm ${showManual ? 'is-active' : ''}" data-event-pick-other="1">Añadir fecha</button>
     <span class="vk-flex-spacer" aria-hidden="true"></span>
@@ -5074,6 +5090,14 @@ function renderEventStatusDatePicker(entries, selectedDate) {
     el.addEventListener('input', syncStatusDirty);
   });
   syncStatusDirty();
+  host.querySelectorAll('[data-status-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.getAttribute('data-status-view') === 'past' ? 'past' : 'future';
+      if (_eventStatusView === next) return;
+      _eventStatusView = next;
+      renderEventStatusDatePicker(renderEventStatusDatePicker._entries || entries, $('event-status-date')?.value || $('event-status-pick')?.value || '');
+    });
+  });
   host.querySelector('[data-event-pick-other]')?.addEventListener('click', () => {
     const tbody = host.querySelector('tbody');
     if (!tbody) return;
@@ -5086,6 +5110,7 @@ function renderEventStatusDatePicker(entries, selectedDate) {
     tr.setAttribute('data-status-new-row', '1');
     tr.innerHTML = `
       <td data-label="Fecha"><input class="vk-cell-input" type="date" data-status-new-date></td>
+      <td data-label="Edición" class="vk-num">—</td>
       <td data-label="Voluntarios" class="vk-num">—</td>
       <td data-label="Corredores" class="vk-num">—</td>
       <td data-label="Estado">
@@ -5143,15 +5168,15 @@ function renderEventStatusDatePicker(entries, selectedDate) {
       const origState = String(row.getAttribute('data-orig-state') || (isNew ? '' : 'normal'));
       const origMessage = String(row.getAttribute('data-orig-message') || '');
       if (!isNew && state === origState && message === origMessage) return null;
-      return { date, state, message, origState, origMessage };
+      const editionNumber = Number(row.getAttribute('data-status-edition')) || null;
+      return { date, state, message, origState, origMessage, editionNumber };
     }).filter(Boolean);
     if (!dirty.length) { const msg = $('event-status-msg'); if (msg) msg.textContent = 'No hay cambios que guardar.'; return; }
     const summary = dirty.slice(0, 8).map((d) => `${d.date}: ${d.origState} → ${d.state}${d.message ? ` (${d.message})` : ''}`).join('\n');
     const ok = await showDialog({
       title: 'Guardar cambios de fechas',
       message: `Se guardarán ${dirty.length} cambio(s) de estado.`,
-      details: [summary + (dirty.length > 8 ? `
-… y ${dirty.length - 8} más` : '')],
+      details: [summary + (dirty.length > 8 ? `\n… y ${dirty.length - 8} más` : '')],
       confirmText: 'Guardar cambios',
       cancelText: 'Cancelar',
       danger: dirty.some((d) => d.state === 'cancelled'),
@@ -5159,12 +5184,34 @@ function renderEventStatusDatePicker(entries, selectedDate) {
     if (!ok) return;
     if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
     let saved = 0;
-    for (const d of dirty) {
-      try { await saveEventStatusForDate(d.date, d.state, d.message, null); saved++; } catch {}
+    let failed = 0;
+    try {
+      const csrf = await getCsrf();
+      for (const d of dirty) {
+        try {
+          const res = await fetch('/api/5k-verde/admin/event-status', {
+            method: 'PUT',
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+            body: JSON.stringify({ courseSlug: adminCourseSlug(), eventDate: d.date, editionNumber: d.editionNumber, state: d.state, message: d.message, notify: false }),
+          });
+          if (res.ok) saved++; else failed++;
+        } catch {
+          failed++;
+        }
+      }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Guardar datos'; }
     }
-    if (btn) { btn.disabled = false; btn.textContent = 'Guardar datos'; }
-    { const msg = $('event-status-msg'); if (msg) msg.textContent = `Guardados ${saved} de ${dirty.length} cambio(s).`; }
+    clearFetchJsonCache('/event-status');
     await loadEventStatusChoices();
+    void loadAdminSimEvents();
+    void loadEventStatusHistory();
+    void loadAdminNews();
+    void loadAdminCourseSummary(true);
+    void loadAuditLogs();
+    const msg = $('event-status-msg');
+    if (msg) msg.textContent = failed ? `Guardados ${saved} de ${dirty.length} cambio(s). ${failed} no se pudieron guardar.` : `Guardados ${saved} de ${dirty.length} cambio(s).`;
   });
   host.querySelector('[data-event-pick-other]')?.addEventListener('click', () => {
     const manual = $('event-status-date-manual-wrap'); if (manual) manual.hidden = false;
@@ -11729,7 +11776,7 @@ function bindField() {
     const msg = $('event-status-msg');
     const picked = Array.from($('event-status-pick')?.options || []).find((o) => o.value === eventDate);
     const editionNumber = Number(picked?.dataset.edition) || _eventStatusEdition || null;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) { if (msg) msg.textContent = 'Selecciona la fecha de la quedada.'; return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) { if (msg) msg.textContent = 'Selecciona la fecha de la quedada.'; return false; }
     let notifyPush = false;
     if (state !== 'normal') {
       const prev = await previewPushDevices({ audience: 'date', date: eventDate });
@@ -11759,7 +11806,7 @@ function bindField() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (msg) msg.textContent = 'No se pudo guardar el estado de la quedada.';
-        return;
+        return false;
       }
       const pushNote = data.push && data.push.devices ? ` Push enviado a ${data.push.sent ?? 0} de ${data.push.devices} dispositivo(s).` : '';
       if (msg) msg.textContent = (data.newsPost ? `Estado guardado y noticia publicada: ${data.newsPost.title}.` : `Estado de la quedada ${eventDate} guardado.`) + pushNote;
@@ -11771,8 +11818,10 @@ function bindField() {
       void loadEventStatusForDate(eventDate);
       void loadAdminCourseSummary(true);
       void loadAuditLogs();
+      return true;
     } catch {
       if (msg) msg.textContent = 'No se pudo guardar el estado de la quedada.';
+      return false;
     } finally {
       if (btnEl) { btnEl.disabled = false; btnEl.textContent = oldText || 'Guardar'; }
     }
