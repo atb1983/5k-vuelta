@@ -73,7 +73,6 @@ jobs:
         run: echo "ip=$(curl -s https://api.ipify.org)" >> "$GITHUB_OUTPUT"
 
       - name: Allow runner IP in Atlas (ephemeral)
-        if: ${{ secrets.ATLAS_PUBLIC_KEY != '' && secrets.ATLAS_PRIVATE_KEY != '' && secrets.ATLAS_PROJECT_ID != '' }}
         env:
           ATLAS_PUBLIC_KEY: ${{ secrets.ATLAS_PUBLIC_KEY }}
           ATLAS_PRIVATE_KEY: ${{ secrets.ATLAS_PRIVATE_KEY }}
@@ -81,6 +80,10 @@ jobs:
           RUNNER_IP: ${{ steps.runner_ip.outputs.ip }}
         run: |
           set -euo pipefail
+          if [ -z "$ATLAS_PUBLIC_KEY" ] || [ -z "$ATLAS_PRIVATE_KEY" ] || [ -z "$ATLAS_PROJECT_ID" ]; then
+            echo 'Atlas secrets not set; skipping allowlist.'
+            exit 0
+          fi
           curl -s -u "$ATLAS_PUBLIC_KEY:$ATLAS_PRIVATE_KEY" --digest \
             -X POST "https://cloud.mongodb.com/api/atlas/v1.0/groups/$ATLAS_PROJECT_ID/accessList" \
             -H 'Content-Type: application/json' \
@@ -93,7 +96,7 @@ jobs:
         run: node scripts/backup-mongo.mjs --out backups --db "${{ github.event.inputs.database || '' }}"
 
       - name: Remove runner IP from Atlas (cleanup)
-        if: ${{ always() && secrets.ATLAS_PUBLIC_KEY != '' && secrets.ATLAS_PRIVATE_KEY != '' && secrets.ATLAS_PROJECT_ID != '' }}
+        if: ${{ always() }}
         env:
           ATLAS_PUBLIC_KEY: ${{ secrets.ATLAS_PUBLIC_KEY }}
           ATLAS_PRIVATE_KEY: ${{ secrets.ATLAS_PRIVATE_KEY }}
@@ -101,6 +104,10 @@ jobs:
           RUNNER_IP: ${{ steps.runner_ip.outputs.ip }}
         run: |
           set -euo pipefail
+          if [ -z "$ATLAS_PUBLIC_KEY" ] || [ -z "$ATLAS_PRIVATE_KEY" ] || [ -z "$ATLAS_PROJECT_ID" ]; then
+            echo 'Atlas secrets not set; skipping cleanup.'
+            exit 0
+          fi
           curl -s -u "$ATLAS_PUBLIC_KEY:$ATLAS_PRIVATE_KEY" --digest \
             -X DELETE "https://cloud.mongodb.com/api/atlas/v1.0/groups/$ATLAS_PROJECT_ID/accessList/$RUNNER_IP" || true
 
