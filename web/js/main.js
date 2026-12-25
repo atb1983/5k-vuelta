@@ -2380,14 +2380,34 @@ async function loadCourse() {
 }
 
 let _csrfCache = { token: '', exp: 0 };
+function clearCsrfCache() { _csrfCache = { token: '', exp: 0 }; }
 async function getCsrf(force = false) {
-  if (!force && _csrfCache.token && Date.now() < _csrfCache.exp) return _csrfCache.token;
+  if (force) clearCsrfCache();
+  if (_csrfCache.token && Date.now() < _csrfCache.exp) return _csrfCache.token;
   try {
     const data = await fetchJson('/api/auth/csrf', { credentials: 'same-origin' });
     const token = data.csrfToken || data.token || '';
     _csrfCache = { token, exp: token ? Date.now() + 60 * 60 * 1000 : 0 };
     return token;
   } catch { return ''; }
+}
+async function fetchAuthed(url, opts = {}) {
+  const method = String(opts.method || 'GET').toUpperCase();
+  const mutating = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+  const send = async (forceCsrf = false) => {
+    const headers = { Accept: 'application/json', ...(opts.headers || {}) };
+    if (mutating) headers['X-CSRF-Token'] = await getCsrf(forceCsrf);
+    return fetch(url, { credentials: 'same-origin', ...opts, headers });
+  };
+  let res = await send(false);
+  if (mutating && res.status === 403) {
+    const data = await res.clone().json().catch(() => ({}));
+    if (data?.error === 'CSRF_TOKEN_INVALID') {
+      clearCsrfCache();
+      res = await send(true);
+    }
+  }
+  return res;
 }
 
 let _turnstileSiteKey = null;
@@ -16801,11 +16821,9 @@ async function createIntegrationKey() {
   }
   if (btn) btn.disabled = true;
   try {
-    const csrf = await getCsrf();
-    const res = await fetch('/api/5k-verde/admin/integration-keys', {
+    const res = await fetchAuthed('/api/5k-verde/admin/integration-keys', {
       method: 'POST',
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ label }),
     });
     const data = await res.json().catch(() => ({}));
@@ -16844,11 +16862,8 @@ async function revokeIntegrationKey(id, label) {
   if (!ok) return;
   const msg = $('integration-key-msg');
   try {
-    const csrf = await getCsrf();
-    const res = await fetch(`/api/5k-verde/admin/integration-keys/${encodeURIComponent(id)}`, {
+    const res = await fetchAuthed(`/api/5k-verde/admin/integration-keys/${encodeURIComponent(id)}`, {
       method: 'DELETE',
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.ok) {
