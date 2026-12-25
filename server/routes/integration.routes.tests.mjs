@@ -69,7 +69,7 @@ function makeDeps(overrides = {}) {
   const deps = {
     integrationKeysRepo: keyRepo,
     auditRepo: { async createLog() { return { ok: true }; } },
-    eventsRepo,
+    eventsRepo: { ...eventsRepo, ...(overrides.eventsRepo || {}) },
     statusModel,
     env: {},
     isDbReady: () => true,
@@ -205,6 +205,17 @@ test('integration events list returns statuses, past events and upcoming Saturda
     assert.equal(cancelled.status, 200);
     const cancelledData = await cancelled.json();
     assert.equal(cancelledData.counts.events, 0);
+
+    const simEvent = { ...sampleEvent, editionNumber: 8, date: new Date('2026-12-12T00:00:00.000Z'), simulated: true, finishers: [] };
+    await withServer(makeDeps({ eventsRepo: { async listEventsLean() { return [sampleEvent, simEvent]; } } }), async (simBase) => {
+      const hidden = await (await fetch(`${simBase}/integrations/events?scope=past`, { headers: { Authorization: `Bearer ${SECRET}` } })).json();
+      assert.ok(!hidden.items.some((item) => item.date === '2026-12-12'));
+      const shown = await (await fetch(`${simBase}/integrations/events?scope=past&includeSimulated=1`, { headers: { Authorization: `Bearer ${SECRET}` } })).json();
+      assert.equal(shown.counts.events, 2);
+      const past = shown.items.find((item) => item.date === '2026-12-12');
+      assert.ok(past);
+      assert.equal(past.simulated, true);
+    });
     assert.ok(cancelledData.upcoming.every((item) => item.publicStatus === 'cancelled'));
   });
 });

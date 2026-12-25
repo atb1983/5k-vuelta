@@ -112,11 +112,11 @@ Versiones de la app: usa incrementos de parche a partir de 1.3.1 (`1.3.1`, `1.3.
 
 Endpoints (base `/api/5k-verde`):
 
-- `GET /integrations/events`: lista de eventos publicados y próximas quedadas (sábados) con su estado. Acepta `courseSlug`, `scope=all|past|upcoming`, `status=normal|warning|cancelled`, `from`, `to`, `limit` (máx. 200), `offset` y `upcomingLimit` (máx. 24). Devuelve `items` con campos compatibles con Carrerasbots (`name`, `date`, `distanciasKm`, `estado`, `externalId`) y `status`/`publicStatus` con el estado real (`normal`, `warning`, `cancelled`).
+- `GET /integrations/events`: lista de eventos publicados y próximas quedadas (sábados) con su estado. Acepta `courseSlug`, `scope=all|past|upcoming`, `status=normal|warning|cancelled`, `from`, `to`, `limit` (máx. 200), `offset`, `upcomingLimit` (máx. 24) e `includeSimulated=1` (incluye eventos simulados). Devuelve `items` con campos compatibles con Carrerasbots (`name`, `date`, `distanciasKm`, `estado`, `externalId`) y `status`/`publicStatus` con el estado real (`normal`, `warning`, `cancelled`).
 - `GET /integrations/events/:editionNumber?courseSlug=...`: detalle de un evento publicado y sus resultados públicos (`results`: posición, nombre público, género, categoría, club, tiempo, ritmo, etc.).
 - `GET /integrations/results?courseSlug=&status=&from=&to=&limit=&offset=`: eventos publicados con sus resultados públicos incluidos. `limit` máximo 50.
 
-Seguridad: claves aleatorias `5kv_…`, solo hash en MongoDB, revocación inmediata desde el panel, nombres de 2 a 80 caracteres sin duplicados activos, máximo 10 claves activas y 50 guardadas, rate limit de 120 peticiones/minuto por IP y por clave, respuestas `Cache-Control: no-store`, sin exponer emails, hashes de contraseña ni datos privados. Los eventos simulados no se devuelven y las claves revocadas dejan de funcionar al instante.
+Seguridad: claves aleatorias `5kv_…`, solo hash en MongoDB, revocación inmediata desde el panel, nombres de 2 a 80 caracteres sin duplicados activos, máximo 10 claves activas y 50 guardadas, rate limit de 120 peticiones/minuto por IP y por clave, respuestas `Cache-Control: no-store`, sin exponer emails, hashes de contraseña ni datos privados. Los eventos simulados no se devuelven salvo con `includeSimulated=1`, y las claves revocadas dejan de funcionar al instante.
 
 ## Pruebas
 

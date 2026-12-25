@@ -145,7 +145,7 @@ export function buildPublishedEventItem(event, { course = null, statusRecord = n
     publicStatusMessage: message,
     hasResults: finishers.length > 0,
     finishersCount: finishers.length,
-    simulated: false,
+    simulated: Boolean(event.simulated),
     resultPath: editionNumber
       ? `/api/5k-verde/integrations/events/${editionNumber}?courseSlug=${encodeURIComponent(courseSlug)}`
       : null,

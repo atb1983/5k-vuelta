@@ -54,6 +54,10 @@ const ListQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(100),
   offset: z.coerce.number().int().min(0).max(100000).default(0),
   upcomingLimit: z.coerce.number().int().min(0).max(24).default(8),
+  includeSimulated: z.preprocess(
+    (value) => value === true || value === 'true' || value === '1' || value === 1,
+    z.boolean()
+  ).optional(),
 });
 
 const ResultsQuery = z.object({
@@ -243,9 +247,9 @@ export function createIntegrationRoutes(deps = {}) {
     }
   });
 
-  async function collectPublished(courseSlug) {
+  async function collectPublished(courseSlug, { includeSimulated = false } = {}) {
     const rows = await events.listEventsLean(courseSlug || '');
-    const realEvents = (Array.isArray(rows) ? rows : []).filter((ev) => ev && !ev.simulated && isoDate(ev.date));
+    const realEvents = (Array.isArray(rows) ? rows : []).filter((ev) => ev && (includeSimulated || !ev.simulated) && isoDate(ev.date));
     const statusFilter = courseSlug ? { courseSlug } : {};
     const statusRows = await StatusModel.find(statusFilter).lean().catch(() => []);
     const statusMap = new Map();
@@ -266,7 +270,7 @@ export function createIntegrationRoutes(deps = {}) {
     if (!range.ok) return res.status(400).json({ ok: false, error: range.code });
     const q = parsed.data;
     try {
-      const { realEvents, statusMap } = await collectPublished(course.slug);
+      const { realEvents, statusMap } = await collectPublished(course.slug, { includeSimulated: q.includeSimulated === true });
       const allPublished = realEvents.map((ev) => {
         const cs = String(ev.courseSlug || DEFAULT_COURSE_SLUG).toLowerCase();
         const date = isoDate(ev.date);
