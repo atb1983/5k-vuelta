@@ -57,6 +57,20 @@ test('rate limiter calls onLimited only when a request is blocked', () => {
   resetSimpleRateLimits();
 });
 
+test('rate limiter can bucket requests by a custom key instead of IP', () => {
+  resetSimpleRateLimits();
+  const mw = createSimpleRateLimit({
+    windowMs: 60_000,
+    max: 1,
+    keyPrefix: 'custom-key',
+    getKey: (req) => req.integrationKey?.id || '',
+  });
+  assert.equal(invoke(mw, { ip: '1.1.1.1', integrationKey: { id: 'key-a' } }).next, true);
+  assert.equal(invoke(mw, { ip: '2.2.2.2', integrationKey: { id: 'key-a' } }).status, 429);
+  assert.equal(invoke(mw, { ip: '2.2.2.2', integrationKey: { id: 'key-b' } }).next, true);
+  resetSimpleRateLimits();
+});
+
 test('rate limiter uses a shared store and falls back to memory on failure', async () => {
   resetSimpleRateLimits();
   const entries = new Map();

@@ -1342,6 +1342,36 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  let lastBackupTriggerAt = 0;
+  const BACKUP_TRIGGER_COOLDOWN_MS = 10 * 60 * 1000;
+  router.post('/admin/backup/trigger', requireAdminFieldAuth, adminLimit, async (_req, res) => {
+    const now = Date.now();
+    if (now - lastBackupTriggerAt < BACKUP_TRIGGER_COOLDOWN_MS) {
+      const waitSec = Math.ceil((BACKUP_TRIGGER_COOLDOWN_MS - (now - lastBackupTriggerAt)) / 1000);
+      return res.status(429).json({ ok: false, error: 'BACKUP_TRIGGER_COOLDOWN', waitSeconds: waitSec });
+    }
+    const token = String(process.env.GITHUB_BACKUP_TRIGGER_TOKEN || '').trim();
+    if (!token) return res.status(503).json({ ok: false, error: 'GITHUB_TOKEN_MISSING' });
+    const repo = String(process.env.GITHUB_BACKUP_REPO || 'atb1983/5k-vuelta').trim();
+    try {
+      const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/mongo-backup.yml/dispatches`, {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/vnd.github+json',
+          'Authorization': `Bearer ${token}`,
+          'X-GitHub-Api-Version': '2022-11-28',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ref: 'main' }),
+      });
+      if (r.status === 204) { lastBackupTriggerAt = Date.now(); return res.json({ ok: true }); }
+      const text = await r.text().catch(() => '');
+      return res.status(502).json({ ok: false, error: 'GITHUB_TRIGGER_FAILED', status: r.status, detail: text.slice(0, 200) });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'GITHUB_TRIGGER_FAILED' });
+    }
+  });
+
   // Club verification requests (any logged-in user can request verification of a club).
   router.get('/club-verification-requests/mine', requireAnyUser, selfLimit, async (req, res) => {
     try {

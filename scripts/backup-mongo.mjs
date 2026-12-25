@@ -37,6 +37,7 @@ export const BACKUP_COLLECTIONS = [
   'fivek_verde_volunteer_requests',
   'fivek_verde_attendance_intents',
   'fivek_verde_audit_logs',
+  'fivek_verde_integration_keys',
 ];
 
 function arg(name, fallback = '') {

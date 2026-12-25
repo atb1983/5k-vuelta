@@ -49,13 +49,14 @@ const sampleEvent = {
   ],
 };
 
-function makeDeps() {
+function makeDeps(overrides = {}) {
   const keyRepo = {
     async findActiveByHash(hash) {
       if (hash === hashIntegrationKey(SECRET)) return { keyId: KEY_ID, label: 'Carrerasbots', keyPrefix: '5kv_test…', keyMasked: '5kv_test_…1234', keyHash: hash, active: true };
       return null;
     },
     async touch() { return { acknowledged: true }; },
+    ...(overrides.integrationKeysRepo || {}),
   };
   const eventsRepo = {
     async listEventsLean() { return [sampleEvent]; },
@@ -65,7 +66,16 @@ function makeDeps() {
     find() { return query([]); },
     findOne() { return query(null); },
   };
-  return { integrationKeysRepo: keyRepo, eventsRepo, statusModel, env: {}, isDbReady: () => true };
+  const deps = {
+    integrationKeysRepo: keyRepo,
+    auditRepo: { async createLog() { return { ok: true }; } },
+    eventsRepo,
+    statusModel,
+    env: {},
+    isDbReady: () => true,
+  };
+  if (overrides.requireAdminFieldAuth) deps.requireAdminFieldAuth = overrides.requireAdminFieldAuth;
+  return deps;
 }
 
 async function withServer(deps, fn) {
@@ -83,6 +93,90 @@ async function withServer(deps, fn) {
     await new Promise((resolve) => server.close(resolve));
   }
 }
+
+test('admin integration key creation validates labels and enforces limits', async () => {
+  const stored = [];
+  let activeCount = 1;
+  let totalCount = 1;
+  const keyRepo = {
+    async countActive() { return activeCount; },
+    async countAll() { return totalCount; },
+    async findActiveByLabel(label) {
+      return stored.find((k) => k.active && k.label.toLowerCase() === String(label).toLowerCase()) || null;
+    },
+    async create(doc) {
+      activeCount += 1;
+      totalCount += 1;
+      const row = {
+        id: doc.keyId,
+        label: doc.label,
+        keyPrefix: doc.keyPrefix,
+        keyMasked: doc.keyMasked,
+        active: true,
+        createdAt: new Date().toISOString(),
+        lastUsedAt: null,
+        requestCount: 0,
+        revokedAt: null,
+      };
+      stored.push(row);
+      return row;
+    },
+  };
+  const allowAdmin = (req, _res, next) => {
+    req.fivekField = { scope: 'admin', runnerId: 'admin1' };
+    next();
+  };
+  await withServer(makeDeps({ integrationKeysRepo: keyRepo, requireAdminFieldAuth: allowAdmin }), async (base) => {
+    const post = (body) => fetch(`${base}/admin/integration-keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    let res = await post({ label: '  Carreras   bots  ' });
+    assert.equal(res.status, 201);
+    let data = await res.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.key.label, 'Carreras bots');
+    assert.match(data.key.key, /^5kv_/);
+
+    res = await post({ label: 'CARRERAS BOTS' });
+    assert.equal(res.status, 409);
+    assert.equal((await res.json()).error, 'LABEL_IN_USE');
+
+    res = await post({ label: 'Carreras <bots>' });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).error, 'LABEL_INVALID_CHARS');
+
+    res = await post({ label: ' A ' });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).error, 'LABEL_TOO_SHORT');
+
+    res = await post({ label: 'a'.repeat(81) });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).error, 'LABEL_TOO_LONG');
+
+    res = await post({ label: 123 });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).error, 'INVALID_BODY');
+
+    activeCount = 10;
+    totalCount = 10;
+    res = await post({ label: 'Otra app' });
+    assert.equal(res.status, 409);
+    data = await res.json();
+    assert.equal(data.error, 'ACTIVE_KEYS_LIMIT');
+    assert.equal(data.maxActive, 10);
+
+    activeCount = 1;
+    totalCount = 50;
+    res = await post({ label: 'Otra app' });
+    assert.equal(res.status, 409);
+    data = await res.json();
+    assert.equal(data.error, 'TOTAL_KEYS_LIMIT');
+    assert.equal(data.maxTotal, 50);
+  });
+});
 
 test('integration endpoints reject missing or invalid API keys', async () => {
   await withServer(makeDeps(), async (base) => {

@@ -25,6 +25,16 @@
       "label": "$(device-mobile) Build APK",
       "task": "5K: Build Android APK",
       "tooltip": "Build Android APK"
+    },
+    {
+      "label": "$(terminal) Freebuff",
+      "task": "Freebuff",
+      "tooltip": "Open Freebuff"
+    },
+    {
+      "label": "$(terminal) Opencode",
+      "task": "Opencode",
+      "tooltip": "Open Opencode"
     }
   ]
 }

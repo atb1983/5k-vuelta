@@ -4,6 +4,7 @@ import { FiveKVerdeUser } from './FiveKVerdeUser.mjs';
 import { FiveKVerdeEvent } from './FiveKVerdeEvent.mjs';
 import { FiveKVerdeAuditLog } from './FiveKVerdeAuditLog.mjs';
 import { FiveKVerdeRateLimit } from './FiveKVerdeRateLimit.mjs';
+import { FiveKVerdeIntegrationKey } from './FiveKVerdeIntegrationKey.mjs';
 
 function hasIndex(schema, predicate) {
   return schema.indexes().some(([fields]) => predicate(fields));
@@ -19,4 +20,7 @@ test('5K models declare the expected query and retention indexes', () => {
   assert.ok(hasIndex(FiveKVerdeAuditLog.schema, (f) => f.createdAt === -1));
   assert.ok(hasIndex(FiveKVerdeAuditLog.schema, (f) => f.targetType === 1 && f.targetId === 1));
   assert.ok(hasIndex(FiveKVerdeRateLimit.schema, (f) => f.resetAt === 1));
+  assert.ok(hasIndex(FiveKVerdeIntegrationKey.schema, (f) => f.keyHash === 1));
+  assert.ok(hasIndex(FiveKVerdeIntegrationKey.schema, (f) => f.keyId === 1));
+  assert.ok(hasIndex(FiveKVerdeIntegrationKey.schema, (f) => f.active === 1 && f.createdAt === -1));
 });

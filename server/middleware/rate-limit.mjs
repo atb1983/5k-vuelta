@@ -37,11 +37,13 @@ function respondWithLimit(res, next, entry, max, now, windowMs, onLimited) {
   return next();
 }
 
-export function createSimpleRateLimit({ windowMs = 60_000, max = 30, keyPrefix = 'rl', store = null, onLimited = null } = {}) {
+export function createSimpleRateLimit({ windowMs = 60_000, max = 30, keyPrefix = 'rl', store = null, onLimited = null, getKey = null } = {}) {
   return function rateLimit(req, res, next) {
     const now = Date.now();
     const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
-    const key = `${keyPrefix}:${ip}`;
+    let subject = '';
+    try { subject = typeof getKey === 'function' ? String(getKey(req) || '') : ''; } catch { subject = ''; }
+    const key = `${keyPrefix}:${subject.slice(0, 128) || ip}`;
     if (!store) {
       return respondWithLimit(res, next, incrementMemory(key, windowMs, now), max, now, windowMs, onLimited);
     }

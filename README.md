@@ -8,7 +8,7 @@ Aplicación web y móvil para una comunidad de 5 km: quedadas semanales, resulta
 - Cronometraje y registro de llegadas en campo (QR y manual).
 - Publicación y revisión de resultados con informe y envío de emails.
 - Perfiles personales con historial, mejores marcas y hitos.
-- Panel de administración: estado de quedadas, noticias, voluntariado fijo, auditoría y copias de seguridad.
+- Panel de administración: estado de quedadas, noticias, voluntariado fijo, auditoría, copias de seguridad y API keys para integraciones.
 - App Android (Capacitor) que empaqueta la web para uso sin conexión parcial.
 
 ## Stack
@@ -100,6 +100,23 @@ El inicio de sesión con Google en Android usa Credential Manager nativo (`Googl
 Play Protect puede avisar al instalar el APK fuera de Play Store («App bloqueada para proteger tu dispositivo»). Es normal si la app no se publica en Play Store. En la página `/instalar` se indican los pasos: «Más detalles» → «Instalar de todos modos». Para quitar el aviso de forma definitiva, publica la app en Google Play (prueba interna/cerrada) con la misma firma y `applicationId`.
 
 Versiones de la app: usa incrementos de parche a partir de 1.3.1 (`1.3.1`, `1.3.2`, `1.3.3`…). En cada release sube `versionCode` en 1 y actualiza a la misma versión `versionName` (`android/app/build.gradle`) y `WEB_VERSION` (`web/js/main.js`). El script de release comprueba que coinciden. La versión mínima soportada está en `server/app-version.mjs` (`MIN_CLIENT_VERSION`) y puede quedarse atrás: así una app antigua sigue funcionando tras una actualización pequeña. Sube `MIN_CLIENT_VERSION` solo cuando quieras bloquear las apps anteriores (por ejemplo, por un cambio incompatible).
+
+## API de integraciones (Carrerasbots)
+
+5K La Vuelta Verde expone una API REST para que Carrerasbots u otras apps lean eventos, estados y resultados públicos. Todas las rutas de lectura piden una API key secreta en `Authorization: Bearer <clave>`.
+
+1. Entra en el panel como administración: **Admin → Mantenimiento → Integraciones · API keys**.
+2. Crea una clave con un nombre (por ejemplo `Carrerasbots`). La clave completa solo se muestra una vez; en la base de datos se guarda únicamente su hash SHA-256.
+3. En Carrerasbots: **BOT → Integraciones → Rellenar con 5K La Vuelta Verde**. Escribe la URL base de 5K (en local `http://localhost:3010`), pega la clave y guarda.
+4. Pulsa **Probar conexión** y después **Sincronizar ahora**.
+
+Endpoints (base `/api/5k-verde`):
+
+- `GET /integrations/events`: lista de eventos publicados y próximas quedadas (sábados) con su estado. Acepta `courseSlug`, `scope=all|past|upcoming`, `status=normal|warning|cancelled`, `from`, `to`, `limit` (máx. 200), `offset` y `upcomingLimit` (máx. 24). Devuelve `items` con campos compatibles con Carrerasbots (`name`, `date`, `distanciasKm`, `estado`, `externalId`) y `status`/`publicStatus` con el estado real (`normal`, `warning`, `cancelled`).
+- `GET /integrations/events/:editionNumber?courseSlug=...`: detalle de un evento publicado y sus resultados públicos (`results`: posición, nombre público, género, categoría, club, tiempo, ritmo, etc.).
+- `GET /integrations/results?courseSlug=&status=&from=&to=&limit=&offset=`: eventos publicados con sus resultados públicos incluidos. `limit` máximo 50.
+
+Seguridad: claves aleatorias `5kv_…`, solo hash en MongoDB, revocación inmediata desde el panel, nombres de 2 a 80 caracteres sin duplicados activos, máximo 10 claves activas y 50 guardadas, rate limit de 120 peticiones/minuto por IP y por clave, respuestas `Cache-Control: no-store`, sin exponer emails, hashes de contraseña ni datos privados. Los eventos simulados no se devuelven y las claves revocadas dejan de funcionar al instante.
 
 ## Pruebas
 

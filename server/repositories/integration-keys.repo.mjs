@@ -40,8 +40,19 @@ export function createIntegrationKeysRepo(Model = FiveKVerdeIntegrationKey) {
       ).lean();
       return publicKey(updated);
     },
+    async remove(keyId) {
+      const doc = await Model.findOne({ keyId, active: false }).lean();
+      if (!doc) return null;
+      await Model.deleteOne({ keyId, active: false });
+      return publicKey(doc);
+    },
     findActiveByHash(keyHash) {
       return Model.findOne({ keyHash, active: true }).lean();
+    },
+    findActiveByLabel(label) {
+      const escaped = String(label || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (!escaped) return Promise.resolve(null);
+      return Model.findOne({ active: true, label: { $regex: `^${escaped}$`, $options: 'i' } }).lean();
     },
     touch(keyId) {
       return Model.updateOne(

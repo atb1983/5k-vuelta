@@ -1309,7 +1309,7 @@ async function dismissNotice(key, opts = {}) {
   }
   if (currentUser) {
     try {
-      const res = await fetch('/api/5k-verde/me', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dismissedNoticeKeys: arr }) });
+      const res = await fetchAuthed('/api/5k-verde/me', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dismissedNoticeKeys: arr }) });
       if (res?.ok) {
         const data = await res.json().catch(() => null);
         if (Array.isArray(data?.user?.dismissedNoticeKeys)) currentUser.dismissedNoticeKeys = data.user.dismissedNoticeKeys;
@@ -1330,7 +1330,7 @@ function mergeDismissedNoticesFromUser(user) {
   if (missingOnServer.length && currentUser) {
     const merged = [...new Set([...serverKeys, ...localKeys])].slice(-400);
     try {
-      void fetch('/api/5k-verde/me', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dismissedNoticeKeys: merged }) })
+      void fetchAuthed('/api/5k-verde/me', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dismissedNoticeKeys: merged }) })
         .then(async (res) => {
           if (!res?.ok) return;
           const data = await res.json().catch(() => null);
@@ -4441,7 +4441,7 @@ function showAdminActionDialog({ title, bodyHtml = '', confirmText = 'Confirmar'
     document.body.classList.add('vk-dialog-open');
     const close = (ok) => {
       const values = {};
-      dialog.querySelectorAll('[data-field]').forEach((el) => { values[el.getAttribute('data-field')] = el.value; });
+      dialog.querySelectorAll('[data-field]').forEach((el) => { values[el.getAttribute('data-field')] = (el.type === 'checkbox') ? !!el.checked : el.value; });
       backdrop.remove();
       document.removeEventListener('keydown', onKey);
       if (!document.querySelector('.vk-dialog-backdrop')) document.body.classList.remove('vk-dialog-open');
@@ -4884,6 +4884,10 @@ async function loadAdminNews() {
     const viewLink = $('admin-news-view-link-status');
     if (viewLink) viewLink.href = '/news/';
     const allPosts = Array.isArray(data.posts) ? data.posts : [];
+    const peek = $('admin-news-published-peek');
+    if (peek) peek.textContent = allPosts.length ? `${allPosts.length} publicada${allPosts.length === 1 ? '' : 's'} · ${allPosts[0]?.title || ''}` : 'Sin publicadas';
+    const newsPeek = $('news-peek');
+    if (newsPeek) newsPeek.textContent = allPosts.length ? `${allPosts.length} publicada${allPosts.length === 1 ? '' : 's'} · ${allPosts[0]?.title || ''}` : 'Sin publicadas';
     const newsHref = '/news/';
     const renderNewsTable = (list, emptyText, showEventDate = false) => (!list.length
       ? `<p class="vk-help">${emptyText}</p>`
@@ -5364,6 +5368,11 @@ const AUDIT_ACTION_LABELS = {
   'access.race_director_revoke': 'Acceso de director retirado',
   'volunteer_request.accept': 'Solicitud de voluntariado aceptada',
   'volunteer_request.decline': 'Solicitud de voluntariado rechazada',
+  'club.create': 'Club creado',
+  'club.update': 'Club actualizado',
+  'club.delete': 'Club eliminado',
+  'club_verification.accept': 'Verificación de club aceptada',
+  'club_verification.update': 'Verificación de club actualizada',
 };
 
 function renderAuditLogsList(logs) {
@@ -5496,8 +5505,41 @@ async function loadAuditLogs() {
     if (requestId === auditRequest) host.innerHTML = adminRetryHtml('No se pudo cargar la auditoría.', 'audit');
   }
 }
-$('audit-search')?.addEventListener('input', debounce(() => renderAuditLogsList(_auditLogsCache), 150));
-$('audit-action-filter')?.addEventListener('change', () => renderAuditLogsList(_auditLogsCache));
+const auditContent = $('audit-content');
+const auditToggle = $('audit-toggle');
+if (auditContent && auditToggle) {
+  try {
+    const saved = localStorage.getItem('fkv_admin_audit_open');
+    if (saved === '0') auditContent.hidden = true;
+    else if (saved === '1') auditContent.hidden = false;
+  } catch {}
+  const sync = () => { auditToggle.textContent = auditContent.hidden ? 'Mostrar' : 'Cerrar'; };
+  sync();
+  auditToggle.addEventListener('click', () => {
+    auditContent.hidden = !auditContent.hidden;
+    try { localStorage.setItem('fkv_admin_audit_open', auditContent.hidden ? '0' : '1'); } catch {}
+    sync();
+  });
+}
+try {
+  const savedSearch = localStorage.getItem('fkv_admin_audit_search');
+  const savedAction = localStorage.getItem('fkv_admin_audit_action');
+  if (savedSearch !== null && $('audit-search')) $('audit-search').value = savedSearch;
+  if (savedAction !== null && $('audit-action-filter')) $('audit-action-filter').value = savedAction;
+} catch {}
+$('audit-search')?.addEventListener('input', debounce(() => {
+  try { localStorage.setItem('fkv_admin_audit_search', $('audit-search')?.value || ''); } catch {}
+  renderAuditLogsList(_auditLogsCache);
+}, 150));
+$('audit-action-filter')?.addEventListener('change', () => {
+  try { localStorage.setItem('fkv_admin_audit_action', $('audit-action-filter')?.value || ''); } catch {}
+  renderAuditLogsList(_auditLogsCache);
+});
+$('audit-search-clear')?.addEventListener('click', () => {
+  const search = $('audit-search'); if (search) search.value = '';
+  try { localStorage.removeItem('fkv_admin_audit_search'); } catch {}
+  renderAuditLogsList(_auditLogsCache);
+});
 function exportAuditLogsJson() {
   const logs = Array.isArray(_auditLogsCache) ? _auditLogsCache : [];
   const query = String($('audit-search')?.value || '').trim().toLowerCase();
@@ -11550,7 +11592,7 @@ function bindField() {
     const peek = $('admin-communication-peek');
     const open = localStorage.getItem('vk-admin-comm-history-open') !== '0';
     if (body) body.hidden = !open;
-    if (btn) { btn.textContent = open ? 'Ocultar' : 'Mostrar'; btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+    if (btn) { btn.textContent = open ? 'Cerrar' : 'Mostrar'; btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
     if (peek) {
       if (open) { peek.hidden = true; peek.textContent = ''; }
       else {
@@ -11581,7 +11623,7 @@ function bindField() {
       const body = $(bodyId); const btn = $(btnId); const peekEl = $(peekId);
       const open = localStorage.getItem(storageKey) !== '0';
       if (body) body.hidden = !open;
-      if (btn) { btn.textContent = open ? 'Ocultar' : 'Mostrar'; btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+      if (btn) { btn.textContent = open ? 'Cerrar' : 'Mostrar'; btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
       if (peekEl) {
         if (open) { peekEl.hidden = true; peekEl.textContent = ''; }
         else { peekEl.textContent = typeof peek === 'function' ? (peek() || '') : ''; peekEl.hidden = !peekEl.textContent; }
@@ -12013,6 +12055,22 @@ function bindField() {
     setCommChannel(tab.getAttribute('data-comm-channel') || 'push');
   }));
   setCommChannel('push');
+  const commToggle = $('comm-toggle');
+  const commSection = $('admin-comm-section');
+  if (commToggle && commSection) {
+    try {
+      const saved = localStorage.getItem('fkv_admin_comm_open');
+      if (saved === '0') commSection.hidden = true;
+      else if (saved === '1') commSection.hidden = false;
+    } catch {}
+    const sync = () => { commToggle.textContent = commSection.hidden ? 'Mostrar' : 'Cerrar'; };
+    sync();
+    commToggle.addEventListener('click', () => {
+      commSection.hidden = !commSection.hidden;
+      try { localStorage.setItem('fkv_admin_comm_open', commSection.hidden ? '0' : '1'); } catch {}
+      sync();
+    });
+  }
 
   const emailSendBtn = $('admin-email-send');
   if (emailSendBtn) {
@@ -12266,6 +12324,60 @@ function bindField() {
     });
   }
 
+  const backupTriggerBtn = $('backup-trigger-btn');
+  if (backupTriggerBtn) {
+    backupTriggerBtn.addEventListener('click', async () => {
+      const msg = $('backup-trigger-msg');
+      const step1 = await showAdminActionDialog({
+        title: 'Paso 1: Lanzar backup',
+        bodyHtml: '<p>Se lanzará el workflow de backup en GitHub Actions. Solo una vez cada 10 minutos.</p>',
+        confirmText: 'Lanzar',
+        cancelText: 'Cancelar',
+        danger: false,
+      });
+      if (!step1.ok) return;
+      try {
+        backupTriggerBtn.disabled = true;
+        if (msg) msg.textContent = 'Lanzando backup en GitHub…';
+        const res = await fetchAuthed('/api/5k-verde/admin/backup/trigger', { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          const err = data.error || 'TRIGGER_FAILED';
+          if (err === 'BACKUP_TRIGGER_COOLDOWN') {
+            if (msg) msg.textContent = `Espera ${data.waitSeconds || 600} segundos antes de volver a lanzar.`;
+          } else if (err === 'GITHUB_TOKEN_MISSING') {
+            if (msg) msg.textContent = 'Falta el token de GitHub en el servidor.';
+          } else {
+            if (msg) msg.textContent = 'No se pudo lanzar el backup.';
+          }
+          return;
+        }
+        if (msg) msg.textContent = 'Backup lanzado. Revisa GitHub Actions.';
+        const step2 = await showAdminActionDialog({
+          title: 'Paso 2: ID de ejecución',
+          bodyHtml: '<p>Pega el ID de la ejecución (run) de GitHub Actions.</p><input type="text" data-field="runId" class="vk-input" placeholder="1234567890" />',
+          confirmText: 'Continuar',
+          cancelText: 'Cerrar',
+        });
+        const runId = String(step2.values?.runId || '').trim();
+        if (!step2.ok || !runId) return;
+        const artifact = `mongo-backup-${runId}`;
+        const body = `
+          <p><strong>Paso 3:</strong> Descarga el artifact <code>${esc(artifact)}</code> en GitHub Actions.</p>
+          <p><strong>Paso 4:</strong> Descifra con OpenSSL usando <code>BACKUP_ENCRYPTION_KEY</code>.</p>
+          <p><strong>Paso 5:</strong> Verifica con <code>sha256sum -c backup.sha256</code>.</p>
+          <p><strong>Paso 6:</strong> Prueba con <code>node scripts/restore-mongo.mjs --file ... --dry-run</code>.</p>
+          <p><a href="https://github.com/atb1983/5k-vuelta/actions/runs/${encodeURIComponent(runId)}" target="_blank" rel="noopener noreferrer">Abrir ejecución en GitHub</a></p>
+        `;
+        await showAdminActionDialog({ title: 'Pasos siguientes', bodyHtml: body, confirmText: 'Cerrar', showCancel: false });
+      } catch {
+        if (msg) msg.textContent = 'No se pudo lanzar el backup.';
+      } finally {
+        backupTriggerBtn.disabled = false;
+      }
+    });
+  }
+
   const restoreFileInput = $('restore-file');
   const restoreFileName = $('restore-file-name');
   const restoreDetails = $('restore-details');
@@ -12408,6 +12520,49 @@ function bindField() {
     resetNewsManualForm();
     const msg = $('news-manual-msg'); if (msg) msg.textContent = '';
   });
+  const newsPublishedContent = $('news-published-content');
+  const newsPublishedToggle = $('news-published-toggle');
+  if (newsPublishedContent) {
+    try {
+      const saved = localStorage.getItem('fkv_admin_news_published_open');
+      if (saved === '0') newsPublishedContent.hidden = true;
+      else if (saved === '1') newsPublishedContent.hidden = false;
+    } catch {}
+    const syncPublishedToggle = () => {
+      if (newsPublishedToggle) newsPublishedToggle.textContent = newsPublishedContent.hidden ? 'Mostrar' : 'Cerrar';
+    };
+    syncPublishedToggle();
+    if (newsPublishedToggle) {
+      newsPublishedToggle.addEventListener('click', () => {
+        newsPublishedContent.hidden = !newsPublishedContent.hidden;
+        try { localStorage.setItem('fkv_admin_news_published_open', newsPublishedContent.hidden ? '0' : '1'); } catch {}
+        syncPublishedToggle();
+      });
+    }
+  }
+  $('news-manual-close')?.addEventListener('click', () => {
+    const content = $('news-content');
+    if (content) content.hidden = true;
+    const toggle = $('news-toggle');
+    if (toggle) toggle.textContent = 'Mostrar';
+    try { localStorage.setItem('fkv_admin_news_open', '0'); } catch {}
+  });
+  const newsToggle = $('news-toggle');
+  const newsContent = $('news-content');
+  if (newsToggle && newsContent) {
+    try {
+      const saved = localStorage.getItem('fkv_admin_news_open');
+      if (saved === '0') newsContent.hidden = true;
+      else if (saved === '1') newsContent.hidden = false;
+    } catch {}
+    const sync = () => { newsToggle.textContent = newsContent.hidden ? 'Mostrar' : 'Cerrar'; };
+    sync();
+    newsToggle.addEventListener('click', () => {
+      newsContent.hidden = !newsContent.hidden;
+      try { localStorage.setItem('fkv_admin_news_open', newsContent.hidden ? '0' : '1'); } catch {}
+      sync();
+    });
+  }
   window.addEventListener('beforeunload', (event) => {
     if (!newsFormDirty) return;
     event.preventDefault();
@@ -12421,13 +12576,26 @@ function bindField() {
       if (!title) { if (msg) msg.textContent = 'Escribe un título.'; return; }
       const wasEditing = editingNewsId;
       const oldLabel = newsManualPublish.textContent;
-      const notifyPush = !wasEditing && !!$('news-manual-notify-push')?.checked;
-      const notifyEmail = !wasEditing && !!$('news-manual-notify-email')?.checked;
       const audience = $('news-manual-audience')?.value || 'all';
       const noticeDate = ($('news-manual-date')?.value || '').trim();
       if (!wasEditing && audience === 'date' && !noticeDate) {
         if (msg) msg.textContent = 'Elige la fecha de la quedada.';
         return;
+      }
+      let notifyPush = false;
+      let notifyEmail = false;
+      if (!wasEditing) {
+        const dlg = await showAdminActionDialog({
+          title: 'Publicar noticia',
+          bodyHtml: `<p class="vk-help">Elige si quieres enviar también notificaciones.</p>
+            <label class="vk-check-inline"><input type="checkbox" data-field="notifyPush"> Enviar push</label>
+            <label class="vk-check-inline"><input type="checkbox" data-field="notifyEmail"> Enviar email</label>`,
+          confirmText: 'Publicar',
+          cancelText: 'Cancelar',
+        });
+        if (!dlg.ok) { if (msg) msg.textContent = 'Publicación cancelada.'; return; }
+        notifyPush = !!dlg.values.notifyPush;
+        notifyEmail = !!dlg.values.notifyEmail;
       }
       const payload = { title, body, kind: 'notice', courseSlug: adminCourseSlug(), published: true };
       if (!wasEditing) {
@@ -13331,6 +13499,12 @@ function googleCalendarUrl(iso, course) {
 async function syncAttendanceIntent(courseSlug, date, method) {
   const runnerId = String(currentUser?.runnerId || '').trim();
   if (!runnerId) return false;
+  if (method === 'POST') {
+    const assigned = window.__vkVolunteerAssignedDates;
+    if (assigned && typeof assigned.has === 'function' && assigned.has(date)) return false;
+    const pending = window.__vkVolunteerPendingDates;
+    if (pending && typeof pending.has === 'function' && pending.has(date)) return false;
+  }
   try {
     const csrf = await getCsrf().catch(() => '');
     const res = await fetch('/api/5k-verde/attendance' + (method === 'DELETE' ? '/mine' : ''), {
@@ -13649,9 +13823,9 @@ function initPlanner() {
       const serverSet = new Set(mine);
       const todayIso = isoDate(new Date());
       for (const iso of local) {
-        if (!serverSet.has(iso) && iso >= todayIso && !state.otherCourseDates[iso]) void syncAttendanceIntent(courseSlug, iso, 'POST');
+        if (!serverSet.has(iso) && iso >= todayIso && !state.otherCourseDates[iso] && !isVolunteerDate(iso)) void syncAttendanceIntent(courseSlug, iso, 'POST');
       }
-      const merged = [...new Set([...mine, ...local.filter((iso) => iso >= todayIso && !state.otherCourseDates[iso])])].sort();
+      const merged = [...new Set([...mine, ...local.filter((iso) => iso >= todayIso && !state.otherCourseDates[iso] && !isVolunteerDate(iso))])].sort();
       writePlanner(merged, courseSlug);
     }
     state.loading = false;
@@ -13743,6 +13917,12 @@ function initPlanner() {
       selectedIso = iso;
       const list = readPlanner();
       const i = list.indexOf(iso);
+      if (i < 0 && isVolunteerDate(iso)) {
+        toast('No puedes añadir asistencia en un día que eres voluntario.');
+        render();
+        host.querySelector(`[data-planner-toggle="${iso}"]`)?.focus({ preventScroll: true });
+        return;
+      }
       if (i >= 0) list.splice(i, 1); else list.push(iso);
       writePlanner(list);
       void syncAttendanceIntent(state.courseSlug, iso, i >= 0 ? 'DELETE' : 'POST');
@@ -16743,6 +16923,18 @@ async function loadAdminRoster() {
 }
 
 let _integrationKeys = [];
+const INTEGRATION_KEY_MAX_ACTIVE = 10;
+const INTEGRATION_KEY_MAX_TOTAL = 50;
+const INTEGRATION_KEY_LABEL_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._&()\/:+-]*$/u;
+
+function normalizeIntegrationKeyLabel(value) {
+  return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
+function integrationKeyLimitReached() {
+  const activeCount = _integrationKeys.filter((k) => k.active !== false).length;
+  return activeCount >= INTEGRATION_KEY_MAX_ACTIVE || _integrationKeys.length >= INTEGRATION_KEY_MAX_TOTAL;
+}
 
 function fmtIntegrationKeyDate(value) {
   if (!value) return '—';
@@ -16755,9 +16947,10 @@ function renderIntegrationKeys() {
   const host = $('integration-key-list');
   if (!host) return;
   const activeCount = _integrationKeys.filter((k) => k.active !== false).length;
+  const totalCount = _integrationKeys.length;
   const createBtn = $('integration-key-create');
-  if (createBtn) createBtn.disabled = activeCount >= 10;
-  const limitNote = `<p class="vk-help">${activeCount}/10 claves activas · máx. 10 activas</p>`;
+  if (createBtn) createBtn.disabled = integrationKeyLimitReached();
+  const limitNote = `<p class="vk-help">${activeCount}/${INTEGRATION_KEY_MAX_ACTIVE} claves activas · ${totalCount}/${INTEGRATION_KEY_MAX_TOTAL} guardadas</p>`;
   if (!_integrationKeys.length) {
     host.innerHTML = '<p class="vk-help">Sin API keys creadas.</p>' + limitNote;
     return;
@@ -16775,7 +16968,7 @@ function renderIntegrationKeys() {
         <span class="vk-key-row-title">${esc(k.label || 'API key')}</span>
         <span class="vk-key-row-meta">${esc(meta)}</span>
       </div>
-      ${active ? `<button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-integration-key-revoke="${esc(k.id)}" data-integration-key-label="${esc(k.label || '')}">Revocar</button>` : ''}
+      ${active ? `<button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-integration-key-revoke="${esc(k.id)}" data-integration-key-label="${esc(k.label || '')}">Revocar</button>` : `<button class="vk-btn vk-btn--sm" type="button" data-integration-key-remove="${esc(k.id)}" data-integration-key-label="${esc(k.label || '')}">Quitar</button>`}
     </div>`;
   }).join('') + limitNote;
 }
@@ -16802,7 +16995,7 @@ async function createIntegrationKey() {
   const secretWrap = $('integration-key-secret-wrap');
   const secretEl = $('integration-key-secret');
   const input = $('integration-key-label');
-  const label = String(input?.value || '').trim();
+  const label = normalizeIntegrationKeyLabel(input?.value || '');
   if (msg) msg.textContent = '';
   if (!label || label.length < 2) {
     if (msg) msg.textContent = 'Escribe un nombre para la app (mínimo 2 caracteres).';
@@ -16814,9 +17007,25 @@ async function createIntegrationKey() {
     input?.focus();
     return;
   }
+  if (!INTEGRATION_KEY_LABEL_RE.test(label)) {
+    if (msg) msg.textContent = 'El nombre contiene caracteres no permitidos. Usa letras, números, espacios y . _ - & + ( ) / :.';
+    input?.focus();
+    return;
+  }
+  const duplicate = _integrationKeys.some((k) => k.active !== false
+    && normalizeIntegrationKeyLabel(k.label).toLowerCase() === label.toLowerCase());
+  if (duplicate) {
+    if (msg) msg.textContent = 'Ya existe una clave activa con ese nombre. Revócala o usa otro nombre.';
+    input?.focus();
+    return;
+  }
   const activeCount = _integrationKeys.filter((k) => k.active !== false).length;
-  if (activeCount >= 10) {
-    if (msg) msg.textContent = 'Máximo 10 claves activas. Revoca una antes de crear otra.';
+  if (activeCount >= INTEGRATION_KEY_MAX_ACTIVE) {
+    if (msg) msg.textContent = `Máximo ${INTEGRATION_KEY_MAX_ACTIVE} claves activas. Revoca una antes de crear otra.`;
+    return;
+  }
+  if (_integrationKeys.length >= INTEGRATION_KEY_MAX_TOTAL) {
+    if (msg) msg.textContent = `Máximo ${INTEGRATION_KEY_MAX_TOTAL} claves guardadas. Quita alguna clave revocada.`;
     return;
   }
   if (btn) btn.disabled = true;
@@ -16833,8 +17042,10 @@ async function createIntegrationKey() {
         res.status === 401 ? 'Sesión caducada o sin permisos de administración.'
         : err === 'LABEL_TOO_SHORT' ? 'El nombre debe tener al menos 2 caracteres.'
         : err === 'LABEL_TOO_LONG' ? 'El nombre es demasiado largo (máximo 80).'
-        : err === 'ACTIVE_KEYS_LIMIT' ? `Máximo ${data?.maxActive || 10} claves activas. Revoca una antes de crear otra.`
-        : err === 'TOTAL_KEYS_LIMIT' ? 'Se alcanzó el límite total de claves guardadas.'
+        : err === 'LABEL_INVALID_CHARS' ? 'El nombre contiene caracteres no permitidos. Usa letras, números, espacios y . _ - & + ( ) / :.'
+        : err === 'LABEL_IN_USE' ? 'Ya existe una clave activa con ese nombre. Revócala o usa otro nombre.'
+        : err === 'ACTIVE_KEYS_LIMIT' ? `Máximo ${data?.maxActive || INTEGRATION_KEY_MAX_ACTIVE} claves activas. Revoca una antes de crear otra.`
+        : err === 'TOTAL_KEYS_LIMIT' ? `Máximo ${data?.maxTotal || INTEGRATION_KEY_MAX_TOTAL} claves guardadas. Quita alguna clave revocada.`
         : 'No se pudo crear la API key.';
       return;
     }
@@ -16847,7 +17058,7 @@ async function createIntegrationKey() {
   } catch {
     if (msg) msg.textContent = 'No se pudo crear la API key.';
   } finally {
-    if (btn) btn.disabled = false;
+    if (btn) btn.disabled = integrationKeyLimitReached();
   }
 }
 
@@ -16877,12 +17088,44 @@ async function revokeIntegrationKey(id, label) {
   }
 }
 
+async function removeIntegrationKey(id, label) {
+  if (!id) return;
+  const ok = await showDialog({
+    title: 'Quitar API key',
+    message: `Se quitará "${label || 'esta clave'}" de la lista. Solo se pueden quitar claves revocadas.`,
+    confirmText: 'Quitar',
+    danger: false,
+  });
+  if (!ok) return;
+  const msg = $('integration-key-msg');
+  try {
+    const res = await fetchAuthed(`/api/5k-verde/admin/integration-keys/${encodeURIComponent(id)}/remove`, {
+      method: 'DELETE',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok) {
+      if (msg) msg.textContent = 'No se pudo quitar la API key.';
+      return;
+    }
+    if (msg) msg.textContent = 'API key quitada.';
+    await loadIntegrationKeys();
+  } catch {
+    if (msg) msg.textContent = 'No se pudo quitar la API key.';
+  }
+}
+
 $('integration-key-create')?.addEventListener('click', createIntegrationKey);
 $('integration-key-refresh')?.addEventListener('click', loadIntegrationKeys);
 $('integration-key-list')?.addEventListener('click', (event) => {
-  const btn = event.target.closest('[data-integration-key-revoke]');
-  if (!btn) return;
-  void revokeIntegrationKey(btn.getAttribute('data-integration-key-revoke'), btn.getAttribute('data-integration-key-label'));
+  const revokeBtn = event.target.closest('[data-integration-key-revoke]');
+  if (revokeBtn) {
+    void revokeIntegrationKey(revokeBtn.getAttribute('data-integration-key-revoke'), revokeBtn.getAttribute('data-integration-key-label'));
+    return;
+  }
+  const removeBtn = event.target.closest('[data-integration-key-remove]');
+  if (removeBtn) {
+    void removeIntegrationKey(removeBtn.getAttribute('data-integration-key-remove'), removeBtn.getAttribute('data-integration-key-label'));
+  }
 });
 $('integration-key-copy')?.addEventListener('click', async () => {
   const value = $('integration-key-secret')?.textContent || '';

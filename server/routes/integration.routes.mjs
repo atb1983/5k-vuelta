@@ -19,8 +19,14 @@ import {
   effectivePublicStatus,
   generateIntegrationKeyMaterial,
   hashIntegrationKey,
+  INTEGRATION_KEY_LABEL_MAX,
+  INTEGRATION_KEY_LABEL_MIN,
+  INTEGRATION_KEY_LABEL_RE,
   isIsoDate,
   isoDate,
+  MAX_ACTIVE_INTEGRATION_KEYS,
+  MAX_TOTAL_INTEGRATION_KEYS,
+  normalizeIntegrationKeyLabel,
   resolveCourse,
   timingSafeEqualString,
   upcomingSaturdays,
@@ -28,11 +34,15 @@ import {
 
 const COURSE_RE = /^[a-z0-9-]{1,80}$/;
 const KEY_ID_RE = /^[a-f0-9]{16}$/;
-const MAX_ACTIVE_INTEGRATION_KEYS = 10;
-const MAX_TOTAL_INTEGRATION_KEYS = 50;
 
 const KeyCreateBody = z.object({
-  label: z.string().trim().min(2, 'LABEL_TOO_SHORT').max(80, 'LABEL_TOO_LONG'),
+  label: z.preprocess(
+    (value) => (typeof value === 'string' ? normalizeIntegrationKeyLabel(value) : value),
+    z.string()
+      .min(INTEGRATION_KEY_LABEL_MIN, 'LABEL_TOO_SHORT')
+      .max(INTEGRATION_KEY_LABEL_MAX, 'LABEL_TOO_LONG')
+      .regex(INTEGRATION_KEY_LABEL_RE, 'LABEL_INVALID_CHARS')
+  ),
 });
 
 const ListQuery = z.object({
@@ -74,8 +84,9 @@ function validateDateRange(query) {
 export function createIntegrationRoutes(deps = {}) {
   const router = express.Router();
   const env = deps.env || process.env;
-  const { requireAdminFieldAuth } = createFieldAuthMiddleware(env);
+  const requireAdminFieldAuth = deps.requireAdminFieldAuth || createFieldAuthMiddleware(env).requireAdminFieldAuth;
   const keys = deps.integrationKeysRepo || integrationKeysRepo;
+  const audit = deps.auditRepo || auditRepo;
   const events = deps.eventsRepo || defaultEventsRepo;
   const StatusModel = deps.statusModel || FiveKVerdeEventStatus;
   const isDbReady = deps.isDbReady || (() => getFiveKReadyState() === 1);
@@ -84,6 +95,14 @@ export function createIntegrationRoutes(deps = {}) {
   const adminLimit = createSimpleRateLimit({ windowMs: 60_000, max: 60, keyPrefix: '5kv-admin-write', store: rateStore, onLimited: onRateLimited });
   const adminReadLimit = createSimpleRateLimit({ windowMs: 60_000, max: 240, keyPrefix: '5kv-admin-read', store: rateStore, onLimited: onRateLimited });
   const integrationLimit = createSimpleRateLimit({ windowMs: 60_000, max: 120, keyPrefix: '5kv-integration', store: rateStore, onLimited: onRateLimited });
+  const integrationKeyLimit = createSimpleRateLimit({
+    windowMs: 60_000,
+    max: 120,
+    keyPrefix: '5kv-integration-key',
+    store: rateStore,
+    onLimited: onRateLimited,
+    getKey: (req) => req.integrationKey?.id || '',
+  });
 
   /* ---- Admin key management (session cookie + CSRF + admin role) ---- */
   router.get('/admin/integration-keys', requireAdminFieldAuth, adminReadLimit, async (_req, res) => {
@@ -100,20 +119,25 @@ export function createIntegrationRoutes(deps = {}) {
   router.post('/admin/integration-keys', requireAdminFieldAuth, adminLimit, async (req, res) => {
     const parsed = KeyCreateBody.safeParse(req.body || {});
     if (!parsed.success) {
-      const code = parsed.error.issues?.[0]?.message === 'LABEL_TOO_SHORT' ? 'LABEL_TOO_SHORT'
-        : parsed.error.issues?.[0]?.message === 'LABEL_TOO_LONG' ? 'LABEL_TOO_LONG'
-        : 'INVALID_BODY';
+      const issue = parsed.error.issues?.[0]?.message;
+      const code = ['LABEL_TOO_SHORT', 'LABEL_TOO_LONG', 'LABEL_INVALID_CHARS'].includes(issue) ? issue : 'INVALID_BODY';
       return res.status(400).json({ ok: false, error: code });
     }
+    const label = parsed.data.label;
     try {
       if (!isDbReady()) return res.status(503).json({ ok: false, error: 'DB_NOT_READY' });
-      const [activeCount, totalCount] = await Promise.all([keys.countActive(), keys.countAll()]);
+      const [activeCount, totalCount, existing] = await Promise.all([
+        keys.countActive(),
+        keys.countAll(),
+        keys.findActiveByLabel(label),
+      ]);
       if (activeCount >= MAX_ACTIVE_INTEGRATION_KEYS) return res.status(409).json({ ok: false, error: 'ACTIVE_KEYS_LIMIT', maxActive: MAX_ACTIVE_INTEGRATION_KEYS });
       if (totalCount >= MAX_TOTAL_INTEGRATION_KEYS) return res.status(409).json({ ok: false, error: 'TOTAL_KEYS_LIMIT', maxTotal: MAX_TOTAL_INTEGRATION_KEYS });
+      if (existing) return res.status(409).json({ ok: false, error: 'LABEL_IN_USE' });
       const material = generateIntegrationKeyMaterial();
       const key = await keys.create({
         keyId: material.keyId,
-        label: parsed.data.label || 'Carrerasbots',
+        label,
         keyPrefix: material.keyPrefix,
         keyMasked: material.keyMasked,
         keyHash: material.keyHash,
@@ -121,7 +145,7 @@ export function createIntegrationRoutes(deps = {}) {
         createdByRunnerId: req.fivekField?.runnerId || '',
       });
       try {
-        await auditRepo.createLog({
+        await audit.createLog({
           actorType: 'admin',
           actorRunnerId: req.fivekField?.runnerId || '',
           action: 'integration.key_create',
@@ -147,7 +171,7 @@ export function createIntegrationRoutes(deps = {}) {
       const key = await keys.revoke(keyId);
       if (!key) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
       try {
-        await auditRepo.createLog({
+        await audit.createLog({
           actorType: 'admin',
           actorRunnerId: req.fivekField?.runnerId || '',
           action: 'integration.key_revoke',
@@ -161,6 +185,31 @@ export function createIntegrationRoutes(deps = {}) {
     } catch {
       logFiveKEvent('admin.integration_key_revoke_failed', { code: 'KEY_REVOKE_FAILED' });
       return res.status(500).json({ ok: false, error: 'KEY_REVOKE_FAILED' });
+    }
+  });
+
+  router.delete('/admin/integration-keys/:id/remove', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const keyId = String(req.params.id || '');
+    if (!KEY_ID_RE.test(keyId)) return res.status(400).json({ ok: false, error: 'INVALID_KEY_ID' });
+    try {
+      if (!isDbReady()) return res.status(503).json({ ok: false, error: 'DB_NOT_READY' });
+      const key = await keys.remove(keyId);
+      if (!key) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      try {
+        await audit.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: 'integration.key_remove',
+          targetType: 'integration_key',
+          targetId: key.id,
+          summary: `Admin removed revoked integration API key "${key.label}"`,
+          metadata: { keyId: key.id },
+        });
+      } catch { /* ignore audit errors */ }
+      return res.json({ ok: true, key });
+    } catch {
+      logFiveKEvent('admin.integration_key_remove_failed', { code: 'KEY_REMOVE_FAILED' });
+      return res.status(500).json({ ok: false, error: 'KEY_REMOVE_FAILED' });
     }
   });
 
@@ -187,7 +236,7 @@ export function createIntegrationRoutes(deps = {}) {
       }
       req.integrationKey = { id: doc.keyId, label: doc.label };
       Promise.resolve(keys.touch(doc.keyId)).catch(() => {});
-      return next();
+      return integrationKeyLimit(req, res, next);
     } catch {
       logFiveKEvent('integration.auth_error', { code: 'INTEGRATIONS_UNAVAILABLE' });
       return res.status(503).json({ ok: false, error: 'INTEGRATIONS_UNAVAILABLE' });

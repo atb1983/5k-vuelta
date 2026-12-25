@@ -7,7 +7,9 @@ import {
   effectivePublicStatus,
   generateIntegrationKeyMaterial,
   hashIntegrationKey,
+  normalizeIntegrationKeyLabel,
   upcomingSaturdays,
+  validateIntegrationKeyLabel,
 } from './integration.service.mjs';
 
 test('integration key material is random, prefixed and stored only as a hash', () => {
@@ -20,6 +22,16 @@ test('integration key material is random, prefixed and stored only as a hash', (
   assert.equal(a.keyHash, hashIntegrationKey(a.secret));
   assert.equal(a.keyHash.length, 64);
   assert.ok(a.keyMasked.includes('…'));
+});
+
+test('integration key labels normalize whitespace and reject invalid characters', () => {
+  assert.equal(normalizeIntegrationKeyLabel('  Carreras   bots  '), 'Carreras bots');
+  assert.deepEqual(validateIntegrationKeyLabel('  Carreras   bots  '), { ok: true, label: 'Carreras bots' });
+  assert.equal(validateIntegrationKeyLabel('Carrerasbots / 5K').ok, true);
+  assert.equal(validateIntegrationKeyLabel('A').code, 'LABEL_TOO_SHORT');
+  assert.equal(validateIntegrationKeyLabel('a'.repeat(81)).code, 'LABEL_TOO_LONG');
+  assert.equal(validateIntegrationKeyLabel('Carreras <bots>').code, 'LABEL_INVALID_CHARS');
+  assert.equal(validateIntegrationKeyLabel('Carreras\u0000bots').code, 'LABEL_INVALID_CHARS');
 });
 
 test('bearerTokenFromRequest parses only the Authorization Bearer header', () => {

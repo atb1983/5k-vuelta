@@ -2,7 +2,24 @@ import crypto from 'node:crypto';
 import { loadCourses } from './courses.service.mjs';
 
 export const DEFAULT_COURSE_SLUG = 'ciudad-real-playa-park';
+export const INTEGRATION_KEY_LABEL_MIN = 2;
+export const INTEGRATION_KEY_LABEL_MAX = 80;
+export const MAX_ACTIVE_INTEGRATION_KEYS = 10;
+export const MAX_TOTAL_INTEGRATION_KEYS = 50;
+export const INTEGRATION_KEY_LABEL_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._&()\/:+-]*$/u;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function normalizeIntegrationKeyLabel(value) {
+  return String(value ?? '').replace(/\s+/g, ' ').trim();
+}
+
+export function validateIntegrationKeyLabel(value) {
+  const label = normalizeIntegrationKeyLabel(value);
+  if (label.length < INTEGRATION_KEY_LABEL_MIN) return { ok: false, code: 'LABEL_TOO_SHORT' };
+  if (label.length > INTEGRATION_KEY_LABEL_MAX) return { ok: false, code: 'LABEL_TOO_LONG' };
+  if (!INTEGRATION_KEY_LABEL_RE.test(label)) return { ok: false, code: 'LABEL_INVALID_CHARS' };
+  return { ok: true, label };
+}
 
 export function hashIntegrationKey(secret) {
   return crypto.createHash('sha256').update(String(secret || '')).digest('hex');
