@@ -11555,6 +11555,43 @@ function bindField() {
     localStorage.setItem('vk-admin-comm-history-open', open ? '0' : '1');
     syncCommunicationHistoryCollapse();
   });
+
+  function bindSimpleCollapse({ btnId, bodyId, peekId, storageKey, peek }) {
+    const sync = () => {
+      const body = $(bodyId); const btn = $(btnId); const peekEl = $(peekId);
+      const open = localStorage.getItem(storageKey) !== '0';
+      if (body) body.hidden = !open;
+      if (btn) { btn.textContent = open ? 'Ocultar' : 'Mostrar'; btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+      if (peekEl) {
+        if (open) { peekEl.hidden = true; peekEl.textContent = ''; }
+        else { peekEl.textContent = typeof peek === 'function' ? (peek() || '') : ''; peekEl.hidden = !peekEl.textContent; }
+      }
+    };
+    $(btnId)?.addEventListener('click', () => {
+      const open = localStorage.getItem(storageKey) !== '0';
+      localStorage.setItem(storageKey, open ? '0' : '1');
+      sync();
+    });
+    sync();
+    return sync;
+  }
+  window.syncVolunteerRequestsCollapse = bindSimpleCollapse({
+    btnId: 'admin-volunteer-requests-toggle', bodyId: 'admin-volunteer-requests-body', peekId: 'admin-volunteer-requests-peek',
+    storageKey: 'vk-admin-volunteer-requests-open',
+    peek: () => {
+      const rows = Array.from(document.querySelectorAll('#admin-volunteer-requests tbody tr'));
+      return rows.length ? `${rows.length} solicitud${rows.length === 1 ? '' : 'es'} de voluntariado` : 'Sin solicitudes pendientes';
+    },
+  });
+  window.syncRosterListCollapse = bindSimpleCollapse({
+    btnId: 'admin-roster-toggle', bodyId: 'admin-roster-body', peekId: 'admin-roster-peek',
+    storageKey: 'vk-admin-roster-list-open',
+    peek: () => {
+      const dates = document.querySelectorAll('#admin-roster-list .vk-roster-date-block, #admin-roster-list details, #admin-roster-list table tbody tr');
+      const count = dates.length;
+      return count ? `${count} bloque${count === 1 ? '' : 's'}/filas visibles` : 'Sin asignaciones futuras';
+    },
+  });
   $('admin-communication-history-refresh')?.addEventListener('click', () => {
     loadCommunicationHistory._at = 0;
     void loadCommunicationHistory();
@@ -15449,7 +15486,7 @@ async function renderAdminAccessList(volunteers) {
       <td data-label="Usuario"><span class="vk-inline-id"><a href="${esc(profileHref)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a> <span class="vk-help">(${esc(rid)})</span></span></td>
       <td data-label="Rol">
         <select class="vk-cell-input" data-access-role="${esc(rid)}" data-access-original="">
-          <option value="volunteer">Voluntario de registro</option>
+          <option value="volunteer">Equipo de campo</option>
           <option value="race_director">Director de carrera</option>
           <option value="none">Quitar accesos</option>
         </select>
@@ -15465,7 +15502,7 @@ async function renderAdminAccessList(volunteers) {
     </td>
     <td data-label="Rol" class="vk-vol-cell-actions"><div class="vk-actions vk-vol-actions-end vk-access-manual-actions">
       <select class="vk-cell-input" id="access-manual-role">
-        <option value="volunteer">Voluntario de registro</option>
+        <option value="volunteer">Equipo de campo</option>
         <option value="race_director">Director de carrera</option>
       </select>
       <button class="vk-btn vk-btn-primary vk-btn--sm" type="button" id="access-manual-grant">Dar acceso</button>
@@ -15493,7 +15530,7 @@ async function renderAdminAccessList(volunteers) {
       }
       const u = res.user || {};
       const labels = [];
-      if (u.isVolunteer) labels.push('Voluntario de registro');
+      if (u.isVolunteer) labels.push('Equipo de campo');
       if (u.isRaceDirector) labels.push('Director de carrera');
       if (statusEl) {
         statusEl.textContent = labels.length ? labels.join(' · ') : 'Sin acceso';
@@ -15532,7 +15569,7 @@ async function renderAdminAccessList(volunteers) {
     syncAccessDirty();
   });
 
-  const roleLabel = (v) => v === 'race_director' ? 'Director de carrera' : (v === 'volunteer' ? 'Voluntario de registro' : 'Sin acceso');
+  const roleLabel = (v) => v === 'race_director' ? 'Director de carrera' : (v === 'volunteer' ? 'Equipo de campo' : 'Sin acceso');
 
   host.querySelector('#access-bulk-save')?.addEventListener('click', async () => {
     const btn = host.querySelector('#access-bulk-save');
@@ -16007,7 +16044,7 @@ function renderAdminClubsTable() {
       <td data-label="Tipo"><span class="vk-club-type-pill">${esc(typeText)}</span></td>
       <td data-label="Enlaces"><span class="vk-club-links">${links}</span></td>
       <td data-label="Estado"><span class="vk-badge ${c.active ? 'vk-status--normal' : 'vk-status--cancelled'}">${c.active ? 'Activo' : 'Inactivo'}</span></td>
-      <td data-label="Acciones" class="vk-vol-cell-actions"><div class="vk-actions vk-vol-actions-end"><button class="vk-btn vk-btn--sm" type="button" data-club-edit="${esc(c.id)}">Editar</button></div></td>
+      <td data-label="Acciones" class="vk-vol-cell-actions"><div class="vk-actions vk-vol-actions-end"><button class="vk-btn vk-btn--sm" type="button" data-club-edit="${esc(c.id)}">Editar</button><button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-club-delete="${esc(c.id)}" aria-label="Eliminar club">Eliminar</button></div></td>
     </tr>`; }).join('')}</tbody></table><p class="vk-help vk-u-31 vk-table-summary">${esc(summary)}</p></div>`;
   host.querySelectorAll('.vk-club-logo-thumb').forEach((img) => { img.addEventListener('error', () => { img.style.display = 'none'; }); });
   host.querySelectorAll('[data-club-edit]').forEach((btn) => {
@@ -16029,6 +16066,42 @@ function renderAdminClubsTable() {
       if (window.setAdminClubEditorOpen) window.setAdminClubEditorOpen(true); else $('admin-club-form').hidden = false;
       window.updateAdminClubLogoPreview?.();
       $('admin-club-name')?.focus();
+    });
+  });
+  host.querySelectorAll('[data-club-delete]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-club-delete');
+      const club = _adminClubs.find((c) => c.id === id);
+      if (!id || !club) return;
+      const ok = await showDialog({
+        title: 'Eliminar club',
+        message: `Se eliminará el club "${club.name || 'sin nombre'}".`,
+        details: [club.location ? `Ubicación: ${club.location}` : '', 'Esta acción no se puede deshacer.'].filter(Boolean),
+        confirmText: 'Eliminar',
+        cancelText: 'Cancelar',
+        danger: true,
+      });
+      if (!ok) return;
+      try {
+        btn.disabled = true;
+        const csrf = await getCsrf();
+        const res = await fetch(`/api/5k-verde/admin/clubs/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          toast(data.error === 'NOT_FOUND' ? 'Ese club ya no existe.' : 'No se pudo eliminar el club.');
+          return;
+        }
+        toast('Club eliminado.');
+        await loadAdminClubs();
+      } catch {
+        toast('No se pudo eliminar el club.');
+      } finally {
+        btn.disabled = false;
+      }
     });
   });
 }

@@ -67,10 +67,10 @@
           </div>
         </div>
         <div class="vk-session-bar-actions">
-          <div class="vk-segmented vk-segmented--mode" role="tablist" aria-label="Modo">
-            <button id="tab-field" class="vk-segmented-btn is-active" type="button" role="tab" aria-selected="true" aria-controls="field-panel" tabindex="0">Campo</button>
-            <button id="tab-director" class="vk-segmented-btn" type="button" role="tab" aria-selected="false" aria-controls="admin-panel" hidden tabindex="-1">Director</button>
-            <button id="tab-admin" class="vk-segmented-btn" type="button" role="tab" aria-selected="false" aria-controls="admin-panel" hidden tabindex="-1">Admin</button>
+          <div class="vk-segmented vk-segmented--mode" role="tablist" aria-label="Modo de trabajo">
+            <button id="tab-field" class="vk-segmented-btn is-active" type="button" role="tab" aria-selected="true" aria-controls="field-panel" tabindex="0" title="Modo campo">Campo</button>
+            <button id="tab-director" class="vk-segmented-btn" type="button" role="tab" aria-selected="false" aria-controls="admin-panel" hidden tabindex="-1" title="Director de carrera">Director</button>
+            <button id="tab-admin" class="vk-segmented-btn" type="button" role="tab" aria-selected="false" aria-controls="admin-panel" hidden tabindex="-1" title="Administración">Admin</button>
           </div>
           <button id="field-logout" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>Mi perfil</button>
         </div>
@@ -498,10 +498,16 @@
         </div>
 
         <div id="admin-tab-roster" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-roster" data-admin-panel="roster" hidden>
-          <section class="vk-card">
-            <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Solicitudes de voluntarios</h2>
-            <p class="vk-help">Solicitudes de voluntarios para próximas quedadas.</p>
-            <div id="admin-volunteer-requests"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
+          <section class="vk-card" id="admin-volunteer-requests-card">
+            <div class="vk-actions vk-actions--between vk-u-0">
+              <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Solicitudes de voluntarios</h2>
+              <button id="admin-volunteer-requests-toggle" class="vk-btn vk-btn--sm" type="button" aria-expanded="true" aria-controls="admin-volunteer-requests-body">Ocultar</button>
+            </div>
+            <p id="admin-volunteer-requests-peek" class="vk-help vk-admin-comm-peek" hidden></p>
+            <div id="admin-volunteer-requests-body">
+              <p class="vk-help">Solicitudes de voluntarios para próximas quedadas.</p>
+              <div id="admin-volunteer-requests"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
+            </div>
           </section>
           <section class="vk-card">
             <div class="vk-actions vk-actions--between vk-u-2">
@@ -565,12 +571,18 @@
               <div id="roster-volunteer-assignments" class="vk-roster-assignments"></div>
             </div>
           </section>
-          <section class="vk-card">
-            <div class="vk-actions vk-actions--between vk-u-3">
+          <section class="vk-card" id="admin-roster-list-card">
+            <div class="vk-actions vk-actions--between vk-u-0">
               <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg></span>Próximas asignaciones</h2>
-              <a id="admin-roster-view-link" class="vk-btn vk-btn--sm" href="/volunteer" target="_blank" rel="noopener noreferrer">Ver página pública</a>
+              <div class="vk-actions">
+                <a id="admin-roster-view-link" class="vk-btn vk-btn--sm" href="/volunteer" target="_blank" rel="noopener noreferrer">Ver página pública</a>
+                <button id="admin-roster-toggle" class="vk-btn vk-btn--sm" type="button" aria-expanded="true" aria-controls="admin-roster-body">Ocultar</button>
+              </div>
             </div>
-            <div id="admin-roster-list"><p class="vk-help">No hay voluntarios asignados a fechas futuras.</p></div>
+            <p id="admin-roster-peek" class="vk-help vk-admin-comm-peek" hidden></p>
+            <div id="admin-roster-body">
+              <div id="admin-roster-list"><p class="vk-help">No hay voluntarios asignados a fechas futuras.</p></div>
+            </div>
           </section>
         </div>
 
@@ -814,7 +826,7 @@
           <section class="vk-card">
             <div class="vk-actions vk-actions--between vk-u-2">
               <div>
-                <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Accesos de equipo</h2>
+                <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>Equipo de Administración de Quedadas</h2>
                 <p class="vk-help vk-u-50">Da o quita acceso por cuenta. El equipo de administración siempre tiene acceso.</p>
               </div>
             </div>
