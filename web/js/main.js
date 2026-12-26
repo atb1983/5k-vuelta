@@ -4886,20 +4886,22 @@ async function loadAdminNews() {
     const viewLink = $('admin-news-view-link-status');
     if (viewLink) viewLink.href = '/news/';
     const allPosts = Array.isArray(data.posts) ? data.posts : [];
+    const newsCountText = allPosts.length ? `${allPosts.length} publicada${allPosts.length === 1 ? '' : 's'}` : 'Sin publicadas';
     const peek = $('admin-news-published-peek');
-    if (peek) peek.textContent = allPosts.length ? `${allPosts.length} publicada${allPosts.length === 1 ? '' : 's'} · ${allPosts[0]?.title || ''}` : 'Sin publicadas';
+    if (peek) peek.textContent = newsCountText;
     const newsPeek = $('news-peek');
-    if (newsPeek) newsPeek.textContent = allPosts.length ? `${allPosts.length} publicada${allPosts.length === 1 ? '' : 's'} · ${allPosts[0]?.title || ''}` : 'Sin publicadas';
+    if (newsPeek) newsPeek.textContent = newsCountText;
     const newsHref = '/news/';
     const renderNewsTable = (list, emptyText, showEventDate = false) => (!list.length
       ? `<p class="vk-help">${emptyText}</p>`
-      : `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr>${showEventDate ? '<th scope="col">Quedada</th>' : ''}<th scope="col">Registrado</th><th scope="col">Título</th><th scope="col">Actor</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${
+      : `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr>${showEventDate ? '<th scope="col">Quedada</th>' : ''}<th scope="col">Fecha</th><th scope="col">Título</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${
         list.map((p) => {
           const actor = String(p.authorRunnerId || '').trim();
           const actorHref = actor && /^[A-Za-z]{1,4}\d{3,}$/i.test(actor) ? `/parkrunner/${encodeURIComponent(actor)}/` : '';
-          const actorHtml = actorHref ? `<a href="${esc(actorHref)}" target="_blank" rel="noopener noreferrer">${esc(actor)}</a>` : esc(actor || '—');
+          const actorHtml = actorHref ? `<a href="${esc(actorHref)}" target="_blank" rel="noopener noreferrer">${esc(actor)}</a>` : esc(actor || '');
           const when = p.publishedAt || p.createdAt;
-          return `<tr>${showEventDate ? `<td data-label="Quedada" data-sort-value="${esc(p.eventDate ? String(p.eventDate).slice(0, 10) : '')}">${esc(p.eventDate ? fmtDate(p.eventDate) : '—')}</td>` : ''}<td data-label="Registrado" data-sort-value="${esc(when || '')}">${esc(when ? fmtDateTime(when) : '—')}</td><td data-label="Título">${esc(p.title)}</td><td data-label="Actor">${actorHtml}</td><td><div class="vk-actions vk-u-21"><a class="vk-btn vk-btn--sm" href="${newsHref}" target="_blank" rel="noopener noreferrer">Ver</a><button class="vk-btn vk-btn--sm" type="button" data-news-edit="${esc(p.id)}">Editar</button>${isAdminField() ? `<button class="vk-btn vk-btn--danger-outline" type="button" data-news-delete="${esc(p.id)}" aria-label="Borrar noticia">${svgIcon('trash')}Borrar</button>` : ''}</div></td></tr>`;
+          const meta = actorHtml ? `<div class="vk-help vk-u-0">por ${actorHtml}</div>` : '';
+          return `<tr>${showEventDate ? `<td data-label="Quedada" data-sort-value="${esc(p.eventDate ? String(p.eventDate).slice(0, 10) : '')}">${esc(p.eventDate ? fmtDate(p.eventDate) : '—')}</td>` : ''}<td data-label="Fecha" data-sort-value="${esc(when || '')}">${esc(when ? fmtDateTime(when) : '—')}</td><td data-label="Título"><div>${esc(p.title)}</div>${meta}</td><td data-label="Acciones"><div class="vk-actions vk-u-21"><a class="vk-btn vk-btn--sm" href="${newsHref}" target="_blank" rel="noopener noreferrer">Ver</a><button class="vk-btn vk-btn--sm" type="button" data-news-edit="${esc(p.id)}">Editar</button>${isAdminField() ? `<button class="vk-btn vk-btn--danger-outline" type="button" data-news-delete="${esc(p.id)}" aria-label="Borrar noticia">${svgIcon('trash')}Borrar</button>` : ''}</div></td></tr>`;
         }).join('')
       }</tbody></table></div>`);
     hosts.forEach((host) => {
