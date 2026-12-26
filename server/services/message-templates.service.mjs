@@ -60,10 +60,10 @@ export const MESSAGE_TEMPLATE_DEFS = [
     key: 'event.results_ready_email',
     channel: 'email',
     name: 'Resultados listos (email)',
-    description: 'Email a participantes/voluntarios cuando se publican resultados.',
+    description: 'Email personalizado a participantes/voluntarios cuando se publican resultados. El cuerpo se genera automáticamente con el tiempo, posición y marca de cada persona.',
     vars: ['displayName', 'runnerId', 'editionNumber', 'date', 'resultsUrl'],
     defaults: {
-      subject: 'Ya están los resultados — 5K La Vuelta Verde #{{editionNumber}}',
+      subject: 'Tus resultados de la edición #{{editionNumber}} — 5K La Vuelta Verde',
       body: 'Hola {{displayName}},\n\nYa puedes ver los resultados de la edición #{{editionNumber}} ({{date}}).\n\nVer resultados: {{resultsUrl}}\n',
     },
   },

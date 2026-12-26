@@ -378,10 +378,27 @@ export function createFieldRoutes(deps = {}) {
     const base = String(env.APP_BASE_URL || env.BASE_URL || '').replace(/\/+$/, '');
     const date = new Date(event.date).toISOString().slice(0, 10);
     const resultsUrl = base ? `${base}/results/${date}/` : `/results/${date}/`;
+    const volunteerUrl = base ? `${base}/volunteer` : '/volunteer';
+    const finishers = Array.isArray(event?.finishers) ? event.finishers : [];
+    const finisherByRunner = new Map();
+    for (const f of finishers) {
+      const rid = String(f?.runnerIdSnapshot || '').trim().toLowerCase();
+      if (rid && rid !== 'unknown' && !finisherByRunner.has(rid)) finisherByRunner.set(rid, f);
+    }
+    const volunteerRunnerIds = new Set((Array.isArray(event?.volunteers) ? event.volunteers : [])
+      .map((v) => String(v?.runnerId || v?.runnerIdSnapshot || '').trim().toLowerCase())
+      .filter((id) => id && id !== 'unknown'));
+    const totalFinishers = finishers.filter((f) => !f?.isUnknown).length || finishers.length;
+    const courseName = String(event?.locationName || '5K La Vuelta Verde').trim() || '5K La Vuelta Verde';
     const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('event.results_ready_email');
     const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
+    const customSubject = String(payload?.subject || '').trim();
+    const customText = String(payload?.text || '').trim();
     let sent = 0;
     await Promise.allSettled(recipients.map(async (u) => {
+      const rid = String(u?.runnerId || '').trim().toLowerCase();
+      const fin = finisherByRunner.get(rid) || null;
+      const isVolunteerOnly = !fin && volunteerRunnerIds.has(rid);
       const vars = {
         runnerId: u.runnerId || '',
         displayName: safeName(u),
@@ -389,13 +406,34 @@ export function createFieldRoutes(deps = {}) {
         date,
         resultsUrl,
       };
-      const baseMsg = def
-        ? renderEmailFromTemplate(def, override, vars)
-        : buildResultsReadyEmail({ ...vars, subject: payload?.subject || '', text: payload?.text || '' });
-      // Allow explicit custom subject/text payload to override template/default.
-      const msg = (payload?.subject || payload?.text)
-        ? buildResultsReadyEmail({ ...vars, subject: payload?.subject || '', text: payload?.text || '' })
-        : baseMsg;
+      let msg;
+      if (customSubject || customText) {
+        msg = buildResultsReadyEmail({ ...vars, subject: customSubject, text: customText, courseName, volunteerUrl });
+      } else {
+        // Personalized email per recipient; keep template subject override when customized.
+        const tpl = def ? renderEmailFromTemplate(def, override, vars) : null;
+        const subject = (tpl?.subject && override && (override.subject || override.title)) ? tpl.subject : '';
+        msg = buildResultsReadyEmail({
+          ...vars,
+          subject,
+          courseName,
+          volunteerUrl,
+          isFinisher: !!fin,
+          isVolunteerOnly,
+          position: fin?.position ?? null,
+          totalFinishers,
+          timeSeconds: fin?.timeSeconds ?? null,
+          genderSnapshot: fin?.genderSnapshot || '',
+          genderPosition: fin?.genderPosition ?? null,
+          genderTotal: fin?.genderTotal ?? null,
+          ageGroupSnapshot: fin?.ageGroupSnapshot || '',
+          ageGrade: fin?.ageGrade ?? null,
+          isPB: !!fin?.isPB,
+          isFirstTimer: !!fin?.isFirstTimer,
+          userCurrentPBSeconds: fin?.userCurrentPBSeconds ?? null,
+          userTotalRunsAtEvent: fin?.userTotalRunsAtEvent ?? 0,
+        });
+      }
       const result = await sendEmailMessage({ to: u.email, subject: msg.subject, html: msg.html, text: msg.text });
       if (result?.sent !== false) sent += 1;
     }));
