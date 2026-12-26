@@ -361,18 +361,15 @@
 
               <div id="admin-comm-news-panel" class="vk-comm-panel" role="tabpanel" aria-labelledby="admin-comm-tab-news">
                 <div class="vk-form vk-form--compact">
-                  <p class="vk-help vk-u-0">Publica una noticia en la web.</p>
+                  <p class="vk-help vk-u-0">Publica una noticia en la web. En la confirmación podrás elegir también push/email.</p>
+                  <label>Destinatarios<select id="news-manual-audience">
+                    <option value="all">Todos los usuarios</option>
+                    <option value="volunteers">Voluntarios permanentes</option>
+                    <option value="date">Apuntados a una quedada (correr o voluntario)</option>
+                  </select></label>
+                  <label id="news-manual-date-wrap" hidden>Fecha de la quedada<input id="news-manual-date" type="date"></label>
                   <label>Título<input id="news-manual-title" maxlength="200" placeholder="Ej. Próximo 5K el sábado"></label>
-                  <label>Texto<textarea id="news-manual-body" rows="4" maxlength="20000" placeholder="Escribe la noticia o aviso…"></textarea></label>
-                  <label class="vk-check vk-u-3"><input id="news-manual-notify-toggle" type="checkbox"> Avisar por push/email al publicar</label>
-                  <div id="news-manual-notify-wrap" class="vk-u-3" hidden>
-                    <label>Destinatarios<select id="news-manual-audience">
-                      <option value="all">Todos los usuarios</option>
-                      <option value="volunteers">Voluntarios permanentes</option>
-                      <option value="date">Apuntados a una quedada (correr o voluntario)</option>
-                    </select></label>
-                    <label id="news-manual-date-wrap" hidden>Fecha de la quedada<input id="news-manual-date" type="date"></label>
-                  </div>
+                  <label>Mensaje<textarea id="news-manual-body" rows="4" maxlength="20000" placeholder="Escribe la noticia o aviso…"></textarea></label>
                   <div class="vk-actions">
                     <button id="news-manual-publish" class="vk-btn vk-btn-primary" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>Publicar noticia</button>
                     <button id="news-manual-cancel" class="vk-btn" type="button" hidden>Cancelar edición</button>

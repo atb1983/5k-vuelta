@@ -146,6 +146,9 @@ export function createAuthRoutes(deps = {}) {
       if (user?.email && typeof deps.sendWelcomeEmail === 'function') {
         void deps.sendWelcomeEmail({ to: user.email, runnerId: user.runnerId, displayName: user.displayName || user.runnerId }).catch(() => {});
       }
+      if (user?.runnerId && typeof deps.sendWelcomePush === 'function') {
+        void deps.sendWelcomePush({ runnerId: user.runnerId, displayName: user.displayName || user.runnerId }).catch(() => {});
+      }
       res.cookie(COOKIE, sessionPayload(user, env), cookieOptions(env));
       return res.status(201).json({ ok: true, user: publicUser(user) });
     } catch (err) {

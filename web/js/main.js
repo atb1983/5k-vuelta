@@ -4465,7 +4465,7 @@ function showAdminActionDialog({ title, bodyHtml = '', confirmText = 'Confirmar'
 }
 
 let toastTimer = null;
-function toast(message) {
+function toast(message, opts = {}) {
   if (!message) return;
   let el = $('vk-toast');
   if (!el) {
@@ -4476,10 +4476,48 @@ function toast(message) {
     el.setAttribute('aria-live', 'polite');
     document.body.appendChild(el);
   }
-  el.textContent = message;
+  const actionLabel = opts && opts.actionLabel ? String(opts.actionLabel) : '';
+  const onAction = opts && typeof opts.onAction === 'function' ? opts.onAction : null;
+  const duration = Number(opts && opts.duration) > 0 ? Number(opts.duration) : (onAction ? 20000 : 3200);
+  el.textContent = '';
+  const span = document.createElement('span');
+  span.textContent = String(message);
+  el.appendChild(span);
+  if (actionLabel && onAction) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'vk-btn vk-btn--sm';
+    btn.style.marginLeft = '.75rem';
+    btn.textContent = actionLabel;
+    btn.addEventListener('click', () => {
+      if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+      el.classList.remove('is-visible');
+      try { onAction(); } catch {}
+    });
+    el.appendChild(btn);
+  }
   el.classList.add('is-visible');
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('is-visible'), 3200);
+  toastTimer = setTimeout(() => { el.classList.remove('is-visible'); toastTimer = null; }, duration);
+}
+
+function scheduleUndoableAction({ message, undoLabel = 'Deshacer', delayMs = 20000, onCommit, onUndo }) {
+  let cancelled = false;
+  const timer = setTimeout(async () => {
+    if (cancelled) return;
+    try { await onCommit?.(); } catch (e) { console.error(e); toast('No se pudo completar la acción.'); }
+  }, delayMs);
+  toast(message, {
+    actionLabel: undoLabel,
+    duration: delayMs,
+    onAction: () => {
+      cancelled = true;
+      clearTimeout(timer);
+      try { onUndo?.(); } catch {}
+      toast('Acción cancelada.');
+    },
+  });
+  return { cancel: () => { cancelled = true; clearTimeout(timer); } };
 }
 
 let auditRequest = 0;
@@ -4517,11 +4555,9 @@ function resetNewsManualForm() {
   const cancel = $('news-manual-cancel'); if (cancel) cancel.hidden = true;
   const pushEl = $('news-manual-notify-push'); if (pushEl) pushEl.checked = false;
   const emailEl = $('news-manual-notify-email'); if (emailEl) emailEl.checked = false;
-  const notifyToggle = $('news-manual-notify-toggle'); if (notifyToggle) { notifyToggle.checked = false; notifyToggle.disabled = false; }
   const audienceEl = $('news-manual-audience'); if (audienceEl) audienceEl.value = 'all';
   const dateWrap = $('news-manual-date-wrap'); if (dateWrap) dateWrap.hidden = true;
   const dateEl = $('news-manual-date'); if (dateEl) dateEl.value = '';
-  const notifyWrap = $('news-manual-notify-wrap'); if (notifyWrap) notifyWrap.hidden = true;
   newsFormDirty = false;
   try { const all = JSON.parse(localStorage.getItem('fkv_admin_comm_drafts_v1') || '{}') || {}; delete all.news; localStorage.setItem('fkv_admin_comm_drafts_v1', JSON.stringify(all)); } catch {}
 }
@@ -11754,11 +11790,8 @@ function bindField() {
     loadCommunicationHistory._searchT = setTimeout(() => { loadCommunicationHistory._at = 0; void loadCommunicationHistory(); }, 250);
   });
   const syncNewsNotify = () => {
-    const on = !!$('news-manual-notify-toggle')?.checked;
-    const wrap = $('news-manual-notify-wrap'); if (wrap) wrap.hidden = !on;
-    const dateWrap = $('news-manual-date-wrap'); if (dateWrap) dateWrap.hidden = !on || ($('news-manual-audience')?.value || 'all') !== 'date';
+    const dateWrap = $('news-manual-date-wrap'); if (dateWrap) dateWrap.hidden = ($('news-manual-audience')?.value || 'all') !== 'date';
   };
-  $('news-manual-notify-toggle')?.addEventListener('change', syncNewsNotify);
   $('news-manual-audience')?.addEventListener('change', syncNewsNotify);
   syncNewsNotify();
   $('event-status-pick')?.addEventListener('change', () => {
@@ -12137,7 +12170,34 @@ function bindField() {
 
   // Communications card: one channel selector (news/push/email/templates/history).
   const commTabs = document.querySelectorAll('[data-comm-channel]');
+  const commChannelFields = {
+    news:  { audience:'news-manual-audience', date:'news-manual-date', user:'', title:'news-manual-title', body:'news-manual-body' },
+    push:  { audience:'admin-push-audience', date:'admin-push-date', user:'admin-push-user', title:'admin-push-title', body:'admin-push-body' },
+    email: { audience:'admin-email-audience', date:'admin-email-date', user:'admin-email-user', title:'admin-email-subject', body:'admin-email-body' },
+  };
+  const readCommCommon = (ch) => {
+    const f = commChannelFields[ch]; if (!f) return null;
+    const get = (id) => { const el = id ? $(id) : null; return el ? String(el.value || '') : ''; };
+    return { audience:get(f.audience), date:get(f.date), user:get(f.user), title:get(f.title), body:get(f.body) };
+  };
+  const writeCommCommon = (ch, data) => {
+    const f = commChannelFields[ch]; if (!f || !data) return;
+    const set = (id, val) => { const el = id ? $(id) : null; if (el && !String(el.value || '').trim() && String(val || '').trim()) el.value = val; };
+    set(f.audience, data.audience || 'all');
+    set(f.date, data.date || '');
+    set(f.user, data.user || '');
+    set(f.title, data.title || '');
+    set(f.body, data.body || '');
+    if (ch === 'news') { syncNewsNotify(); } else { syncAudienceFields(ch === 'push' ? 'admin-push' : 'admin-email'); }
+    saveComposerDraft(ch);
+  };
+  let activeCommChannel = 'news';
   const setCommChannel = (channel) => {
+    const prev = activeCommChannel;
+    if (prev !== channel && commChannelFields[prev] && commChannelFields[channel]) {
+      writeCommCommon(channel, readCommCommon(prev));
+    }
+    activeCommChannel = channel;
     commTabs.forEach((tab) => {
       const active = tab.getAttribute('data-comm-channel') === channel;
       tab.classList.toggle('is-active', active);
@@ -12513,9 +12573,9 @@ function bindField() {
           cancelText: 'Cancelar',
         });
         if (!ok) return;
-        // Give the admin 10 seconds to cancel before the push goes out.
+        // Give the admin 20 seconds to cancel before the push goes out.
         const proceed = await new Promise((resolve) => {
-          let remaining = 10;
+          let remaining = 20;
           let timerId = null;
           const renderCountdown = () => {
             if (msg) msg.textContent = `Enviando en ${remaining} s…`;
@@ -12877,21 +12937,28 @@ function bindField() {
       if (!title) { if (msg) msg.textContent = 'Escribe un título.'; return; }
       const wasEditing = editingNewsId;
       const oldLabel = newsManualPublish.textContent;
-      const notifyOn = !!$('news-manual-notify-toggle')?.checked;
       const audience = $('news-manual-audience')?.value || 'all';
       const noticeDate = ($('news-manual-date')?.value || '').trim();
-      if (!wasEditing && notifyOn && audience === 'date' && !noticeDate) {
-        if (msg) msg.textContent = 'Elige la fecha de la quedada.';
-        return;
-      }
+      const audienceLabels = { all: 'Todos los usuarios', volunteers: 'Voluntarios permanentes', date: 'Apuntados a una quedada (correr o voluntario)' };
+      const audienceLabel = audienceLabels[audience] || audience;
+      const dateLabel = audience === 'date' && noticeDate ? fmtDate(noticeDate) : '';
+
       let notifyPush = false;
       let notifyEmail = false;
-      if (!wasEditing && notifyOn) {
+      if (!wasEditing) {
+        if (audience === 'date' && !noticeDate) { if (msg) msg.textContent = 'Elige la fecha de la quedada.'; return; }
         const dlg = await showAdminActionDialog({
           title: 'Publicar noticia',
-          bodyHtml: `<p class="vk-help">Elige cómo avisar al publicar.</p>
-            <label class="vk-check-inline"><input type="checkbox" data-field="notifyPush"> Enviar push</label>
-            <label class="vk-check-inline"><input type="checkbox" data-field="notifyEmail"> Enviar email</label>`,
+          bodyHtml: `
+            <div class="vk-card vk-card--inset" style="margin:.5rem 0;">
+              <p class="vk-help vk-u-0"><strong>Vista previa</strong></p>
+              <p style="margin:.35rem 0 0;"><strong>${esc(title)}</strong></p>
+              <p class="vk-help" style="margin:.25rem 0 0;white-space:pre-wrap;">${esc(body || '—')}</p>
+            </div>
+            <p class="vk-help"><strong>Audiencia:</strong> ${esc(audienceLabel)}${dateLabel ? ` · ${esc(dateLabel)}` : ''}</p>
+            <p class="vk-help vk-u-0"><strong>También avisar por:</strong></p>
+            <label class="vk-check-inline"><input type="checkbox" data-field="notifyPush"> Push <span class="vk-help">(${esc(audienceLabel)}${dateLabel ? ` · ${esc(dateLabel)}` : ''})</span></label>
+            <label class="vk-check-inline"><input type="checkbox" data-field="notifyEmail"> Email <span class="vk-help">(${esc(audienceLabel)}${dateLabel ? ` · ${esc(dateLabel)}` : ''})</span></label>`,
           confirmText: 'Publicar',
           cancelText: 'Cancelar',
         });
@@ -12899,16 +12966,16 @@ function bindField() {
         notifyPush = !!dlg.values.notifyPush;
         notifyEmail = !!dlg.values.notifyEmail;
       }
+
       const payload = { title, body, kind: 'notice', courseSlug: adminCourseSlug(), published: true };
-      if (!wasEditing && notifyOn) {
+      if (!wasEditing) {
         payload.notifyPush = notifyPush;
         payload.notifyEmail = notifyEmail;
         payload.audience = audience;
         if (audience === 'date') payload.date = noticeDate;
       }
-      try {
-        newsManualPublish.disabled = true;
-        newsManualPublish.textContent = 'Guardando…';
+
+      const doPublish = async () => {
         const csrf = await getCsrf();
         const res = await fetch(wasEditing ? `/api/5k-verde/admin/news/${encodeURIComponent(wasEditing)}` : '/api/5k-verde/admin/news', {
           method: wasEditing ? 'PUT' : 'POST',
@@ -12928,12 +12995,32 @@ function bindField() {
         loadCommunicationHistory._at = 0;
         void loadCommunicationHistory();
         void loadAuditLogs();
+      };
+
+      try {
+        newsManualPublish.disabled = true;
+        newsManualPublish.textContent = wasEditing ? 'Guardando…' : 'Programando…';
+        if (wasEditing) {
+          await doPublish();
+        } else {
+          if (msg) msg.textContent = 'Publicación programada (20 s para deshacer).';
+          scheduleUndoableAction({
+            message: 'Noticia lista para publicar. Tienes 20 s para deshacer.',
+            delayMs: 20000,
+            onCommit: async () => {
+              newsManualPublish.disabled = true;
+              try { await doPublish(); } finally { newsManualPublish.disabled = false; newsManualPublish.textContent = 'Publicar noticia'; }
+            },
+            onUndo: () => { if (msg) msg.textContent = 'Publicación cancelada.'; newsManualPublish.disabled = false; newsManualPublish.textContent = 'Publicar noticia'; },
+          });
+          newsManualPublish.disabled = false;
+          newsManualPublish.textContent = 'Publicar noticia';
+          return;
+        }
       } catch {
         if (msg) msg.textContent = wasEditing ? 'No se pudo actualizar la noticia.' : 'No se pudo publicar la noticia.';
       } finally {
-        newsManualPublish.disabled = false;
-        newsManualPublish.textContent = wasEditing ? 'Guardar cambios' : 'Publicar';
-        if (!wasEditing || editingNewsId) newsManualPublish.textContent = oldLabel.startsWith('Guardando') ? (wasEditing ? 'Guardar cambios' : 'Publicar') : oldLabel;
+        if (wasEditing) { newsManualPublish.disabled = false; newsManualPublish.textContent = oldLabel.startsWith('Guardando') ? 'Guardar cambios' : oldLabel; }
       }
     });
   }

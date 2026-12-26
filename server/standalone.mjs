@@ -8,10 +8,15 @@ import { connectFiveKDatabase, getFiveKDbName } from './db.mjs';
 import { auditRepo } from './repositories/audit.repo.mjs';
 import { usersRepo } from './repositories/users.repo.mjs';
 import { volunteerRosterRepo } from './repositories/volunteer-roster.repo.mjs';
+import { pushTokensRepo } from './repositories/push-tokens.repo.mjs';
+import { webPushSubsRepo } from './repositories/web-push-subs.repo.mjs';
+import { sendPush } from './services/push-fcm.service.mjs';
+import { sendWebPush } from './services/web-push.service.mjs';
+import { getFiveKDb } from './db.mjs';
 import { buildPasswordResetEmail, buildVolunteerEmail, buildVerificationEmail } from './services/email.service.mjs';
 import { sendEmail } from './services/email-transport.mjs';
 import { messageTemplatesRepo } from './repositories/message-templates.repo.mjs';
-import { MESSAGE_TEMPLATE_DEFS_BY_KEY, renderEmailFromTemplate, isCommTemplateEnabled } from './services/message-templates.service.mjs';
+import { MESSAGE_TEMPLATE_DEFS_BY_KEY, renderEmailFromTemplate, renderPushFromTemplate, isCommTemplateEnabled } from './services/message-templates.service.mjs';
 import { createStandaloneCsrf } from './middleware/csrf-origin.mjs';
 import { createCompression } from './middleware/compress.mjs';
 import { createSecurityHeaders } from './middleware/security-headers.mjs';
@@ -90,6 +95,22 @@ app.use('/api/5k-verde', createFiveKVerdeApiRouter({
     const msg = renderEmailFromTemplate(def, override, { runnerId, displayName: displayName || runnerId, profileUrl });
     await sendEmail({ to, ...msg }, process.env);
   },
+  sendWelcomePush: async ({ runnerId, displayName }) => {
+    const rid = String(runnerId || '').trim().toLowerCase();
+    if (!rid) return;
+    const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('auth.welcome_push');
+    const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
+    if (!def || !isCommTemplateEnabled(def, override)) return;
+    const msg = renderPushFromTemplate(def, override, { runnerId: String(runnerId || '').trim(), displayName: displayName || runnerId });
+    const [tokens, subs] = await Promise.all([
+      pushTokensRepo.listByRunnerIds([rid]).catch(() => []),
+      webPushSubsRepo.listByRunnerIds([rid]).catch(() => []),
+    ]);
+    const tokenList = (tokens || []).map((t) => t.token).filter(Boolean);
+    const webSubs = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth);
+    if (tokenList.length) await sendPush(tokenList, { title: msg.title, body: msg.body, data: { url: '/me/', type: 'welcome' } }, process.env).catch(() => null);
+    if (webSubs.length) await sendWebPush(webSubs, { title: msg.title, body: msg.body, url: '/me/' }, process.env).catch(() => null);
+  },
 }));
 
 // Unknown API paths return JSON instead of an HTML 404 page.
@@ -148,9 +169,15 @@ function scheduleVolunteerReminders() {
   const sentKeys = new Set();
   const run = async () => {
     try {
-      const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('volunteer.reminder_2d_email');
-      const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
-      if (!def || !isCommTemplateEnabled(def, override)) return;
+      const emailDef = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('volunteer.reminder_2d_email');
+      const pushDef = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('volunteer.reminder_2d_push');
+      const [emailOverride, pushOverride] = await Promise.all([
+        emailDef ? messageTemplatesRepo.getByKey(emailDef.key).catch(() => null) : null,
+        pushDef ? messageTemplatesRepo.getByKey(pushDef.key).catch(() => null) : null,
+      ]);
+      const emailEnabled = !!emailDef && isCommTemplateEnabled(emailDef, emailOverride);
+      const pushEnabled = !!pushDef && isCommTemplateEnabled(pushDef, pushOverride);
+      if (!emailEnabled && !pushEnabled) return;
       const target = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
       const date = target.toISOString().slice(0, 10);
       const courseSlug = String(process.env.FIVEK_VERDE_DEFAULT_COURSE_SLUG || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
@@ -159,18 +186,49 @@ function scheduleVolunteerReminders() {
       const [yyyy, mm, dd] = date.split('-');
       const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : date;
       const baseUrl = String(process.env.APP_BASE_URL || '').replace(/\/+$/, '');
+      const db = getFiveKDb();
+      const sends = db ? db.collection('fivek_verde_comm_sends') : null;
+      if (sends) await sends.createIndex({ key: 1 }, { unique: true }).catch(() => {});
       for (const v of roster) {
         const runnerId = String(v.runnerId || v.normalizedRunnerId || '').trim();
-        const key = `${date}:${runnerId.toLowerCase()}`;
+        const rid = runnerId.toLowerCase();
+        const key = `volunteer.reminder_2d:${date}:${rid}`;
         if (!runnerId || sentKeys.has(key)) continue;
-        const user = await usersRepo.findByNormalizedRunnerId(runnerId.toLowerCase(), { runnerId: 1, email: 1, firstName: 1, lastName: 1 }).catch(() => null);
+        if (sends) {
+          const exists = await sends.findOne({ key }, { projection: { _id: 1 } }).catch(() => null);
+          if (exists) { sentKeys.add(key); continue; }
+        }
+        const user = await usersRepo.findByNormalizedRunnerId(rid, { runnerId: 1, email: 1, firstName: 1, lastName: 1 }).catch(() => null);
         const to = String(user?.email || '').trim();
-        if (!to) continue;
         const displayName = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() || runnerId;
         const roles = Array.isArray(v.roles) ? v.roles.join(', ') : (String(v.role || 'Voluntario'));
-        const msg = renderEmailFromTemplate(def, override, { displayName, dateLabel, locationName: 'Parque de la Vuelta Verde (Playa Park)', roles, contactEmail: process.env.FIVEK_VERDE_VOLUNTEER_EMAIL || '', infoUrl: `${baseUrl}/volunteer` });
-        const result = await sendEmail({ to, ...msg }, process.env).catch(() => null);
-        if (result?.sent !== false) sentKeys.add(key);
+        let didSend = false;
+        if (emailEnabled && to) {
+          const msg = renderEmailFromTemplate(emailDef, emailOverride, { displayName, dateLabel, locationName: 'Parque de la Vuelta Verde (Playa Park)', roles, contactEmail: process.env.FIVEK_VERDE_VOLUNTEER_EMAIL || '', infoUrl: `${baseUrl}/volunteer` });
+          const result = await sendEmail({ to, ...msg }, process.env).catch(() => null);
+          if (result?.sent !== false) didSend = true;
+        }
+        if (pushEnabled) {
+          try {
+            const [tokens, subs] = await Promise.all([
+              pushTokensRepo.listByRunnerIds([rid]).catch(() => []),
+              webPushSubsRepo.listByRunnerIds([rid]).catch(() => []),
+            ]);
+            const tokenList = (tokens || []).map((t) => t.token).filter(Boolean);
+            const webSubs = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth);
+            if (tokenList.length || webSubs.length) {
+              const pmsg = renderPushFromTemplate(pushDef, pushOverride, { dateLabel, locationName: 'Parque de la Vuelta Verde (Playa Park)', roles });
+              const payload = { title: pmsg.title, body: pmsg.body, data: { url: '/volunteer', type: 'volunteer_reminder' } };
+              if (tokenList.length) await sendPush(tokenList, payload, process.env).catch(() => null);
+              if (webSubs.length) await sendWebPush(webSubs, { title: pmsg.title, body: pmsg.body, url: '/volunteer' }, process.env).catch(() => null);
+              didSend = true;
+            }
+          } catch { /* ignore push errors */ }
+        }
+        if (didSend) {
+          sentKeys.add(key);
+          if (sends) await sends.updateOne({ key }, { $setOnInsert: { key, type: 'volunteer.reminder_2d', date, runnerId: rid, createdAt: new Date() } }, { upsert: true }).catch(() => {});
+        }
       }
     } catch (err) {
       console.error(`[5K] volunteer reminder failed: ${String(err?.message || err).slice(0, 200)}`);
