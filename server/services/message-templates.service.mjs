@@ -285,7 +285,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     channel: 'email',
     name: 'Recordatorio de verificación de email',
     description: 'Email a usuarios que no han verificado su email.',
-    trigger: 'Manual (requiere flujo de token de verificación)',
+    trigger: '24h después del registro si no verifica (automático)',
     audience: 'Usuario no verificado (1)',
     defaultEnabled: false,
     vars: ['runnerId', 'verifyUrl'],

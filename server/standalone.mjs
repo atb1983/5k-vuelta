@@ -11,8 +11,7 @@ import { volunteerRosterRepo } from './repositories/volunteer-roster.repo.mjs';
 import { attendanceRepo } from './repositories/attendance.repo.mjs';
 import { pushTokensRepo } from './repositories/push-tokens.repo.mjs';
 import { webPushSubsRepo } from './repositories/web-push-subs.repo.mjs';
-import { sendPush } from './services/push-fcm.service.mjs';
-import { sendWebPush } from './services/web-push.service.mjs';
+import { sendPush, sendWebPush } from './services/push.service.mjs';
 import { getFiveKDb } from './db.mjs';
 import { buildPasswordResetEmail, buildVolunteerEmail, buildVerificationEmail } from './services/email.service.mjs';
 import { sendEmail } from './services/email-transport.mjs';
@@ -307,7 +306,33 @@ function scheduleParticipantReminders() {
         }
       }
 
-      // Email verification reminder: template exists, but auto-send needs a fresh token flow (not wired safely here).
+      // Email verification reminder (24h after registration, not verified): generate fresh token.
+      const vDef = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('auth.verify_reminder_email');
+      const vOverride = vDef ? await messageTemplatesRepo.getByKey(vDef.key).catch(() => null) : null;
+      if (vDef && isCommTemplateEnabled(vDef, vOverride) && db) {
+        const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const usersCol = db.collection('fivek_verde_users');
+        const pending = await usersCol.find({
+          emailVerified: { $ne: true },
+          email: { $exists: true, $nin: [null, ''] },
+          createdAt: { $lte: cutoff },
+        }, { projection: { runnerId: 1, email: 1, createdAt: 1 } }).limit(200).toArray().catch(() => []);
+        const baseUrl = String(process.env.APP_BASE_URL || '').replace(/\/+$/, '');
+        for (const u of pending) {
+          const rid = String(u?.runnerId || '').trim().toLowerCase();
+          const to = String(u?.email || '').trim();
+          if (!rid || !to) continue;
+          const key = `auth.verify_reminder:${rid}`;
+          if (await wasCommSent(sends, key)) continue;
+          const verificationToken = crypto.randomBytes(32).toString('hex');
+          const tokenHash = crypto.createHash('sha256').update(verificationToken).digest('hex');
+          await usersCol.updateOne({ _id: u._id }, { $set: { emailVerificationTokenHash: tokenHash } }).catch(() => null);
+          const verifyUrl = `${baseUrl}/verify-email?token=${encodeURIComponent(verificationToken)}`;
+          const msg = renderEmailFromTemplate(vDef, vOverride, { runnerId: String(u?.runnerId || rid), verifyUrl });
+          const result = await sendEmail({ to, ...msg }, process.env).catch(() => null);
+          if (result?.sent !== false) await markCommSent(sends, key, { type: 'auth.verify_reminder', runnerId: rid });
+        }
+      }
     } catch (err) {
       console.error(`[5K] participant/verify reminder failed: ${String(err?.message || err).slice(0, 200)}`);
     }

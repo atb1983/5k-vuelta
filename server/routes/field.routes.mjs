@@ -1166,6 +1166,17 @@ export function createFieldRoutes(deps = {}) {
       let notifications = { push: null, email: null };
       if (notifyPush || notifyEmail) {
         notifications = await notifyNewsPost(post, { notifyPush, notifyEmail, audience, date }, req);
+      } else if (postData.published) {
+        // Auto news-published push (separate toggle) when no manual push was chosen.
+        try {
+          const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('news.published_push');
+          const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
+          if (def && isCommTemplateEnabled(def, override)) {
+            const msg = renderPushFromTemplate(def, override, { title: post.title || '' });
+            const result = await sendPushToAll({ ...msg, url: '/news', type: 'news_published' }, env);
+            notifications.push = result;
+          }
+        } catch { /* ignore */ }
       }
       return res.status(201).json({
         ok: true,
