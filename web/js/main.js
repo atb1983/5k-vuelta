@@ -12136,23 +12136,26 @@ function bindField() {
 
 
 
-  // Communications card: one channel selector (push/email) instead of two collapsed sections.
+  // Communications card: one channel selector (news/push/email).
   const commTabs = document.querySelectorAll('[data-comm-channel]');
   const setCommChannel = (channel) => {
     commTabs.forEach((tab) => {
       const active = tab.getAttribute('data-comm-channel') === channel;
       tab.classList.toggle('is-active', active);
       tab.setAttribute('aria-selected', active ? 'true' : 'false');
+      tab.tabIndex = active ? 0 : -1;
     });
+    const newsPanel = $('admin-comm-news-panel');
     const pushPanel = $('admin-comm-push-panel');
     const emailPanel = $('admin-comm-email-panel');
+    if (newsPanel) newsPanel.hidden = channel !== 'news';
     if (pushPanel) pushPanel.hidden = channel !== 'push';
     if (emailPanel) emailPanel.hidden = channel !== 'email';
   };
   commTabs.forEach((tab) => tab.addEventListener('click', () => {
-    setCommChannel(tab.getAttribute('data-comm-channel') || 'push');
+    setCommChannel(tab.getAttribute('data-comm-channel') || 'news');
   }));
-  setCommChannel('push');
+  setCommChannel('news');
   const commToggle = $('comm-toggle');
   const commSection = $('admin-comm-section');
   if (commToggle && commSection) {
