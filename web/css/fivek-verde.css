@@ -4584,6 +4584,7 @@ tr.is-error td { background: color-mix(in srgb, var(--danger-soft) 72%, transpar
 
 /* Published event row actions menu */
 #admin-published-list .vk-table-wrap { max-height: none; overflow: visible; }
+#admin-comm-actions-list .vk-table-wrap { max-height: none; overflow: visible; }
 #admin-published-list .vk-row-menu { margin-left: 0; }
 #admin-published-list .vk-row-menu > summary { min-height: 32px; width: 32px; padding: 0; display: inline-grid; place-items: center; }
 #admin-published-list .vk-row-menu .vk-draft-menu-popover { min-width: 165px; padding: .4rem; gap: .25rem; }
