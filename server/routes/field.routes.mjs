@@ -2298,7 +2298,7 @@ export function createFieldRoutes(deps = {}) {
       const docs = await volunteerRepo.list(courseSlug);
       const runnerIds = [...new Set(docs.map((v) => String(v.normalizedRunnerId || '').trim().toLowerCase()).filter(Boolean))];
       const users = runnerIds.length
-        ? await usersRepo.findByNormalizedRunnerIds(runnerIds, { runnerId: 1, email: 1, firstName: 1, lastName: 1, showFullName: 1 })
+        ? await usersRepo.findByNormalizedRunnerIds(runnerIds, { runnerId: 1, email: 1, firstName: 1, lastName: 1, showFullName: 1, isAdmin: 1, isRaceDirector: 1 })
         : [];
       const userById = new Map((Array.isArray(users) ? users : []).map((u) => [String(u.runnerId || '').trim().toLowerCase(), u]));
       return res.json({
@@ -2315,6 +2315,8 @@ export function createFieldRoutes(deps = {}) {
             email: req.fivekField?.scope === 'admin' ? String(u?.email || '').trim() : '',
             emailMasked: maskEmail(u?.email || ''),
             publicName: fullName || '',
+            isAdmin: !!u?.isAdmin,
+            isRaceDirector: !!u?.isRaceDirector,
           };
         }),
       });
@@ -3378,6 +3380,23 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  // Public (non-sensitive): banner/action template config for home-page banners.
+  router.get('/banner-templates', async (_req, res) => {
+    try {
+      const keys = ['home.event_status_banner', 'home.volunteer_request_banner', 'home.club_verification_banner'];
+      const overrides = await messageTemplatesRepo.listAll().catch(() => []);
+      const byKey = new Map((overrides || []).map((r) => [r.key, r]));
+      const templates = keys.map((key) => {
+        const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get(key);
+        if (!def) return null;
+        return resolveTemplate(def, byKey.get(def.key) || null);
+      }).filter(Boolean);
+      return res.json({ ok: true, templates });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'BANNER_TEMPLATES_FAILED' });
+    }
+  });
+
   router.get('/admin/backup', requireAdminFieldAuth, adminReadLimit, async (req, res) => {
     try {
       const db = getFiveKDb();
@@ -3745,6 +3764,30 @@ export function createFieldRoutes(deps = {}) {
       return res.json({ ok: true, user: { runnerId: user.runnerId, isVolunteer: !!user.isVolunteer, isRaceDirector: !!user.isRaceDirector, isAdmin: !!user.isAdmin } });
     } catch {
       return res.status(500).json({ ok: false, error: 'RACE_DIRECTOR_ACCESS_UPDATE_FAILED' });
+    }
+  });
+
+  router.put('/admin/users/:runnerId/admin-access', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    try {
+      const runnerId = String(req.params.runnerId || '').trim().toLowerCase();
+      if (!runnerId) return res.status(400).json({ ok: false, error: 'INVALID_RUNNER_ID' });
+      const isAdmin = req.body?.isAdmin === true;
+      const user = await usersRepo.setAdminAccess(runnerId, isAdmin);
+      if (!user) return res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+      try {
+        await auditRepo.createLog({
+          actorType: 'admin',
+          actorRunnerId: req.fivekField?.runnerId || '',
+          action: isAdmin ? 'access.admin_grant' : 'access.admin_revoke',
+          targetType: 'user',
+          targetId: runnerId,
+          summary: `Admin ${isAdmin ? 'granted' : 'revoked'} admin access for ${user.runnerId}`,
+          metadata: { runnerId: user.runnerId || runnerId, role: 'admin', granted: isAdmin },
+        });
+      } catch { /* ignore audit errors */ }
+      return res.json({ ok: true, user: { runnerId: user.runnerId, isVolunteer: !!user.isVolunteer, isRaceDirector: !!user.isRaceDirector, isAdmin: !!user.isAdmin } });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'ADMIN_ACCESS_UPDATE_FAILED' });
     }
   });
 

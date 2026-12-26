@@ -70,6 +70,13 @@ export function createUsersRepo(Model = FiveKVerdeUser) {
         { returnDocument: 'after' }
       ).lean();
     },
+    setAdminAccess(normalizedRunnerId, isAdmin) {
+      return Model.findOneAndUpdate(
+        { normalizedRunnerId },
+        { $set: { isAdmin: !!isAdmin } },
+        { returnDocument: 'after' }
+      ).lean();
+    },
     findByNormalizedRunnerIds(normalizedRunnerIds, projection) {
       if (!Array.isArray(normalizedRunnerIds) || !normalizedRunnerIds.length) return Promise.resolve([]);
       return Model.find({ normalizedRunnerId: { $in: normalizedRunnerIds } }, projection).lean();

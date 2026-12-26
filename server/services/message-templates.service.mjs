@@ -370,6 +370,18 @@ export const MESSAGE_TEMPLATE_DEFS = [
     vars: ['stateLabel', 'clubName'],
     defaults: { title: 'Verificación de club {{stateLabel}}', body: 'Tu solicitud de verificación de club {{clubName}} ha sido {{stateLabel}}.' },
   },
+  {
+    key: 'home.profile_complete_banner',
+    channel: 'banner',
+    name: 'Banner en Inicio: perfil incompleto',
+    description: 'Aviso en Inicio cuando al usuario le faltan datos del perfil.',
+    trigger: 'Al entrar en Inicio con sesión iniciada y perfil incompleto',
+    audience: 'Usuario con perfil incompleto (1)',
+    defaultEnabled: true,
+    category: 'reminders',
+    vars: ['missingFields'],
+    defaults: { title: 'Completa tus datos', body: 'Te falta: {{missingFields}}. Así tus resultados muestran tu nombre y tu categoría.' },
+  },
 ];
 
 export const MESSAGE_TEMPLATE_DEFS_BY_KEY = new Map(MESSAGE_TEMPLATE_DEFS.map((d) => [d.key, d]));

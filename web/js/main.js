@@ -605,6 +605,7 @@ function enhanceAdminSortableTables(root = document) {
   _adminSortEnhancing = true;
   try {
     tables.forEach((table) => {
+      if (table.hasAttribute('data-no-sort')) return;
       const ths = Array.from(table.querySelectorAll('thead th'));
       const sortableCols = [];
       ths.forEach((th, idx) => {
@@ -1253,6 +1254,8 @@ async function showHomeEventCancelledBanner(slug) {
     homeStatus.hidden = true; homeStatus.innerHTML = ''; return;
   }
   if (cancelledDate) {
+    const bannerTpl = await getBannerTemplate('home.event_status_banner');
+    if (bannerTpl && bannerTpl.enabled === false) { homeStatus.hidden = true; homeStatus.innerHTML = ''; return; }
     const catalog = await loadCourseCatalog().catch(() => []);
     const courseName = catalog.find((c) => c.slug === slug)?.name || slug;
     const dateLabel = fmtDate(cancelledDate);
@@ -1401,6 +1404,10 @@ async function loadHome() {
         if (readHomeStatusDismissed().has(courseDismissKey)) {
           homeStatus.hidden = true; homeStatus.innerHTML = '';
         } else if (['cancelled', 'warning', 'ongoing'].includes(st.state)) {
+          const bannerTpl = await getBannerTemplate('home.event_status_banner');
+          if (bannerTpl && bannerTpl.enabled === false) {
+            homeStatus.hidden = true; homeStatus.innerHTML = '';
+          } else {
           const cancelled = st.state === 'cancelled';
           const warning = st.state === 'warning';
           const icon = cancelled
@@ -1417,6 +1424,7 @@ async function loadHome() {
           homeStatus.setAttribute('role', 'status');
           homeStatus.className = `vk-card vk-status vk-home-status-banner ${courseStatusClass(st.state)}`;
           homeStatus.innerHTML = `<span class="vk-icon-badge vk-home-status-banner-icon" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24">${icon}</svg></span><div class="vk-home-status-banner-copy"><p class="vk-eyebrow">${eyebrow}</p><h2>${title}</h2><p>${esc(st.message || fallback)}</p>${extraWarn}</div><div class="vk-home-status-banner-actions"><a class="vk-btn vk-btn--sm${cancelled ? '' : ' vk-btn-primary'}" href="${newsHref}">${cancelled ? 'Más información' : 'Ver noticias'}</a><button type="button" class="vk-btn vk-btn--sm vk-home-status-dismiss" data-dismiss-key="${esc(courseDismissKey)}" aria-label="Cerrar aviso">Entendido</button></div>`;
+          }
           } else {
     await showHomeEventCancelledBanner(slug);
   }
@@ -3082,7 +3090,7 @@ function missingProfileFields(u) {
   if (!u.birthYear) missing.push('año de nacimiento');
   return missing;
 }
-function renderProfileBanner() {
+async function renderProfileBanner() {
   const existing = $('profile-complete-banner');
   if (existing) existing.remove();
   const main = document.querySelector('main#main') || document.querySelector('main');
@@ -3095,12 +3103,17 @@ function renderProfileBanner() {
   try { dismissed = localStorage.getItem(PROFILE_BANNER_DISMISS_KEY) || ''; } catch {}
   const runnerId = String(currentUser.runnerId || '');
   if ((dismissed && dismissed === runnerId) || (runnerId && isNoticeDismissed(`profile_banner:${runnerId}`))) return;
+  const tpl = await getBannerTemplate('home.profile_complete_banner');
+  if (tpl && tpl.enabled === false) return;
+  const missingText = missing.join(', ');
+  const titleText = (tpl?.title ? renderBannerText(tpl.title, { missingFields: missingText }) : '') || 'Completa tus datos';
+  const bodyText = (tpl?.body ? renderBannerText(tpl.body, { missingFields: missingText }) : '') || `Te falta: ${missingText}. Así tus resultados muestran tu nombre y tu categoría.`;
   const el = document.createElement('section');
   el.id = 'profile-complete-banner';
   el.className = 'vk-card vk-profile-banner';
   el.setAttribute('role', 'status');
   el.innerHTML = `<div class="vk-profile-banner-copy">
-      <p><strong>Completa tus datos</strong> <span class="vk-help">Te falta: ${esc(missing.join(', '))}. Así tus resultados muestran tu nombre y tu categoría.</span></p>
+      <p><strong>${esc(titleText)}</strong> <span class="vk-help">${esc(bodyText)}</span></p>
     </div>
     <div class="vk-actions vk-actions--tight">
       <a class="vk-btn vk-btn-primary" href="/me/#datos">Ir a Mis datos</a>
@@ -3171,14 +3184,46 @@ function removeRequestStatusHubGroup(key) {
   syncRequestStatusHub();
 }
 
-function renderVolunteerRequestAnswerBanner(requests) {
+let _bannerTemplatesCache = null;
+let _bannerTemplatesPromise = null;
+async function getBannerTemplatesMap() {
+  if (_bannerTemplatesCache) return _bannerTemplatesCache;
+  if (_bannerTemplatesPromise) return _bannerTemplatesPromise;
+  _bannerTemplatesPromise = (async () => {
+    try {
+      const res = await fetch('/api/5k-verde/banner-templates', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      const data = await res.json().catch(() => ({}));
+      const map = new Map();
+      (Array.isArray(data?.templates) ? data.templates : []).forEach((t) => { if (t?.key) map.set(String(t.key), t); });
+      _bannerTemplatesCache = map;
+    } catch {
+      _bannerTemplatesCache = new Map();
+    }
+    return _bannerTemplatesCache;
+  })();
+  return _bannerTemplatesPromise;
+}
+async function getBannerTemplate(key) {
+  const map = await getBannerTemplatesMap();
+  return map.get(String(key)) || null;
+}
+function renderBannerText(template, vars) {
+  return String(template || '').replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (_m, k) => (vars[k] == null ? '' : String(vars[k]))).trim();
+}
+
+async function renderVolunteerRequestAnswerBanner(requests) {
   const existing = $('volunteer-request-answer-banner');
   if (existing) existing.remove();
   const main = document.querySelector('main#main') || document.querySelector('main');
   if (!main || !currentUser) return;
+  const tpl = await getBannerTemplate('home.volunteer_request_banner');
   const assignedDates = window.__vkVolunteerAssignedDates || new Set();
   const answered = (Array.isArray(requests) ? requests : []).filter((r) => r?.status === 'accepted' || r?.status === 'declined');
   const isAdminPage = Boolean(document.getElementById('field-tools') || location.pathname.replace(/\/+$/, '') === '/admin');
+  if (tpl && tpl.enabled === false) {
+    if (!isAdminPage) removeRequestStatusHubGroup('volunteer');
+    return;
+  }
   let dismissed = [];
   try { dismissed = JSON.parse(localStorage.getItem(VOLUNTEER_REQUEST_ANSWER_DISMISS_KEY) || '[]'); } catch { dismissed = []; }
   const dismissedSet = readDismissedNotices();
@@ -3252,11 +3297,13 @@ function renderVolunteerRequestAnswerBanner(requests) {
   bindVolunteerDismiss(body, () => { group.remove(); syncRequestStatusHub(); });
 }
 
-function renderClubVerifyAnswerBanner(requests) {
+async function renderClubVerifyAnswerBanner(requests) {
   const existing = $('club-verify-answer-banner');
   if (existing) existing.remove();
   const main = document.querySelector('main#main') || document.querySelector('main');
   if (!main || !currentUser || !document.getElementById('home-personal')) return;
+  const tpl = await getBannerTemplate('home.club_verification_banner');
+  if (tpl && tpl.enabled === false) { removeRequestStatusHubGroup('clubs'); return; }
   const statuses = ['pending', 'accepted', 'declined'];
   const visibleRequests = (Array.isArray(requests) ? requests : []).filter((r) => statuses.includes(String(r?.status || 'pending')));
   let dismissed = [];
@@ -3331,7 +3378,7 @@ async function initClubVerifyAnswerBanner() {
     });
     if (!res.ok) return;
     const data = await res.json().catch(() => ({}));
-    renderClubVerifyAnswerBanner(data.requests || []);
+    await renderClubVerifyAnswerBanner(data.requests || []);
   } catch { /* banner is optional */ }
 }
 
@@ -4238,7 +4285,7 @@ function showDialog({ title, message, confirmText = 'Aceptar', cancelText = 'Can
     };
     dialogResolver = (value) => {
       backdrop.hidden = true;
-      document.body.classList.remove('vk-dialog-open');
+      if (!document.querySelector('.vk-dialog-backdrop:not([hidden])')) document.body.classList.remove('vk-dialog-open');
       confirmBtn.removeEventListener('click', onConfirm);
       cancelBtn.removeEventListener('click', onCancel);
       backdrop.removeEventListener('click', onBackdrop);
@@ -4445,7 +4492,7 @@ function showAdminActionDialog({ title, bodyHtml = '', confirmText = 'Confirmar'
       dialog.querySelectorAll('[data-field]').forEach((el) => { values[el.getAttribute('data-field')] = (el.type === 'checkbox') ? !!el.checked : el.value; });
       backdrop.remove();
       document.removeEventListener('keydown', onKey);
-      if (!document.querySelector('.vk-dialog-backdrop')) document.body.classList.remove('vk-dialog-open');
+      if (!document.querySelector('.vk-dialog-backdrop:not([hidden])')) document.body.classList.remove('vk-dialog-open');
       if (previousFocus && previousFocus.isConnected && typeof previousFocus.focus === 'function') previousFocus.focus();
       resolve({ ok, values });
     };
@@ -4713,7 +4760,6 @@ async function loadAdminCourseSummary(force = false) {
       <div class="vk-admin-course-summary-item${volClass}">
         <span class="vk-admin-course-summary-label">Voluntarios asignados</span>
         <span class="vk-admin-course-summary-value">${volunteersAssigned}<small>${volunteersAssigned === 1 ? 'voluntario' : 'voluntarios'}</small></span>
-        <span class="vk-admin-course-summary-sub">Próxima quedada</span>
       </div>
       <div class="vk-admin-course-summary-item${goingClass}">
         <span class="vk-admin-course-summary-label">Participantes apuntados</span>
@@ -5066,6 +5112,31 @@ function renderEventStatusDatePicker(entries, selectedDate) {
   });
   const visible = (view === 'past' ? filtered.slice().reverse() : filtered).slice(0, 20);
   const showManual = !!(selectedDate && !entries.some(([d]) => d === selectedDate));
+  // Project future edition numbers for rows without a known edition.
+  const projectedEditionByDate = new Map();
+  {
+    const asc = [...entries].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    let lastEdition = 0;
+    let lastEditionDate = '';
+    for (const [d, info] of asc) {
+      const n = Number(info?.edition) || 0;
+      if (n > 0) { lastEdition = n; lastEditionDate = String(d); }
+    }
+    if (lastEdition > 0) {
+      let next = lastEdition + 1;
+      for (const [d, info] of asc) {
+        const n = Number(info?.edition) || 0;
+        if (n > 0) { next = n + 1; continue; }
+        if (String(d) <= lastEditionDate) continue;
+        projectedEditionByDate.set(String(d), next);
+        next += 1;
+      }
+    } else {
+      // No known editions at all: count from 1 over future/upcoming slots in order.
+      let next = 1;
+      for (const [d] of asc) { projectedEditionByDate.set(String(d), next); next += 1; }
+    }
+  }
   const statusOptions = (current) => `
       <option value="normal"${current === 'normal' ? ' selected' : ''}>Activado</option>
       <option value="warning"${current === 'warning' ? ' selected' : ''}>Aviso</option>
@@ -5076,9 +5147,10 @@ function renderEventStatusDatePicker(entries, selectedDate) {
     const completed = !!info.completed;
     const state = ['normal', 'warning', 'cancelled'].includes(info.status) ? info.status : 'normal';
     const edition = Number(info.edition) || null;
+    const projectedEdition = !edition ? (projectedEditionByDate.get(String(date)) || null) : null;
     return `<tr class="vk-event-status-row${completed ? ' is-done' : ''}" data-status-row="${esc(date)}" data-status-edition="${esc(edition || '')}" data-orig-state="${esc(state)}" data-orig-message="${esc(info.message || '')}">
       <td data-label="Fecha"><span class="vk-event-status-date">${esc(fmtDateWithWeekday(date))}</span></td>
-      <td data-label="Edición" class="vk-num">${edition ? `#${edition}` : '—'}</td>
+      <td data-label="Edición" class="vk-num">${edition ? `#${edition}` : (projectedEdition ? `<span class="vk-help" title="Edición prevista (aún no publicada)">#${projectedEdition}?</span>` : '—')}</td>
       <td data-label="Voluntarios" class="vk-num">${volCount}</td>
       <td data-label="Corredores" class="vk-num">${going}</td>
       <td data-label="Estado">
@@ -5093,7 +5165,7 @@ function renderEventStatusDatePicker(entries, selectedDate) {
     </tr>`;
   };
   host.innerHTML = `
-  <div class="vk-actions vk-u-24" style="margin-bottom:10px;">
+  <div class="vk-actions vk-u-24" style="margin-bottom:10px;border-top:0;">
     <div class="vk-segmented" role="tablist" aria-label="Quedadas">
       <button type="button" class="vk-segmented-btn ${view === 'future' ? 'is-active' : ''}" role="tab" aria-selected="${view === 'future' ? 'true' : 'false'}" data-status-view="future">Próximas</button>
       <button type="button" class="vk-segmented-btn ${view === 'past' ? 'is-active' : ''}" role="tab" aria-selected="${view === 'past' ? 'true' : 'false'}" data-status-view="past">Pasadas</button>
@@ -5313,31 +5385,93 @@ function communicationResultText(log) {
   return meta.error ? `Error: ${meta.error}` : '—';
 }
 
+async function openHistoryStatusEditDialog({ date, state, message, editionNumber }) {
+  const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) ? String(date) : '';
+  if (!safeDate) return;
+  const currentState = ['normal', 'warning', 'cancelled'].includes(String(state || '')) ? String(state) : 'normal';
+  const currentMsg = String(message || '');
+  const backdrop = document.createElement('div');
+  backdrop.className = 'vk-dialog-backdrop';
+  backdrop.innerHTML = `
+    <div class="vk-dialog" role="dialog" aria-modal="true" aria-labelledby="history-status-edit-title">
+      <div class="vk-dialog-head">
+        <div>
+          <p class="vk-eyebrow">Estado de quedada</p>
+          <h3 id="history-status-edit-title" class="vk-dialog-title">Editar estado</h3>
+          <p class="vk-help" style="margin:.25rem 0 0;">${esc(fmtDateWithWeekday(safeDate))}${editionNumber ? ` · Edición #${esc(editionNumber)}` : ''}</p>
+        </div>
+        <button type="button" class="vk-btn vk-btn--sm" data-history-edit-close>Cerrar</button>
+      </div>
+      <div class="vk-form vk-form--wide" style="margin-top:.75rem;">
+        <label>Estado
+          <select id="history-status-edit-state" class="vk-cell-input">
+            <option value="normal"${currentState === 'normal' ? ' selected' : ''}>Activado</option>
+            <option value="warning"${currentState === 'warning' ? ' selected' : ''}>Aviso</option>
+            <option value="cancelled"${currentState === 'cancelled' ? ' selected' : ''}>Cancelado</option>
+          </select>
+        </label>
+        <label>Mensaje
+          <input id="history-status-edit-message" class="vk-cell-input" type="text" maxlength="500" placeholder="Mensaje (opcional)" value="${esc(currentMsg)}">
+        </label>
+        <p id="history-status-edit-msg" class="vk-help" role="status"></p>
+        <div class="vk-actions">
+          <button type="button" class="vk-btn vk-btn-primary" id="history-status-edit-save">Guardar</button>
+          <button type="button" class="vk-btn" data-history-edit-close>Cancelar</button>
+        </div>
+      </div>
+    </div>`;
+  const close = () => {
+    backdrop.remove();
+    if (!document.querySelector('.vk-dialog-backdrop:not([hidden])')) document.body.classList.remove('vk-dialog-open');
+  };
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+  backdrop.querySelectorAll('[data-history-edit-close]').forEach((b) => b.addEventListener('click', close));
+  backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+  document.body.appendChild(backdrop);
+  document.body.classList.add('vk-dialog-open');
+  const stateEl = backdrop.querySelector('#history-status-edit-state');
+  const msgEl = backdrop.querySelector('#history-status-edit-message');
+  const statusMsg = backdrop.querySelector('#history-status-edit-msg');
+  stateEl?.focus();
+  backdrop.querySelector('#history-status-edit-save')?.addEventListener('click', async () => {
+    const nextState = String(stateEl?.value || 'normal');
+    const nextMessage = String(msgEl?.value || '').trim();
+    const saveBtn = backdrop.querySelector('#history-status-edit-save');
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Guardando…'; }
+    if (statusMsg) statusMsg.textContent = '';
+    try {
+      const csrf = await getCsrf();
+      const res = await fetch('/api/5k-verde/admin/event-status', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        body: JSON.stringify({ courseSlug: adminCourseSlug(), eventDate: safeDate, editionNumber: Number(editionNumber) || null, state: nextState, message: nextMessage, notify: false }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || 'No se pudo guardar.');
+      clearFetchJsonCache('/event-status');
+      close();
+      toast('Estado actualizado.');
+      await loadEventStatusChoices().catch(() => {});
+      void loadEventStatusHistory();
+      void loadAdminCourseSummary(true);
+      void loadAdminSimEvents();
+      void loadAdminNews();
+    } catch (err) {
+      if (statusMsg) statusMsg.textContent = err?.message || 'No se pudo guardar.';
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Guardar'; }
+    }
+  });
+}
+
 function bindCommunicationHistoryActions(host) {
   host.querySelectorAll('[data-history-edit]').forEach((btn) => btn.addEventListener('click', () => {
-    const dateInput = $('event-status-date');
-    const stateInput = $('event-status-state');
-    const messageInput = $('event-status-message');
-    const statusMsg = $('event-status-msg');
-    const date = btn.getAttribute('data-history-edit') || '';
-    if (dateInput) dateInput.value = date;
-    if (stateInput) stateInput.value = btn.getAttribute('data-history-state') || 'normal';
-    if (messageInput) messageInput.value = btn.getAttribute('data-history-message') || '';
-    _eventStatusEdition = Number(btn.getAttribute('data-history-edition')) || null;
-    const pick = $('event-status-pick');
-    if (pick) { const opt = Array.from(pick.options).find((o) => o.value === date); if (opt) pick.value = opt.value; }
-    if (statusMsg) statusMsg.textContent = `Datos cargados para la quedada ${date || ''}. Guarda para crear una nueva entrada en el historial.`;
-    if (renderEventStatusDatePicker._entries) renderEventStatusDatePicker(renderEventStatusDatePicker._entries, date);
-    const fechasForm = $('event-status-form');
-    if (fechasForm) fechasForm.hidden = false;
-    const fechasToggle = $('event-status-toggle');
-    if (fechasToggle) fechasToggle.textContent = 'Cerrar';
-    const picker = $('event-status-date-picker');
-    picker?.querySelectorAll('.vk-event-status-row.is-edit-target').forEach((r) => r.classList.remove('is-edit-target'));
-    const targetRow = picker?.querySelector(`[data-status-row="${CSS.escape(date)}"]`);
-    if (targetRow) targetRow.classList.add('is-edit-target');
-    picker?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    (targetRow?.querySelector(`[data-status-state="${CSS.escape(date)}"]`) || stateInput)?.focus({ preventScroll: true });
+    void openHistoryStatusEditDialog({
+      date: btn.getAttribute('data-history-edit') || '',
+      state: btn.getAttribute('data-history-state') || 'normal',
+      message: btn.getAttribute('data-history-message') || '',
+      editionNumber: Number(btn.getAttribute('data-history-edition')) || null,
+    });
   }));
   host.querySelectorAll('[data-history-delete]').forEach((btn) => btn.addEventListener('click', async () => {
     const id = btn.getAttribute('data-history-delete');
@@ -5783,7 +5917,20 @@ function updateFieldTools() {
   if (tools) tools.hidden = !(authed || sessionAdmin);
   const role = $('field-session-role');
   if (role) {
-    role.textContent = isAdmin ? (authed ? 'Admin' : 'Admin (sesión)') : isDirector ? 'Director' : (authed ? 'Voluntario' : '');
+    const label = isAdmin ? (authed ? 'Admin' : 'Admin (sesión)') : isDirector ? 'Director' : (authed ? 'Voluntario' : '');
+    const kind = isAdmin ? 'admin' : isDirector ? 'director' : (authed ? 'field' : '');
+    if (!kind) {
+      role.className = 'vk-help vk-session-role';
+      role.textContent = '';
+    } else {
+      const svg = kind === 'admin'
+        ? '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 6v6c0 5-3.5 7.5-8 10-4.5-2.5-8-5-8-10V6l8-4Z"/><path d="m9 12 2 2 4-5"/></svg>'
+        : kind === 'director'
+          ? '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 22V4"/><path d="M4 4h11l-2 4 2 4H4"/></svg>'
+          : '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg>';
+      role.className = `vk-role-badge vk-role-badge--${kind} vk-session-role`;
+      role.innerHTML = `${svg}<span>${esc(label)}</span>`;
+    }
   }
   const volEdit = $('vol-id-edit');
   if (volEdit) volEdit.hidden = Boolean(currentUser?.runnerId);
@@ -10234,6 +10381,12 @@ void checkClientUpdateSuggestion();
 
 // Avoid double loader on pages that ship their own #vk-page-loader overlay.
 if (document.getElementById('vk-page-loader')) { try { document.body.classList.add('vk-loaded'); } catch {} }
+// Defensive cleanup: a previous dialog may have left the scroll lock behind.
+try {
+  if (document.body.classList.contains('vk-dialog-open') && !document.querySelector('.vk-dialog-backdrop:not([hidden])')) {
+    document.body.classList.remove('vk-dialog-open');
+  }
+} catch {}
 
 function bindField() {
   // Never keep credentials in URL.
@@ -12281,8 +12434,27 @@ function bindField() {
     const msg = $('admin-template-msg');
     const listHost = $('admin-comm-actions-list');
     const editorDetails = $('admin-template-editor-details');
+    const editorClose = $('admin-template-editor-close');
+    const openTemplateEditor = () => {
+      if (!editorDetails) return;
+      editorDetails.hidden = false;
+      document.body.classList.add('vk-dialog-open');
+      editorDetails.querySelector('select,button,input,textarea')?.focus?.();
+    };
+    const closeTemplateEditor = () => {
+      if (!editorDetails) return;
+      editorDetails.hidden = true;
+      if (!document.querySelector('.vk-dialog-backdrop:not([hidden])')) document.body.classList.remove('vk-dialog-open');
+    };
+    editorClose?.addEventListener('click', closeTemplateEditor);
+    editorDetails?.addEventListener('click', (e) => { if (e.target === editorDetails) closeTemplateEditor(); });
+    editorDetails?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeTemplateEditor(); } });
     if (!sel || !saveBtn) return;
     let templates = [];
+    let commActionsChannel = 'all'; // all|banner|push|email
+    let commActionsGroupBy = 'function'; // function|channel|none
+    let commActionsQuery = '';
+    const commActionsCollapsed = new Set();
     const byKey = () => new Map(templates.map((t) => [t.key, t]));
     const current = () => byKey().get(String(sel.value || '')) || null;
     const SAMPLE_VARS = { runnerId:'A1234', displayName:'Ana Pérez', dateLabel:'31/12/2026', editionNumber:'12', eventUrl:'https://example.org/events/12', resultsUrl:'https://example.org/results/2026-12-31/', statusLabel:'Aviso', statusMessage:'Cambio de hora.', infoUrl:'https://example.org/volunteer', locationName:'Parque de la Vuelta Verde (Playa Park)', roles:'Cronometraje', contactEmail:'info@example.org', verifyUrl:'https://example.org/verify-email?token=...', profileUrl:'https://example.org/parkrunner/A1234/', milestone:'10', title:'Título de ejemplo', body:'Texto de ejemplo.', days:'21', assignedCount:'1', neededCount:'3', message:'Cambio de hora a las 9:30.' };
@@ -12336,29 +12508,157 @@ function bindField() {
     const renderActionsList = () => {
       if (!listHost) return;
       if (!templates.length) { listHost.innerHTML = '<p class="vk-help">No hay acciones configurables.</p>'; return; }
+      const channelLabel = (ch) => ch === 'email' ? 'Email' : (ch === 'banner' ? 'Banner' : 'Push');
+      const channelIcon = (ch) => {
+        if (ch === 'email') return '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.8;vertical-align:-2px;margin-right:4px;"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>';
+        if (ch === 'banner') return '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.8;vertical-align:-2px;margin-right:4px;"><path d="M4 4v16"/><path d="M4 4h11l-2 4 2 4H4"/></svg>';
+        return '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.8;vertical-align:-2px;margin-right:4px;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 7-3 7h18s-3 0-3-7"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
+      };
+      const channelBadgeClass = (ch) => {
+        if (ch === 'email') return 'vk-comm-channel-badge vk-comm-channel-badge--email';
+        if (ch === 'banner') return 'vk-comm-channel-badge vk-comm-channel-badge--banner';
+        return 'vk-comm-channel-badge vk-comm-channel-badge--push';
+      };
       const baseKey = (k) => String(k || '').replace(/_(push|email)$/,'');
-      const groups = [];
-      const seen = new Set();
-      for (const t of templates) {
-        const b = baseKey(t.key);
-        if (seen.has(b)) continue;
-        seen.add(b);
-        groups.push({ base: b, items: templates.filter((x) => baseKey(x.key) === b) });
+      const q = String(commActionsQuery || '').trim().toLowerCase();
+      const filtered = templates.filter((t) => {
+        if (commActionsChannel !== 'all' && String(t.channel) !== commActionsChannel) return false;
+        if (!q) return true;
+        const hay = [t.name, t.key, t.trigger, t.description, t.audience, t.channel].join(' ').toLowerCase();
+        return hay.includes(q);
+      });
+      let groups = [];
+      if (commActionsGroupBy === 'channel') {
+        const order = ['banner', 'push', 'email'];
+        for (const ch of order) {
+          const items = filtered.filter((t) => String(t.channel) === ch);
+          if (items.length) groups.push({ id: `ch:${ch}`, label: channelLabel(ch), channel: ch, items });
+        }
+      } else if (commActionsGroupBy === 'function') {
+        const seen = new Set();
+        for (const t of filtered) {
+          const b = baseKey(t.key);
+          if (seen.has(b)) continue;
+          seen.add(b);
+          const items = filtered.filter((x) => baseKey(x.key) === b);
+          groups.push({ id: `fn:${b}`, label: items[0]?.name?.replace(/ \(push\)$| \(email\)$/,'') || b, channel: items[0]?.channel || '', items });
+        }
+      } else {
+        groups = filtered.length ? [{ id: 'all', label: '', channel: '', items: filtered }] : [];
       }
-      listHost.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Acción</th><th>Canal</th><th>Audiencia</th><th>Estado</th><th></th></tr></thead><tbody>${groups.map((g) => g.items.map((t, idx) => `
-        <tr>
-          <td data-label="Acción"><div><strong>${esc(t.name || t.key)}</strong>${g.items.length > 1 ? ` <span class="vk-help">(${idx === 0 ? 'grupo' : 'vinculada'})</span>` : ''}</div><div class="vk-help vk-u-0">${esc(t.trigger || t.description || '')}</div></td>
-          <td data-label="Canal"><span class="vk-badge">${esc(t.channel === 'email' ? 'Email' : (t.channel === 'banner' ? 'Banner' : 'Push'))}</span></td>
-          <td data-label="Audiencia">${esc(t.audience || '—')}</td>
-          <td data-label="Estado"><label class="vk-check vk-u-0"><input type="checkbox" data-template-enabled="${esc(t.key)}" ${t.enabled === false ? '' : 'checked'}> ${t.enabled === false ? 'Desactivada' : 'Activa'}</label></td>
-          <td data-label=""><div class="vk-actions vk-u-21"><button class="vk-btn vk-btn--sm" type="button" data-template-edit="${esc(t.key)}">Editar plantilla</button></div></td>
-        </tr>`).join('')).join('')}</tbody></table></div>`;
+      const activeCount = filtered.filter(t=>t.enabled!==false).length;
+      const iconSearch = '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+      const iconFilter = '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;"><path d="M4 5h16"/><path d="M7 12h10"/><path d="M10 19h4"/></svg>';
+      const iconGroup = '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
+      const iconExpand = '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;"><path d="m7 9 5-5 5 5"/><path d="m7 15 5 5 5-5"/></svg>';
+      const iconCollapse = '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;"><path d="m7 4 5 5 5-5"/><path d="m7 20 5-5 5 5"/></svg>';
+      const controls = `
+        <div class="vk-admin-list-filters vk-comm-actions-toolbar vk-u-0">
+          <label class="vk-comm-actions-search">
+            <span class="vk-comm-actions-label">${iconSearch}<span>Buscar</span></span>
+            <input id="comm-actions-search" type="search" placeholder="Acción, trigger o audiencia…" value="${esc(commActionsQuery)}" autocomplete="off">
+          </label>
+          <div class="vk-comm-actions-toolbar-row">
+            <label class="vk-comm-actions-filter">
+              <span class="vk-comm-actions-label">${iconFilter}<span>Canal</span></span>
+              <select id="comm-actions-channel-filter">
+                <option value="all"${commActionsChannel === 'all' ? ' selected' : ''}>Todos</option>
+                <option value="banner"${commActionsChannel === 'banner' ? ' selected' : ''}>Banner</option>
+                <option value="push"${commActionsChannel === 'push' ? ' selected' : ''}>Push</option>
+                <option value="email"${commActionsChannel === 'email' ? ' selected' : ''}>Email</option>
+              </select>
+            </label>
+            <label class="vk-comm-actions-filter">
+              <span class="vk-comm-actions-label">${iconGroup}<span>Agrupar</span></span>
+              <select id="comm-actions-groupby">
+                <option value="function"${commActionsGroupBy === 'function' ? ' selected' : ''}>Por función (vinculadas)</option>
+                <option value="channel"${commActionsGroupBy === 'channel' ? ' selected' : ''}>Por canal</option>
+                <option value="none"${commActionsGroupBy === 'none' ? ' selected' : ''}>Sin agrupar</option>
+              </select>
+            </label>
+            <div class="vk-comm-actions-toolbar-meta">
+              <span class="vk-badge vk-comm-actions-count" title="Acciones activas / total">${activeCount}/${filtered.length} activas</span>
+              ${commActionsGroupBy !== 'none' ? `<div class="vk-actions vk-u-21" style="gap:.35rem;">
+                <button type="button" class="vk-btn vk-btn--sm vk-comm-actions-mini-btn" id="comm-actions-expand-all">${iconExpand}<span>Expandir</span></button>
+                <button type="button" class="vk-btn vk-btn--sm vk-comm-actions-mini-btn" id="comm-actions-collapse-all">${iconCollapse}<span>Colapsar</span></button>
+              </div>` : ''}
+            </div>
+          </div>
+        </div>`;
+      const rows = groups.map((g) => {
+        const collapsible = commActionsGroupBy !== 'none' && g.items.length > 0 && (commActionsGroupBy === 'channel' || g.items.length > 1 || groups.length > 1);
+        const collapsed = !q && collapsible && commActionsCollapsed.has(g.id);
+        const chevron = collapsed
+          ? '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;"><path d="m9 6 6 6-6 6"/></svg>'
+          : '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;"><path d="m6 9 6 6 6-6"/></svg>';
+        const groupChannels = [...new Set(g.items.map((x) => String(x.channel || '')))].filter(Boolean);
+        const groupIcon = groupChannels.length === 1
+          ? channelIcon(groupChannels[0])
+          : '<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.8;vertical-align:-2px;margin-right:4px;"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>';
+        const groupBadgeClass = groupChannels.length === 1 ? channelBadgeClass(groupChannels[0]) : 'vk-comm-channel-badge vk-comm-channel-badge--mixed';
+        const activeCount = g.items.filter((x) => x.enabled !== false).length;
+        const groupHeader = collapsible
+          ? `<tr class="vk-history-day-row vk-comm-group-row" data-comm-group-toggle="${esc(g.id)}" style="cursor:pointer;">
+              <td colspan="4">
+                <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;padding:.15rem 0;">
+                  <span aria-hidden="true" class="vk-comm-group-meta" style="display:inline-flex;align-items:center;">${chevron}</span>
+                  <span class="vk-badge ${groupBadgeClass}">${groupIcon}${esc(g.label || (groupChannels.length === 1 ? channelLabel(groupChannels[0]) : 'Acciones'))}</span>
+                  <span class="vk-help vk-u-0">${g.items.length} acción(es) · ${activeCount} activa(s)</span>
+                  ${groupChannels.length > 1 ? `<span class="vk-help vk-u-0">(${groupChannels.map(channelLabel).join(' + ')})</span>` : ''}
+                  <span class="vk-help vk-u-0 vk-comm-group-meta" style="margin-left:auto;">${collapsed ? 'Mostrar' : 'Ocultar'}</span>
+                </div>
+              </td>
+            </tr>`
+          : '';
+        if (collapsed) return groupHeader;
+        return groupHeader + g.items.map((t, idx) => {
+          const b = baseKey(t.key);
+          const groupSize = (commActionsGroupBy === 'function') ? templates.filter((x) => baseKey(x.key) === b).length : 0;
+          const linked = (commActionsGroupBy === 'function' && groupSize > 1);
+          const isOn = t.enabled !== false;
+          return `
+        <tr class="${isOn ? '' : 'vk-comm-row--off'}">
+          <td data-label="Acción"><div style="display:flex;align-items:flex-start;gap:.55rem;"><span class="vk-badge ${channelBadgeClass(t.channel)}" style="padding:.32rem .38rem;line-height:0;flex:0 0 auto;" aria-hidden="true" title="${esc(channelLabel(t.channel))}">${channelIcon(t.channel).replace('margin-right:4px;','margin-right:0;')}</span><div style="min-width:0;"><div style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;"><strong>${esc(t.name || t.key)}</strong><span class="vk-badge ${channelBadgeClass(t.channel)}" style="font-size:.72rem;padding:.1rem .4rem;">${esc(channelLabel(t.channel))}</span>${linked ? '<span class="vk-help vk-u-0">vinculada</span>' : ''}</div><div class="vk-help vk-u-0" style="margin-top:.15rem;">${esc(t.trigger || t.description || '')}</div></div></div></td>
+          <td data-label="Audiencia" class="vk-comm-audience">${esc(t.audience || '—')}</td>
+          <td data-label="Estado"><label class="vk-check vk-u-0" style="gap:.45rem;white-space:nowrap;"><input type="checkbox" data-template-enabled="${esc(t.key)}" ${isOn ? 'checked' : ''}> <span style="display:inline-flex;align-items:center;gap:.35rem;"><span aria-hidden="true" style="width:8px;height:8px;border-radius:999px;background:${isOn ? '#2f855a' : '#b7b7b7'};display:inline-block;"></span>${isOn ? 'Activa' : 'Desactivada'}</span></label></td>
+          <td data-label=""><div class="vk-actions vk-u-21" style="justify-content:flex-end;"><button class="vk-btn vk-btn--sm" type="button" data-template-edit="${esc(t.key)}">Editar</button></div></td>
+        </tr>`;
+        }).join('');
+      }).join('');
+      listHost.innerHTML = `${controls}<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack" data-no-sort><thead><tr><th>Acción</th><th>Audiencia</th><th>Estado</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="vk-help">No hay acciones para este filtro.</td></tr>'}</tbody></table></div>`;
+      listHost.querySelector('#comm-actions-channel-filter')?.addEventListener('change', (e) => { commActionsChannel = String(e.target.value || 'all'); renderActionsList(); });
+      listHost.querySelector('#comm-actions-groupby')?.addEventListener('change', (e) => { commActionsGroupBy = String(e.target.value || 'function'); renderActionsList(); });
+      listHost.querySelector('#comm-actions-expand-all')?.addEventListener('click', () => { commActionsCollapsed.clear(); renderActionsList(); });
+      listHost.querySelector('#comm-actions-collapse-all')?.addEventListener('click', () => {
+        // compute group ids same as render
+        const baseKey = (k) => String(k || '').replace(/_(push|email)$/,'');
+        const q = String(commActionsQuery || '').trim().toLowerCase();
+        const filteredNow = templates.filter((t) => {
+          if (commActionsChannel !== 'all' && String(t.channel) !== commActionsChannel) return false;
+          if (!q) return true;
+          return [t.name,t.key,t.trigger,t.description,t.audience,t.channel].join(' ').toLowerCase().includes(q);
+        });
+        if (commActionsGroupBy === 'channel') {
+          ['banner','push','email'].forEach((ch) => { if (filteredNow.some(t=>String(t.channel)===ch)) commActionsCollapsed.add(`ch:${ch}`); });
+        } else if (commActionsGroupBy === 'function') {
+          const seen = new Set();
+          for (const t of filteredNow) { const b = baseKey(t.key); if (seen.has(b)) continue; seen.add(b); const items = filteredNow.filter(x=>baseKey(x.key)===b); if (items.length>1 || true) commActionsCollapsed.add(`fn:${b}`); }
+        }
+        renderActionsList();
+      });
+      const searchEl = listHost.querySelector('#comm-actions-search');
+      searchEl?.addEventListener('input', (e) => { commActionsQuery = String(e.target.value || ''); renderActionsList(); const next = listHost.querySelector('#comm-actions-search'); if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); } });
+      listHost.querySelectorAll('[data-comm-group-toggle]').forEach((row) => row.addEventListener('click', () => {
+        const id = row.getAttribute('data-comm-group-toggle') || '';
+        if (!id) return;
+        if (commActionsCollapsed.has(id)) commActionsCollapsed.delete(id); else commActionsCollapsed.add(id);
+        renderActionsList();
+      }));
       listHost.querySelectorAll('[data-template-edit]').forEach((btn) => btn.addEventListener('click', () => {
         const key = btn.getAttribute('data-template-edit') || '';
         if (!key) return;
         sel.value = key; sync();
-        if (editorDetails) editorDetails.open = true;
-        editorDetails?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        openTemplateEditor();
       }));
       listHost.querySelectorAll('[data-template-enabled]').forEach((input) => input.addEventListener('change', async () => {
         const key = input.getAttribute('data-template-enabled') || '';
@@ -15134,7 +15434,7 @@ async function loadHomeVolunteerCard() {
     window.__vkVolunteerAssignedDates = new Set(assignedDates);
     window.__vkVolunteerAssignedRoles = new Map(assigned.map((a) => [a.date, String(a.role || '').trim()]));
     window.__vkVolunteerPendingDates = pending;
-    try { renderVolunteerRequestAnswerBanner(reqData?.requests || []); } catch {}
+    try { await renderVolunteerRequestAnswerBanner(reqData?.requests || []); } catch {}
     if (host && !_homeVolBound) {
       _homeVolBound = true;
       host.addEventListener('click', (e) => {
@@ -16187,10 +16487,11 @@ async function setUserAccessById(runnerId, role, grant, opts = {}) {
   const rid = String(runnerId || '').trim();
   if (!rid) { if (msg) msg.textContent = 'Indica el ID de corredor.'; return false; }
   if (!/^[A-Za-z]{1,4}\d{3,}$/i.test(rid)) { if (msg) msg.textContent = 'ID de corredor no válido.'; return false; }
+  const isAdminRole = role === 'admin';
   const isRaceDirector = role === 'race_director';
-  const endpoint = isRaceDirector ? 'race-director-access' : 'volunteer-access';
-  const body = isRaceDirector ? { isRaceDirector: !!grant } : { isVolunteer: !!grant };
-  const roleLabel = isRaceDirector ? 'director de carrera' : 'voluntario de registro';
+  const endpoint = isAdminRole ? 'admin-access' : (isRaceDirector ? 'race-director-access' : 'volunteer-access');
+  const body = isAdminRole ? { isAdmin: !!grant } : (isRaceDirector ? { isRaceDirector: !!grant } : { isVolunteer: !!grant });
+  const roleLabel = isAdminRole ? 'admin' : (isRaceDirector ? 'director de carrera' : 'voluntario de registro');
   if (!grant && !opts.skipConfirm) {
     const ok = await showDialog({
       title: 'Quitar acceso',
@@ -16224,6 +16525,20 @@ async function setUserAccessById(runnerId, role, grant, opts = {}) {
 async function renderAdminAccessList(volunteers) {
   const host = $('admin-access-list');
   if (!host) return;
+  const roleBadgeFor = (role) => {
+    if (role === 'admin') return { cls:'vk-role-badge vk-role-badge--admin', label:'Admin', svg:'<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6c0 5 3.8 7.7 9 10 5.2-2.3 9-5 9-10V6l-9-4Z"/><path d="m9 12 2 2 4-5"/></svg>' };
+    if (role === 'race_director') return { cls:'vk-role-badge vk-role-badge--director', label:'Director', svg:'<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 22V4"/><path d="M4 4h11l-2 4 2 4H4"/></svg>' };
+    if (role === 'volunteer') return { cls:'vk-role-badge vk-role-badge--field', label:'Campo', svg:'<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg>' };
+    return { cls:'vk-role-badge', label:'Sin acceso', svg:'<svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>' };
+  };
+  const paintAccessBadge = (rid, role) => {
+    const badge = host.querySelector(`[data-access-role-badge="${CSS.escape(rid)}"]`);
+    if (!badge) return;
+    const r = roleBadgeFor(role);
+    badge.className = r.cls;
+    badge.title = r.label;
+    badge.innerHTML = r.svg;
+  };
   const list = Array.isArray(volunteers) ? volunteers : (adminVolunteers || []);
   const withId = list.filter((v) => String(v.runnerId || '').trim());
   if (!withId.length) {
@@ -16238,11 +16553,15 @@ async function renderAdminAccessList(volunteers) {
     return `<tr class="vk-vol-row" data-access-row="${esc(rid)}">
       <td data-label="Usuario"><span class="vk-inline-id"><a href="${esc(profileHref)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a> <span class="vk-help">(${esc(rid)})</span></span></td>
       <td data-label="Rol">
-        <select class="vk-cell-input" data-access-role="${esc(rid)}" data-access-original="">
-          <option value="volunteer">Equipo de campo</option>
-          <option value="race_director">Director de carrera</option>
-          <option value="none">Quitar accesos</option>
-        </select>
+        <div class="vk-access-role-wrap">
+          <span class="vk-role-badge vk-role-badge--field" data-access-role-badge="${esc(rid)}" aria-hidden="true" title="Equipo de campo"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg></span>
+          <select class="vk-cell-input" data-access-role="${esc(rid)}" data-access-original="">
+            <option value="volunteer">Equipo de campo</option>
+            <option value="race_director">Director de carrera</option>
+            <option value="admin">Admin</option>
+            <option value="none">Quitar accesos</option>
+          </select>
+        </div>
       </td>
     </tr>`;
   }).join('');
@@ -16257,6 +16576,7 @@ async function renderAdminAccessList(volunteers) {
       <select class="vk-cell-input" id="access-manual-role">
         <option value="volunteer">Equipo de campo</option>
         <option value="race_director">Director de carrera</option>
+        <option value="admin">Admin</option>
       </select>
       <button class="vk-btn vk-btn-primary vk-btn--sm" type="button" id="access-manual-grant">Dar acceso</button>
     </div></td>
@@ -16277,7 +16597,8 @@ async function renderAdminAccessList(volunteers) {
       const res = await fetchUserAccess(rid);
       if (!res.ok) {
         if (statusEl) statusEl.textContent = res.error === 'NOT_FOUND' || res.status === 404 ? 'Usuario no encontrado' : 'Sin datos';
-        if (roleEl) { roleEl.value = 'none'; roleEl.dataset.accessOriginal = 'none'; roleEl.dataset.hasVolunteer = ''; roleEl.dataset.hasDirector = ''; }
+        if (roleEl) { roleEl.value = 'none'; roleEl.dataset.accessOriginal = 'none'; roleEl.dataset.hasVolunteer = ''; roleEl.dataset.hasDirector = ''; roleEl.dataset.hasAdmin = ''; }
+        paintAccessBadge(rid, 'none');
         syncAccessDirty();
         return;
       }
@@ -16285,12 +16606,14 @@ async function renderAdminAccessList(volunteers) {
       const labels = [];
       if (u.isVolunteer) labels.push('Equipo de campo');
       if (u.isRaceDirector) labels.push('Director de carrera');
+      if (u.isAdmin) labels.push('Admin');
       if (statusEl) {
         statusEl.textContent = labels.length ? labels.join(' · ') : 'Sin acceso';
         statusEl.className = labels.length ? 'vk-badge vk-status--normal' : 'vk-help';
       }
-      const current = u.isRaceDirector ? 'race_director' : (u.isVolunteer ? 'volunteer' : 'none');
-      if (roleEl) { roleEl.value = current; roleEl.dataset.accessOriginal = current; roleEl.dataset.hasVolunteer = u.isVolunteer ? '1' : ''; roleEl.dataset.hasDirector = u.isRaceDirector ? '1' : ''; }
+      const current = u.isAdmin ? 'admin' : (u.isRaceDirector ? 'race_director' : (u.isVolunteer ? 'volunteer' : 'none'));
+      if (roleEl) { roleEl.value = current; roleEl.dataset.accessOriginal = current; roleEl.dataset.hasVolunteer = u.isVolunteer ? '1' : ''; roleEl.dataset.hasDirector = u.isRaceDirector ? '1' : ''; roleEl.dataset.hasAdmin = u.isAdmin ? '1' : ''; }
+      paintAccessBadge(rid, current);
       syncAccessDirty();
     })();
   }
@@ -16310,7 +16633,11 @@ async function renderAdminAccessList(volunteers) {
     if (msg) msg.textContent = changed.length ? `${changed.length} cambio${changed.length === 1 ? '' : 's'} sin guardar.` : '';
   };
   host.querySelectorAll('[data-access-role][data-access-original]').forEach((el) => {
-    el.addEventListener('change', syncAccessDirty);
+    el.addEventListener('change', () => {
+      const rid = String(el.getAttribute('data-access-role') || '').trim().toUpperCase();
+      if (rid) paintAccessBadge(rid, String(el.value || 'none'));
+      syncAccessDirty();
+    });
   });
   syncAccessDirty();
 
@@ -16318,11 +16645,13 @@ async function renderAdminAccessList(volunteers) {
     host.querySelectorAll('[data-access-role][data-access-original]').forEach((el) => {
       if (el.dataset.accessOriginal === '') return;
       el.value = el.dataset.accessOriginal || 'none';
+      const rid = String(el.getAttribute('data-access-role') || '').trim().toUpperCase();
+      if (rid) paintAccessBadge(rid, String(el.value || 'none'));
     });
     syncAccessDirty();
   });
 
-  const roleLabel = (v) => v === 'race_director' ? 'Director de carrera' : (v === 'volunteer' ? 'Equipo de campo' : 'Sin acceso');
+  const roleLabel = (v) => v === 'admin' ? 'Admin' : (v === 'race_director' ? 'Director de carrera' : (v === 'volunteer' ? 'Equipo de campo' : 'Sin acceso'));
 
   host.querySelector('#access-bulk-save')?.addEventListener('click', async () => {
     const btn = host.querySelector('#access-bulk-save');
@@ -16352,18 +16681,21 @@ async function renderAdminAccessList(volunteers) {
       const role = String(roleEl.value || 'none');
       const original = String(roleEl.dataset.accessOriginal || 'none');
       let ok = true;
+      const hasVolunteer = roleEl.dataset.hasVolunteer === '1' || original === 'volunteer';
+      const hasDirector = roleEl.dataset.hasDirector === '1' || original === 'race_director';
+      const hasAdmin = roleEl.dataset.hasAdmin === '1' || original === 'admin';
       if (role === 'none') {
-        const hadVolunteer = roleEl.dataset.hasVolunteer === '1' || original === 'volunteer';
-        const hadDirector = roleEl.dataset.hasDirector === '1' || original === 'race_director';
-        if (hadVolunteer) ok = await setUserAccessById(rid, 'volunteer', false, { skipConfirm: true }) && ok;
-        if (hadDirector) ok = await setUserAccessById(rid, 'race_director', false, { skipConfirm: true }) && ok;
-        if (!hadVolunteer && !hadDirector) ok = await setUserAccessById(rid, original === 'race_director' ? 'race_director' : 'volunteer', false, { skipConfirm: true });
+        if (hasVolunteer) ok = await setUserAccessById(rid, 'volunteer', false, { skipConfirm: true }) && ok;
+        if (hasDirector) ok = await setUserAccessById(rid, 'race_director', false, { skipConfirm: true }) && ok;
+        if (hasAdmin) ok = await setUserAccessById(rid, 'admin', false, { skipConfirm: true }) && ok;
+        if (!hasVolunteer && !hasDirector && !hasAdmin) ok = await setUserAccessById(rid, original === 'race_director' ? 'race_director' : (original === 'admin' ? 'admin' : 'volunteer'), false, { skipConfirm: true });
       } else {
         ok = await setUserAccessById(rid, role, true, { skipConfirm: true });
-        const other = role === 'race_director' ? 'volunteer' : 'race_director';
-        const hadOther = (other === 'volunteer' && roleEl.dataset.hasVolunteer === '1') || (other === 'race_director' && roleEl.dataset.hasDirector === '1');
-        if (ok && hadOther && original !== role) {
-          await setUserAccessById(rid, other, false, { skipConfirm: true });
+        // UI is single-role; revoke other roles that were previously set.
+        const others = ['volunteer', 'race_director', 'admin'].filter((r) => r !== role);
+        for (const other of others) {
+          const hadOther = (other === 'volunteer' && hasVolunteer) || (other === 'race_director' && hasDirector) || (other === 'admin' && hasAdmin);
+          if (ok && hadOther && original !== role) ok = await setUserAccessById(rid, other, false, { skipConfirm: true }) && ok;
         }
       }
       if (!ok) { okAll = false; break; }
@@ -16517,11 +16849,16 @@ async function loadAdminVolunteers({ refetch = true } = {}) {
         : esc(label);
       const mailto = email ? `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('5K La Vuelta Verde · Voluntariado')}` : '';
       const metaHtml = (id && publicName) ? ` <span class="vk-help">(${esc(id)})</span>` : '';
+      const accessBadge = v.isAdmin
+        ? ' <span class="vk-role-badge vk-role-badge--admin" title="Administrador"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 6v6c0 5-3.5 7.5-8 10-4.5-2.5-8-5-8-10V6l8-4Z"/><path d="m9 12 2 2 4-5"/></svg><span>Admin</span></span>'
+        : (v.isRaceDirector
+          ? ' <span class="vk-role-badge vk-role-badge--director" title="Director de carrera"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 22V4"/><path d="M4 4h11l-2 4 2 4H4"/></svg><span>Director</span></span>'
+          : '');
       const role = condenseRoles(v.defaultRole || 'Voluntario');
       const assignKey = String(v.runnerId || v.name || v.publicName || '').trim().toLowerCase();
       const assignCount = assignCountByKey.get(assignKey) || 0;
       return `<tr class="vk-vol-row" data-volunteer-row="${esc(v.id)}">
-      <td data-label="Voluntario"><span class="vk-inline-id">${nameHtml}${metaHtml}</span></td>
+      <td data-label="Voluntario"><span class="vk-inline-id">${nameHtml}${metaHtml}${accessBadge}</span></td>
       <td data-label="Rol"><span class="vk-role-compact" title="${esc(role.full)}">${esc(role.text)}</span></td>
       <td data-label="Asignadas" data-sort-value="${esc(assignCount)}" class="vk-vol-cell-count"><span class="vk-vol-count-pill">${assignCount}</span></td>
       <td data-label="Acciones" class="vk-vol-cell-actions">
@@ -17982,8 +18319,8 @@ async function showErrorDialog(err) {
     const close = () => {
       if (keyHandler) document.removeEventListener('keydown', keyHandler);
       backdrop.hidden = true;
-      document.body.classList.remove('vk-dialog-open');
       try { backdrop.remove(); } catch {}
+      if (!document.querySelector('.vk-dialog-backdrop:not([hidden])')) document.body.classList.remove('vk-dialog-open');
       try { if (previousFocus && typeof previousFocus.focus === 'function') previousFocus.focus(); } catch {}
       _errorDialogOpen = false;
     };

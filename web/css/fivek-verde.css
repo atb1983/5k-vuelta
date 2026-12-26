@@ -1274,6 +1274,17 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 .vk-milestone-text { fill: #fff; font-size: 12px; font-weight: 800; font-family: var(--font, system-ui, sans-serif); letter-spacing: -.02em; }
 /* Canonical milestone colors (same in light/dark) */
 .vk-badge--admin { margin-left: .25rem; padding: .05rem .4rem; border-radius: 6px; background: var(--green-900); color: #fff; font-size: .6rem; letter-spacing: .06em; }
+.vk-role-badge{display:inline-flex;align-items:center;gap:.35rem;padding:.18rem .55rem;border-radius:999px;font-size:.78rem;font-weight:700;border:1px solid transparent;white-space:nowrap;vertical-align:middle}
+.vk-role-badge .vk-icon{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.8;flex:0 0 auto}
+.vk-role-badge--admin{color:#8a5a00;background:#fff7db;border-color:#ecd48a}
+.vk-role-badge--director{color:#1f5fa8;background:#edf5ff;border-color:#bfd8f7}
+.vk-role-badge--field{color:#1f7a45;background:#effaf3;border-color:#bfe3ca}
+:root[data-theme="dark"] .vk-role-badge--admin{color:#f0d37a;background:#2a2414;border-color:#6b5a24}
+:root[data-theme="dark"] .vk-role-badge--director{color:#9bc2f2;background:#162233;border-color:#36597f}
+:root[data-theme="dark"] .vk-role-badge--field{color:#8fd3ad;background:#16261d;border-color:#2f5a3f}
+.vk-access-role-wrap{display:inline-flex;align-items:center;gap:.45rem;min-width:0}
+.vk-access-role-wrap .vk-role-badge{flex:0 0 auto}
+.vk-access-role-wrap select{flex:1 1 auto;min-width:0}
 :root[data-theme="dark"] .vk-badge--admin { background: var(--brand); color: var(--on-brand); border-color: transparent; }
 .vk-sim-scan { border-style: dashed; }
 .vk-badge--milestone.vk-milestone--10  { color: #64748B; }
@@ -1374,7 +1385,13 @@ input.is-invalid, select.is-invalid, textarea.is-invalid {
 .vk-session-title { margin: 0; font-size: 1.1rem; line-height: 1.2; font-weight: 800; color: var(--ink); }
 .vk-session-meta { display: flex; flex-wrap: wrap; gap: .15rem .75rem; align-items: center; }
 .vk-session-meta .vk-help { margin: 0; }
-.vk-session-role { font-weight: 700; color: var(--green-900); }
+.vk-session-role { font-weight: 700; color: var(--green-900); margin: 0; display: inline-flex; align-items: center; gap: .35rem; }
+.vk-session-role.vk-role-badge--admin { color:#8a5a00; }
+.vk-session-role.vk-role-badge--director { color:#1f5fa8; }
+.vk-session-role.vk-role-badge--field { color:#1f7a45; }
+:root[data-theme="dark"] .vk-session-role.vk-role-badge--admin { color:#f0d37a; }
+:root[data-theme="dark"] .vk-session-role.vk-role-badge--director { color:#9bc2f2; }
+:root[data-theme="dark"] .vk-session-role.vk-role-badge--field { color:#8fd3ad; }
 .vk-kicker {
   margin: 0 0 0.25rem;
   font-size: 0.76rem;
@@ -1871,6 +1888,8 @@ th.is-sorted .vk-sort-btn[data-dir="asc"]::after { -webkit-mask-image: url("data
 .vk-dialog-backdrop[data-danger="1"] .vk-dialog h2 { color: var(--danger); }
 body.vk-dialog-open { overflow: hidden; }
 .vk-dialog--wide { max-width: 760px; width: min(760px, calc(100vw - 2rem)); }
+.vk-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;margin-bottom:.25rem;}
+.vk-dialog-title{margin:0;font-size:1.15rem;line-height:1.2;}
 .vk-dialog-field { margin: .75rem 0; }
 .vk-dialog-field label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: .35rem; }
 .vk-dialog-field input, .vk-dialog-field textarea { width: 100%; box-sizing: border-box; }
@@ -4087,6 +4106,34 @@ tr.is-warning td { background: rgba(255, 247, 230, 0.7); }
   line-height: 1;
 }
 .vk-comm-panel { margin-top: .85rem; }
+.vk-comm-group-row > td { background:#f7faf7; border-bottom:1px solid #dbe7db; }
+.vk-comm-group-meta { color:#5b6a60; }
+.vk-comm-audience { color:#5b6a60; }
+.vk-comm-channel-badge { display:inline-flex; align-items:center; gap:.25rem; }
+.vk-comm-channel-badge--email { background:#effaf3; border-color:#bfe3ca; color:#1f7a45; }
+.vk-comm-channel-badge--push { background:#edf5ff; border-color:#bfd8f7; color:#1f5fa8; }
+.vk-comm-channel-badge--banner { background:#fff7db; border-color:#ecd48a; color:#8a5a00; }
+.vk-comm-channel-badge--mixed { background:#f6f8f6; border-color:#d8e2d8; color:#4b5d50; }
+.vk-comm-row--off { opacity:.72; }
+:root[data-theme="dark"] .vk-comm-group-row > td { background:#1a221d; border-bottom-color:#334038; }
+:root[data-theme="dark"] .vk-comm-group-meta { color:#a8b7ae; }
+:root[data-theme="dark"] .vk-comm-audience { color:#a8b7ae; }
+:root[data-theme="dark"] .vk-comm-channel-badge--email { background:#16261d; border-color:#2f5a3f; color:#8fd3ad; }
+:root[data-theme="dark"] .vk-comm-channel-badge--push { background:#162233; border-color:#36597f; color:#9bc2f2; }
+:root[data-theme="dark"] .vk-comm-channel-badge--banner { background:#2a2414; border-color:#6b5a24; color:#f0d37a; }
+:root[data-theme="dark"] .vk-comm-channel-badge--mixed { background:#1c2320; border-color:#3a4741; color:#c7d3cc; }
+/* Comm actions toolbar */
+.vk-comm-actions-toolbar{display:flex;flex-direction:column;gap:.65rem;margin-bottom:.75rem;padding:.75rem;border:1px solid #dbe7db;border-radius:12px;background:#f8fbf8;}
+.vk-comm-actions-toolbar-row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:flex-end;}
+.vk-comm-actions-search{display:flex;flex-direction:column;gap:.3rem;min-width:0;width:100%;}
+.vk-comm-actions-filter{display:flex;flex-direction:column;gap:.3rem;min-width:160px;flex:1 1 180px;}
+.vk-comm-actions-label{display:inline-flex;align-items:center;gap:.4rem;font-size:.82rem;font-weight:700;color:#4b5d50;}
+.vk-comm-actions-toolbar-meta{margin-left:auto;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding-bottom:.1rem;}
+.vk-comm-actions-count{background:#edf5ef;border-color:#cfe0d4;color:#2f5f43;white-space:nowrap;}
+.vk-comm-actions-mini-btn{display:inline-flex;align-items:center;gap:.35rem;padding:.35rem .6rem !important;}
+:root[data-theme="dark"] .vk-comm-actions-toolbar{background:#171d1a;border-color:#334038;}
+:root[data-theme="dark"] .vk-comm-actions-label{color:#b7c7bd;}
+:root[data-theme="dark"] .vk-comm-actions-count{background:#1a2a22;border-color:#345242;color:#9fd0b5;}
 .vk-admin-list-filters {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(160px, .6fr);
