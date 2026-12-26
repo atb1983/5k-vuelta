@@ -10903,7 +10903,7 @@ function bindField() {
     const anchor = $('admin-publish-detail') || $('admin-publish-summary');
     if (!anchor) return null;
     const wrap = document.createElement('div');
-    wrap.className = 'vk-publish-block';
+    wrap.className = 'vk-card vk-publish-block vk-card--inset';
     wrap.id = 'admin-published-block';
     wrap.innerHTML = `<div class="vk-actions vk-actions--between vk-u-5"><div><h3 class="vk-u-48">Quedadas y envíos</h3><p class="vk-help vk-u-51" data-status-note="1">Pendientes de aprobación y quedadas publicadas.</p></div></div><div id="admin-published-list" class="vk-publish-results vk-u-38"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>`;
     anchor.parentNode.insertBefore(wrap, anchor);
