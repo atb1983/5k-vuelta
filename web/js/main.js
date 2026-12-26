@@ -5368,16 +5368,15 @@ async function loadCommunicationHistory() {
           if (isAdminField()) actions.push(`<button class="vk-btn vk-btn--danger-outline vk-btn--sm" type="button" data-news-delete="${esc(log.targetId)}" aria-label="Borrar noticia">${svgIcon('trash')}Borrar</button>`);
         }
       }
+      const resultText = communicationResultText(log);
       return `<tr>
         <td data-label="Fecha" data-sort-value="${esc(log.createdAt || '')}">${esc(log.createdAt ? fmtDateTime(log.createdAt) : '—')}</td>
-        <td data-label="Tipo"><span class="vk-badge">${esc(typeLabel)}</span></td>
-        <td data-label="Resumen">${summaryHtml}</td>
-        <td data-label="Resultado">${esc(communicationResultText(log))}</td>
-        <td data-label="Actor">${actorHtml}</td>
-        <td data-label="Acciones">${actions.length ? `<div class="vk-actions vk-u-21">${actions.join('')}</div>` : '—'}</td>
+        <td data-label="Tipo"><span class="vk-badge">${esc(typeLabel)}</span><div class="vk-help vk-u-0">${esc(resultText)}</div></td>
+        <td data-label="Resumen"><div>${summaryHtml}</div><div class="vk-help vk-u-0">por ${actorHtml}</div></td>
+        <td data-label="Acciones">${actions.length ? `<div class="vk-actions vk-u-21">${actions.join('')}</div>` : ''}</td>
       </tr>`;
     }).join('');
-    host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Fecha</th><th scope="col">Tipo</th><th scope="col">Resumen</th><th scope="col">Resultado</th><th scope="col">Actor</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${rows}</tbody></table></div>${data.hasMore ? '<p class="vk-help">Mostrando las 50 más recientes. Usa los filtros para acotar.</p>' : ''}`;
+    host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th scope="col">Fecha</th><th scope="col">Tipo</th><th scope="col">Resumen</th><th scope="col"><span class="vk-sr-only">Acciones</span></th></tr></thead><tbody>${rows}</tbody></table></div>${data.hasMore ? '<p class="vk-help">Mostrando las 50 más recientes. Usa los filtros para acotar.</p>' : ''}`;
     bindCommunicationHistoryActions(host);
     window.syncCommunicationHistoryCollapse?.();
   } catch {
@@ -12136,7 +12135,7 @@ function bindField() {
 
 
 
-  // Communications card: one channel selector (news/push/email).
+  // Communications card: one channel selector (news/push/email/templates/history).
   const commTabs = document.querySelectorAll('[data-comm-channel]');
   const setCommChannel = (channel) => {
     commTabs.forEach((tab) => {
@@ -12144,13 +12143,11 @@ function bindField() {
       tab.classList.toggle('is-active', active);
       tab.setAttribute('aria-selected', active ? 'true' : 'false');
       tab.tabIndex = active ? 0 : -1;
+      const panelId = tab.getAttribute('aria-controls');
+      if (panelId) { const panel = document.getElementById(panelId); if (panel) panel.hidden = !active; }
     });
-    const newsPanel = $('admin-comm-news-panel');
-    const pushPanel = $('admin-comm-push-panel');
-    const emailPanel = $('admin-comm-email-panel');
-    if (newsPanel) newsPanel.hidden = channel !== 'news';
-    if (pushPanel) pushPanel.hidden = channel !== 'push';
-    if (emailPanel) emailPanel.hidden = channel !== 'email';
+    if (channel === 'history') void loadAuditLogs();
+    if (channel === 'templates') document.dispatchEvent(new CustomEvent('vk:comm-templates-open'));
   };
   commTabs.forEach((tab) => tab.addEventListener('click', () => {
     setCommChannel(tab.getAttribute('data-comm-channel') || 'news');
@@ -12266,8 +12263,9 @@ function bindField() {
         resetBtn.disabled = false;
       }
     });
-    // Load lazily when admin/communications area is opened; also preload if body already visible.
-    if (body && !body.hidden) void load();
+    // Load lazily when templates tab is opened.
+    document.addEventListener('vk:comm-templates-open', () => { if (!templates.length) void load(); });
+    if (body && !body.hidden && !document.getElementById('admin-comm-templates-panel')?.hidden) void load();
   })();
 
   const emailSendBtn = $('admin-email-send');
@@ -12283,8 +12281,15 @@ function bindField() {
       if (dateWrap) dateWrap.hidden = aud !== 'date';
       if (userWrap) userWrap.hidden = aud !== 'user';
     };
-    emailOpenBtn?.addEventListener('click', () => { if (emailForm) emailForm.hidden = false; if (emailOpenBtn) emailOpenBtn.hidden = true; });
-    emailCancelBtn?.addEventListener('click', () => { if (emailForm) emailForm.hidden = true; if (emailOpenBtn) emailOpenBtn.hidden = false; });
+    if (emailForm) emailForm.hidden = false;
+    if (emailOpenBtn) emailOpenBtn.hidden = true;
+    emailCancelBtn?.addEventListener('click', () => {
+      ['admin-email-subject','admin-email-body','admin-email-user'].forEach((id) => { const el = $(id); if (el) el.value = ''; });
+      if (audienceSel) audienceSel.value = 'all';
+      const d = $('admin-email-date'); if (d) d.value = '';
+      const m = $('admin-email-msg'); if (m) m.textContent = '';
+      syncEmailAudience();
+    });
     audienceSel?.addEventListener('change', syncEmailAudience);
     syncEmailAudience();
     emailSendBtn.addEventListener('click', async () => {
@@ -12363,13 +12368,14 @@ function bindField() {
       if (dateWrap) dateWrap.hidden = aud !== 'date';
       if (userWrap) userWrap.hidden = aud !== 'user';
     };
-    pushOpenBtn?.addEventListener('click', () => {
-      if (pushForm) pushForm.hidden = false;
-      if (pushOpenBtn) pushOpenBtn.hidden = true;
-    });
+    if (pushForm) pushForm.hidden = false;
+    if (pushOpenBtn) pushOpenBtn.hidden = true;
     pushCancelBtn?.addEventListener('click', () => {
-      if (pushForm) pushForm.hidden = true;
-      if (pushOpenBtn) pushOpenBtn.hidden = false;
+      ['admin-push-title','admin-push-body','admin-push-user'].forEach((id) => { const el = $(id); if (el) el.value = ''; });
+      if (audienceSel) audienceSel.value = 'all';
+      const d = $('admin-push-date'); if (d) d.value = '';
+      const m = $('admin-push-msg'); if (m) m.textContent = '';
+      syncPushAudience();
     });
     audienceSel?.addEventListener('change', syncPushAudience);
     syncPushAudience();
