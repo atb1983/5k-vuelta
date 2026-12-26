@@ -6,6 +6,8 @@ import { createFiveKVerdeApiRouter, createFiveKVerdePagesRouter } from './index.
 import { clubsRepo } from './repositories/clubs.repo.mjs';
 import { connectFiveKDatabase, getFiveKDbName } from './db.mjs';
 import { auditRepo } from './repositories/audit.repo.mjs';
+import { usersRepo } from './repositories/users.repo.mjs';
+import { volunteerRosterRepo } from './repositories/volunteer-roster.repo.mjs';
 import { buildPasswordResetEmail, buildVolunteerEmail, buildVerificationEmail } from './services/email.service.mjs';
 import { sendEmail } from './services/email-transport.mjs';
 import { messageTemplatesRepo } from './repositories/message-templates.repo.mjs';
@@ -141,6 +143,44 @@ app.use((err, req, res, _next) => {
   return res.status(500).json({ ok: false, error: 'INTERNAL_ERROR' });
 });
 
+function scheduleVolunteerReminders() {
+  if (String(process.env.NODE_ENV || '') !== 'production') return;
+  const sentKeys = new Set();
+  const run = async () => {
+    try {
+      const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('volunteer.reminder_2d_email');
+      const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
+      if (!def || !isCommTemplateEnabled(def, override)) return;
+      const target = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+      const date = target.toISOString().slice(0, 10);
+      const courseSlug = String(process.env.FIVEK_VERDE_DEFAULT_COURSE_SLUG || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+      const roster = await volunteerRosterRepo.listByDate(courseSlug, date).catch(() => []);
+      if (!Array.isArray(roster) || roster.length === 0) return;
+      const [yyyy, mm, dd] = date.split('-');
+      const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : date;
+      const baseUrl = String(process.env.APP_BASE_URL || '').replace(/\/+$/, '');
+      for (const v of roster) {
+        const runnerId = String(v.runnerId || v.normalizedRunnerId || '').trim();
+        const key = `${date}:${runnerId.toLowerCase()}`;
+        if (!runnerId || sentKeys.has(key)) continue;
+        const user = await usersRepo.findByNormalizedRunnerId(runnerId.toLowerCase(), { runnerId: 1, email: 1, firstName: 1, lastName: 1 }).catch(() => null);
+        const to = String(user?.email || '').trim();
+        if (!to) continue;
+        const displayName = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() || runnerId;
+        const roles = Array.isArray(v.roles) ? v.roles.join(', ') : (String(v.role || 'Voluntario'));
+        const msg = renderEmailFromTemplate(def, override, { displayName, dateLabel, locationName: 'Parque de la Vuelta Verde (Playa Park)', roles, contactEmail: process.env.FIVEK_VERDE_VOLUNTEER_EMAIL || '', infoUrl: `${baseUrl}/volunteer` });
+        const result = await sendEmail({ to, ...msg }, process.env).catch(() => null);
+        if (result?.sent !== false) sentKeys.add(key);
+      }
+    } catch (err) {
+      console.error(`[5K] volunteer reminder failed: ${String(err?.message || err).slice(0, 200)}`);
+    }
+  };
+  void run();
+  const timer = setInterval(run, 24 * 60 * 60 * 1000);
+  if (typeof timer.unref === 'function') timer.unref();
+}
+
 // Automatic audit-log retention in production (FIVEK_VERDE_AUDIT_RETENTION_DAYS).
 // Runs once at startup and every 24h. Set FIVEK_VERDE_AUDIT_PRUNE_AUTO=false to
 // disable; set FIVEK_VERDE_AUDIT_RETENTION_DAYS=0 to keep audit logs forever.
@@ -171,6 +211,7 @@ async function connectMongoWithRetry() {
       await connectFiveKDatabase(mongoUri, process.env);
       console.log(`[5K] Mongo connected (database: ${getFiveKDbName(process.env)})`);
       scheduleAuditPrune();
+      scheduleVolunteerReminders();
       return;
     } catch (err) {
       let message = String(err?.message || err || 'unknown error');

@@ -11698,33 +11698,12 @@ function bindField() {
     const body = $('admin-communication-body');
     const btn = $('admin-communication-toggle');
     const peek = $('admin-communication-peek');
-    const open = localStorage.getItem('vk-admin-comm-history-open') !== '0';
-    if (body) body.hidden = !open;
-    if (btn) { btn.textContent = open ? 'Cerrar' : 'Mostrar'; btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
-    if (peek) {
-      if (open) { peek.hidden = true; peek.textContent = ''; }
-      else {
-        const rows = Array.from(document.querySelectorAll('#admin-communication-history tbody tr'));
-        const filter = $('admin-communication-filter');
-        const filterLabel = filter?.options?.[filter.selectedIndex]?.textContent?.trim() || 'Todas';
-        const total = rows.length;
-        const first = rows[0];
-        const firstDate = String(first?.querySelector('[data-label="Fecha"]')?.textContent || '').trim();
-        const firstType = String(first?.querySelector('[data-label="Tipo"]')?.textContent || '').trim();
-        const parts = [`${total} entrada${total === 1 ? '' : 's'}`, `filtro: ${filterLabel}`];
-        if (firstDate || firstType) parts.push(`última: ${[firstDate, firstType].filter(Boolean).join(' · ')}`);
-        peek.textContent = parts.join(' · ');
-        peek.hidden = false;
-      }
-    }
+    if (body) body.hidden = false;
+    if (btn) btn.hidden = true;
+    if (peek) { peek.hidden = true; peek.textContent = ''; }
   };
   window.syncCommunicationHistoryCollapse = syncCommunicationHistoryCollapse;
   syncCommunicationHistoryCollapse();
-  $('admin-communication-toggle')?.addEventListener('click', () => {
-    const open = localStorage.getItem('vk-admin-comm-history-open') !== '0';
-    localStorage.setItem('vk-admin-comm-history-open', open ? '0' : '1');
-    syncCommunicationHistoryCollapse();
-  });
 
   function bindSimpleCollapse({ btnId, bodyId, peekId, storageKey, peek }) {
     const sync = () => {
