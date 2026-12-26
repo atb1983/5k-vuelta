@@ -12324,14 +12324,14 @@ function bindField() {
       if (title) title.value = t.title || '';
       if (bodyEl) bodyEl.value = t.body || '';
       if (subjectWrap) subjectWrap.hidden = t.channel !== 'email';
-      if (titleWrap) titleWrap.hidden = t.channel !== 'push';
+      if (titleWrap) titleWrap.hidden = !(t.channel === 'push' || t.channel === 'banner');
       if (fallbackEmailEl) { fallbackEmailEl.checked = t.fallbackEmail === true; fallbackEmailEl.disabled = t.channel !== 'push'; }
       if (msg) msg.textContent = t.updatedAt ? `Última edición: ${fmtDateTime(t.updatedAt)}${t.updatedByRunnerId ? ` · ${t.updatedByRunnerId}` : ''}` : (t.enabled === false ? 'Acción desactivada. Plantilla por defecto.' : 'Usando plantilla por defecto.');
       if (previewBox) { previewBox.hidden = true; previewBox.innerHTML = ''; }
       updateTemplatePreview(false);
     };
     const renderOptions = () => {
-      sel.innerHTML = templates.map((t) => `<option value="${esc(t.key)}">${esc((t.channel === 'email' ? 'Email' : 'Push') + ' · ' + (t.name || t.key))}${t.isCustomized ? ' (personalizada)' : ''}</option>`).join('');
+      sel.innerHTML = templates.map((t) => `<option value="${esc(t.key)}">${esc((t.channel === 'email' ? 'Email' : (t.channel === 'banner' ? 'Banner' : 'Push')) + ' · ' + (t.name || t.key))}${t.isCustomized ? ' (personalizada)' : ''}</option>`).join('');
     };
     const renderActionsList = () => {
       if (!listHost) return;
@@ -12348,7 +12348,7 @@ function bindField() {
       listHost.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Acción</th><th>Canal</th><th>Audiencia</th><th>Estado</th><th></th></tr></thead><tbody>${groups.map((g) => g.items.map((t, idx) => `
         <tr>
           <td data-label="Acción"><div><strong>${esc(t.name || t.key)}</strong>${g.items.length > 1 ? ` <span class="vk-help">(${idx === 0 ? 'grupo' : 'vinculada'})</span>` : ''}</div><div class="vk-help vk-u-0">${esc(t.trigger || t.description || '')}</div></td>
-          <td data-label="Canal"><span class="vk-badge">${esc(t.channel === 'email' ? 'Email' : 'Push')}</span></td>
+          <td data-label="Canal"><span class="vk-badge">${esc(t.channel === 'email' ? 'Email' : (t.channel === 'banner' ? 'Banner' : 'Push'))}</span></td>
           <td data-label="Audiencia">${esc(t.audience || '—')}</td>
           <td data-label="Estado"><label class="vk-check vk-u-0"><input type="checkbox" data-template-enabled="${esc(t.key)}" ${t.enabled === false ? '' : 'checked'}> ${t.enabled === false ? 'Desactivada' : 'Activa'}</label></td>
           <td data-label=""><div class="vk-actions vk-u-21"><button class="vk-btn vk-btn--sm" type="button" data-template-edit="${esc(t.key)}">Editar plantilla</button></div></td>

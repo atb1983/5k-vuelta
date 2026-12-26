@@ -3,7 +3,7 @@ import { getFiveKConnection } from '../db.mjs';
 
 const schema = new mongoose.Schema({
   key: { type: String, required: true, unique: true, trim: true, maxlength: 120 },
-  channel: { type: String, enum: ['email', 'push'], required: true },
+  channel: { type: String, enum: ['email', 'push', 'banner'], required: true },
   subject: { type: String, default: '', trim: true, maxlength: 200 },
   title: { type: String, default: '', trim: true, maxlength: 200 },
   body: { type: String, default: '', trim: true, maxlength: 10000 },
