@@ -362,7 +362,8 @@ export function resolveTemplate(def, override = null) {
     title: (o.title != null && String(o.title).trim() !== '') ? String(o.title) : def.defaults.title || '',
     body: (o.body != null && String(o.body).trim() !== '') ? String(o.body) : def.defaults.body || '',
     enabled: typeof o.enabled === 'boolean' ? o.enabled : defaultEnabled,
-    isCustomized: Boolean(o && ((o.subject && String(o.subject).trim()) || (o.title && String(o.title).trim()) || (o.body && String(o.body).trim()))),
+    fallbackEmail: typeof o.fallbackEmail === 'boolean' ? o.fallbackEmail : false,
+    isCustomized: Boolean(o && ((o.subject && String(o.subject).trim()) || (o.title && String(o.title).trim()) || (o.body && String(o.body).trim()) || typeof o.fallbackEmail === 'boolean')),
     updatedAt: o.updatedAt || null,
     updatedByRunnerId: o.updatedByRunnerId || '',
   };

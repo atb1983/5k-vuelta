@@ -15,6 +15,7 @@ export function createMessageTemplatesRepo(Model = FiveKVerdeMessageTemplate) {
         title: r.title || '',
         body: r.body || '',
         enabled: r.enabled !== false,
+        fallbackEmail: r.fallbackEmail === true,
         updatedByRunnerId: r.updatedByRunnerId || '',
         updatedAt: r.updatedAt || null,
       }));
@@ -29,6 +30,7 @@ export function createMessageTemplatesRepo(Model = FiveKVerdeMessageTemplate) {
       if (patch.title !== undefined) set.title = clean(patch.title, 200);
       if (patch.body !== undefined) set.body = clean(patch.body, 10000);
       if (patch.enabled !== undefined) set.enabled = !!patch.enabled;
+      if (patch.fallbackEmail !== undefined) set.fallbackEmail = !!patch.fallbackEmail;
       if (patch.channel !== undefined) set.channel = clean(patch.channel, 20);
       return Model.findOneAndUpdate(
         { key: k },

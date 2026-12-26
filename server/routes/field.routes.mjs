@@ -197,6 +197,22 @@ async function sendPushToRunnerIds(ids, payload, env = process.env) {
     const webSubs = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth && !disabled.has(String(s.normalizedRunnerId || '').toLowerCase()));
     const result = await deliverPush(tokenList, webSubs, payload, env);
     if (base.length !== list.length) result.skippedByPref = Math.max(0, base.length - list.length);
+    if (payload?.fallbackEmail && Number(result?.sent || 0) === 0 && list.length) {
+      try {
+        const users = await usersRepo.findByNormalizedRunnerIds(list, { runnerId: 1, email: 1, firstName: 1, lastName: 1 }).catch(() => []);
+        let fbSent = 0;
+        for (const u of (users || [])) {
+          const to = String(u?.email || '').trim();
+          if (!to) continue;
+          const name = [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || String(u.runnerId || '');
+          const subject = String(payload.title || 'Aviso 5K La Vuelta Verde').slice(0, 200);
+          const body = String(payload.body || '').trim();
+          const r = await sendEmailMessage({ to, subject, text: `${name ? `Hola ${name},\n\n` : ''}${body}\n\n5K La Vuelta Verde`, html: `<p>${name ? `Hola ${esc(name)},` : 'Hola,'}</p><p>${esc(body).replace(/\n/g,'<br>')}</p><p>5K La Vuelta Verde</p>` }).catch(() => null);
+          if (r?.sent !== false) fbSent++;
+        }
+        if (fbSent) result.fallbackEmailSent = fbSent;
+      } catch { /* ignore */ }
+    }
     return result;
   } catch {
     return { sent: 0, failed: 0, devices: 0, androidDevices: 0, webDevices: 0 };
@@ -1945,7 +1961,7 @@ export function createFieldRoutes(deps = {}) {
             const vIds = [...new Set((roster || []).map((v) => String(v.normalizedRunnerId || v.runnerId || '').trim().toLowerCase()).filter(Boolean))];
             if (vIds.length) {
               const thanksMsg = renderPushFromTemplate(thanksDef, thanksOverride, { editionNumber, dateLabel });
-              await sendPushToRunnerIds(vIds, { ...thanksMsg, url: `/results/${dateStr}/`, type: 'volunteer_thanks', category: thanksDef.category || 'volunteer' }, env);
+              await sendPushToRunnerIds(vIds, { ...thanksMsg, url: `/results/${dateStr}/`, type: 'volunteer_thanks', category: thanksDef.category || 'volunteer', fallbackEmail: !!thanksDef.fallbackEmail }, env);
             }
           }
         } catch { /* ignore */ }
@@ -2624,7 +2640,7 @@ export function createFieldRoutes(deps = {}) {
           const [yyyy, mm, dd] = String(parsed.data.date || '').split('-');
           const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : String(parsed.data.date || '');
           const msg = renderPushFromTemplate(def, override, { dateLabel });
-          await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/volunteer', type: 'volunteer_request_received', category: def.category || 'volunteer' }, env);
+          await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/volunteer', type: 'volunteer_request_received', category: def.category || 'volunteer', fallbackEmail: !!def.fallbackEmail }, env);
         }
       } catch { /* ignore */ }
       return res.status(201).json({ ok: true, request: { id: String(doc._id), date: doc.date, status: doc.status } });
@@ -2733,7 +2749,7 @@ export function createFieldRoutes(deps = {}) {
             const [yyyy, mm, dd] = String(parsed.data.date || '').split('-');
             const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : String(parsed.data.date || '');
             const msg = renderPushFromTemplate(def, override, { displayName, dateLabel, eventUrl: '/' });
-            await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/', type: 'attendance_first', category: def.category || 'reminders' }, env);
+            await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/', type: 'attendance_first', category: def.category || 'reminders', fallbackEmail: !!def.fallbackEmail }, env);
           }
         } catch { /* ignore */ }
       } else if (!alreadyAttendingThisDate) {
@@ -2744,7 +2760,7 @@ export function createFieldRoutes(deps = {}) {
             const [yyyy, mm, dd] = String(parsed.data.date || '').split('-');
             const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : String(parsed.data.date || '');
             const msg = renderPushFromTemplate(def, override, { displayName, dateLabel, eventUrl: '/' });
-            await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/', type: 'attendance_confirm', category: def.category || 'reminders' }, env);
+            await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/', type: 'attendance_confirm', category: def.category || 'reminders', fallbackEmail: !!def.fallbackEmail }, env);
           }
         } catch { /* ignore */ }
       }
@@ -2925,6 +2941,7 @@ export function createFieldRoutes(deps = {}) {
     date: z.string().trim().refine(isValidCalendarDate, { message: 'INVALID_DATE' }).optional(),
     editionNumber: z.number().int().min(1).optional(),
     courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
+    scheduledAt: z.string().trim().max(40).optional().default(''),
   });
   async function adminPushRecipientIds(data) {
     if (data.audience === 'user') {
@@ -3016,6 +3033,24 @@ export function createFieldRoutes(deps = {}) {
       return res.status(400).json({ ok: false, error: 'DATE_REQUIRED' });
     }
     try {
+      const scheduledAt = String(parsed.data.scheduledAt || '').trim();
+      if (scheduledAt) {
+        const when = new Date(scheduledAt);
+        if (!Number.isNaN(when.getTime()) && when.getTime() > Date.now() + 30_000) {
+          const db = getFiveKDb();
+          if (db) {
+            await db.collection('fivek_verde_scheduled_comms').insertOne({
+              kind: 'push',
+              payload: { ...parsed.data, scheduledAt: when.toISOString() },
+              scheduledAt: when,
+              status: 'pending',
+              createdAt: new Date(),
+              createdBy: req.fivekField?.runnerId || '',
+            });
+            return res.json({ ok: true, scheduled: true, scheduledAt: when.toISOString() });
+          }
+        }
+      }
       const { recipientIds, tokens: list, webSubs } = await resolveAdminPush(parsed.data);
       if ((!list.length && !webSubs.length) || (Array.isArray(recipientIds) && !recipientIds.length)) {
         return res.json({ ok: true, sent: 0, failed: 0, devices: 0, recipients: recipientIds?.length ?? 0 });
@@ -3264,6 +3299,7 @@ export function createFieldRoutes(deps = {}) {
     title: z.string().trim().max(200).optional(),
     body: z.string().trim().max(10000).optional(),
     enabled: z.boolean().optional(),
+    fallbackEmail: z.boolean().optional(),
   });
 
   router.get('/admin/message-templates', requireAdminFieldAuth, adminReadLimit, async (_req, res) => {

@@ -402,6 +402,7 @@
                     <option value="/courses">Recorridos</option>
                     <option value="/qr">Mi QR</option>
                   </select></label>
+                  <label>Programar (opcional)<input id="admin-push-scheduled-at" type="datetime-local"></label>
                   <div class="vk-actions">
                     <button id="admin-push-send" class="vk-btn vk-btn-primary" type="button">Revisar envío</button>
                     <button id="admin-push-test" class="vk-btn" type="button">Probar conmigo</button>
@@ -459,6 +460,7 @@
                     <label id="admin-template-subject-wrap">Asunto<input id="admin-template-subject" type="text" maxlength="200" autocomplete="off"></label>
                     <label id="admin-template-title-wrap">Título push<input id="admin-template-title" type="text" maxlength="200" autocomplete="off"></label>
                     <label>Mensaje<textarea id="admin-template-body" rows="7" maxlength="10000"></textarea></label>
+                    <label class="vk-check-inline"><input id="admin-template-fallback-email" type="checkbox"> Fallback a email si el push no llega (cuando aplique)</label>
                     <div class="vk-actions">
                       <button id="admin-template-save" class="vk-btn vk-btn-primary" type="button">Guardar plantilla</button>
                       <button id="admin-template-reset" class="vk-btn" type="button">Restablecer por defecto</button>

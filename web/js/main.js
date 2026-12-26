@@ -12278,6 +12278,7 @@ function bindField() {
     const bodyEl = $('admin-template-body');
     const subjectWrap = $('admin-template-subject-wrap');
     const titleWrap = $('admin-template-title-wrap');
+    const fallbackEmailEl = $('admin-template-fallback-email');
     const saveBtn = $('admin-template-save');
     const resetBtn = $('admin-template-reset');
     const previewBtn = $('admin-template-preview');
@@ -12330,6 +12331,7 @@ function bindField() {
       if (bodyEl) bodyEl.value = t.body || '';
       if (subjectWrap) subjectWrap.hidden = t.channel !== 'email';
       if (titleWrap) titleWrap.hidden = t.channel !== 'push';
+      if (fallbackEmailEl) { fallbackEmailEl.checked = t.fallbackEmail === true; fallbackEmailEl.disabled = t.channel !== 'push'; }
       if (msg) msg.textContent = t.updatedAt ? `Última edición: ${fmtDateTime(t.updatedAt)}${t.updatedByRunnerId ? ` · ${t.updatedByRunnerId}` : ''}` : (t.enabled === false ? 'Acción desactivada. Plantilla por defecto.' : 'Usando plantilla por defecto.');
       if (previewBox) { previewBox.hidden = true; previewBox.innerHTML = ''; }
       updateTemplatePreview(false);
@@ -12613,6 +12615,7 @@ function bindField() {
       const title = String($('admin-push-title')?.value || '').trim();
       const body = String($('admin-push-body')?.value || '').trim();
       const url = String($('admin-push-url')?.value || '/').trim() || '/';
+      const scheduledAt = String($('admin-push-scheduled-at')?.value || '').trim();
       if (audience === 'date' && !date) { if (msg) msg.textContent = 'Elige la fecha de la quedada.'; return; }
       if (audience === 'user' && !user) { if (msg) msg.textContent = 'Escribe el ID de corredor o el email.'; return; }
       if (!title || !body) { if (msg) msg.textContent = 'Escribe un título y un mensaje.'; return; }
@@ -12623,6 +12626,7 @@ function bindField() {
       const pushBody = { audience, courseSlug: adminCourseSlug() };
       if (audience === 'user') pushBody.user = user;
       if (audience === 'date') pushBody.date = date;
+      if (scheduledAt) pushBody.scheduledAt = new Date(scheduledAt).toISOString();
       try {
         pushSendBtn.disabled = true;
         if (msg) msg.textContent = 'Calculando destinatarios…';
@@ -12655,6 +12659,25 @@ function bindField() {
           cancelText: 'Cancelar',
         });
         if (!ok) return;
+        if (scheduledAt) {
+          if (msg) msg.textContent = 'Programando envío…';
+          const sendController = new AbortController();
+          const sendTimeout = setTimeout(() => sendController.abort(), 30000);
+          let res;
+          try {
+            res = await fetch('/api/5k-verde/admin/notify-push', {
+              method: 'POST', credentials: 'same-origin', signal: sendController.signal,
+              headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+              body: JSON.stringify({ ...pushBody, title, body, url }),
+            });
+          } finally { clearTimeout(sendTimeout); }
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) { if (msg) msg.textContent = 'No se pudo programar la notificación.'; return; }
+          if (msg) msg.textContent = data.scheduled ? `Notificación programada para ${new Date(data.scheduledAt || scheduledAt).toLocaleString('es-ES')}.` : `Enviada: ${data.sent ?? 0}/${data.devices ?? 0} dispositivo(s).`;
+          toast(data.scheduled ? 'Notificación programada.' : 'Notificación enviada.');
+          void loadAuditLogs();
+          return;
+        }
         // Give the admin 20 seconds to cancel before the push goes out.
         const proceed = await new Promise((resolve) => {
           let remaining = 20;

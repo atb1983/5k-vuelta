@@ -272,6 +272,70 @@ function scheduleVolunteerReminders() {
   if (typeof timer.unref === 'function') timer.unref();
 }
 
+function scheduleQueuedComms() {
+  if (String(process.env.NODE_ENV || '') !== 'production') return;
+  const run = async () => {
+    try {
+      const db = getFiveKDb();
+      if (!db) return;
+      const col = db.collection('fivek_verde_scheduled_comms');
+      const now = new Date();
+      const due = await col.find({ status: 'pending', scheduledAt: { $lte: now } }).sort({ scheduledAt: 1 }).limit(10).toArray().catch(() => []);
+      for (const item of due) {
+        const claimed = await col.findOneAndUpdate({ _id: item._id, status: 'pending' }, { $set: { status: 'sending', startedAt: new Date() } }, { returnDocument: 'after' }).catch(() => null);
+        const doc = claimed?.value || claimed;
+        if (!doc || doc.status !== 'sending') continue;
+        try {
+          if (doc.kind === 'push') {
+            const p = doc.payload || {};
+            // minimal: send to all or user/date/volunteers using stored payload
+            const audience = String(p.audience || 'all');
+            let ids = [];
+            if (audience === 'user') {
+              const raw = String(p.user || '').trim().toLowerCase().replace(/^@+/, '');
+              const user = raw ? (raw.includes('@') ? await usersRepo.findByEmail(raw) : await usersRepo.findByNormalizedRunnerId(raw)) : null;
+              ids = user?.normalizedRunnerId ? [String(user.normalizedRunnerId).toLowerCase()] : [];
+            } else if (audience === 'volunteers') {
+              const rows = await usersRepo.listVolunteerRunnerIds().catch(() => []);
+              ids = (rows || []).map((r) => String(r.normalizedRunnerId || '').toLowerCase()).filter(Boolean);
+            } else if (audience === 'date') {
+              const courseSlug = String(p.courseSlug || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+              const date = String(p.date || '').slice(0,10);
+              const [intents, roster] = await Promise.all([
+                attendanceRepo.listByDate(courseSlug, date).catch(() => []),
+                volunteerRosterRepo.listByDate(courseSlug, date).catch(() => []),
+              ]);
+              ids = [...new Set([...(intents||[]), ...(roster||[])].map((r) => String(r.normalizedRunnerId || r.runnerId || '').toLowerCase()).filter(Boolean))];
+            }
+            const msg = { title: String(p.title || ''), body: String(p.body || '') };
+            const url = String(p.url || '/').trim() || '/';
+            let sentCount = 0;
+            if (audience === 'all') {
+              const [tokens, subs] = await Promise.all([pushTokensRepo.listAll().catch(() => []), webPushSubsRepo.listAll().catch(() => [])]);
+              const tokenList = (tokens || []).map((t) => t.token).filter(Boolean);
+              const webSubs = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth);
+              if (tokenList.length) { await sendPush(tokenList, { title: msg.title, body: msg.body, data: { url, type: 'admin_scheduled' } }, process.env).catch(() => null); sentCount += tokenList.length; }
+              if (webSubs.length) { await sendWebPush(webSubs, { title: msg.title, body: msg.body, url }, process.env).catch(() => null); sentCount += webSubs.length; }
+            } else {
+              for (const rid of ids) { const sent = await sendPushToRunnerIdDirect(rid, msg, { url, type: 'admin_scheduled' }).catch(() => false); if (sent) sentCount++; }
+            }
+            await col.updateOne({ _id: item._id }, { $set: { status: 'sent', sentAt: new Date(), result: { sentCount } } }).catch(() => {});
+          } else {
+            await col.updateOne({ _id: item._id }, { $set: { status: 'skipped', error: 'UNSUPPORTED_KIND' } }).catch(() => {});
+          }
+        } catch (err) {
+          await col.updateOne({ _id: item._id }, { $set: { status: 'failed', error: String(err?.message || err).slice(0, 200) } }).catch(() => {});
+        }
+      }
+    } catch (err) {
+      console.error(`[5K] scheduled comms failed: ${String(err?.message || err).slice(0, 200)}`);
+    }
+  };
+  void run();
+  const timer = setInterval(run, 60 * 1000);
+  if (typeof timer.unref === 'function') timer.unref();
+}
+
 function scheduleParticipantReminders() {
   if (String(process.env.NODE_ENV || '') !== 'production') return;
   const run = async () => {
@@ -445,6 +509,7 @@ async function connectMongoWithRetry() {
       scheduleAuditPrune();
       scheduleVolunteerReminders();
       scheduleParticipantReminders();
+      scheduleQueuedComms();
       return;
     } catch (err) {
       let message = String(err?.message || err || 'unknown error');
