@@ -12176,6 +12176,34 @@ function bindField() {
 
 
 
+  const COMPOSER_DRAFT_KEY = 'fkv_admin_comm_drafts_v1';
+  const composerDraftFields = {
+    news: ['news-manual-title','news-manual-body','news-manual-audience','news-manual-date','news-manual-notify-toggle'],
+    push: ['admin-push-audience','admin-push-date','admin-push-user','admin-push-title','admin-push-body','admin-push-url'],
+    email: ['admin-email-audience','admin-email-date','admin-email-user','admin-email-subject','admin-email-body','admin-email-url'],
+  };
+  const readComposerDrafts = () => { try { return JSON.parse(localStorage.getItem(COMPOSER_DRAFT_KEY) || '{}') || {}; } catch { return {}; } };
+  const saveComposerDraft = (kind) => {
+    const ids = composerDraftFields[kind]; if (!ids) return;
+    try {
+      const all = readComposerDrafts();
+      const d = {};
+      ids.forEach((id) => { const el = $(id); if (!el) return; d[id] = el.type === 'checkbox' ? !!el.checked : el.value; });
+      all[kind] = d;
+      localStorage.setItem(COMPOSER_DRAFT_KEY, JSON.stringify(all));
+    } catch {}
+  };
+  const restoreComposerDrafts = () => {
+    const all = readComposerDrafts();
+    Object.entries(composerDraftFields).forEach(([kind, ids]) => {
+      const d = all[kind]; if (!d) return;
+      ids.forEach((id) => {
+        const el = $(id); if (!el || !(id in d)) return;
+        if (el.type === 'checkbox') el.checked = !!d[id];
+        else el.value = String(d[id] ?? '');
+      });
+    });
+  };
   // Communications card: one channel selector (news/push/email/templates/history).
   const commTabs = document.querySelectorAll('[data-comm-channel]');
   const commChannelFields = {
@@ -12518,40 +12546,12 @@ function bindField() {
     });
   }
 
-  const syncAudienceFields = (prefix) => {
+  function syncAudienceFields(prefix) {
     const aud = String($(prefix + '-audience')?.value || 'all');
     const dateWrap = $(prefix + '-date-wrap'); if (dateWrap) dateWrap.hidden = aud !== 'date';
     const userWrap = $(prefix + '-user-wrap'); if (userWrap) userWrap.hidden = aud !== 'user';
-  };
+  }
 
-  const COMPOSER_DRAFT_KEY = 'fkv_admin_comm_drafts_v1';
-  const composerDraftFields = {
-    news: ['news-manual-title','news-manual-body','news-manual-audience','news-manual-date','news-manual-notify-toggle'],
-    push: ['admin-push-audience','admin-push-date','admin-push-user','admin-push-title','admin-push-body','admin-push-url'],
-    email: ['admin-email-audience','admin-email-date','admin-email-user','admin-email-subject','admin-email-body','admin-email-url'],
-  };
-  const readComposerDrafts = () => { try { return JSON.parse(localStorage.getItem(COMPOSER_DRAFT_KEY) || '{}') || {}; } catch { return {}; } };
-  const saveComposerDraft = (kind) => {
-    const ids = composerDraftFields[kind]; if (!ids) return;
-    try {
-      const all = readComposerDrafts();
-      const d = {};
-      ids.forEach((id) => { const el = $(id); if (!el) return; d[id] = el.type === 'checkbox' ? !!el.checked : el.value; });
-      all[kind] = d;
-      localStorage.setItem(COMPOSER_DRAFT_KEY, JSON.stringify(all));
-    } catch {}
-  };
-  const restoreComposerDrafts = () => {
-    const all = readComposerDrafts();
-    Object.entries(composerDraftFields).forEach(([kind, ids]) => {
-      const d = all[kind]; if (!d) return;
-      ids.forEach((id) => {
-        const el = $(id); if (!el || !(id in d)) return;
-        if (el.type === 'checkbox') el.checked = !!d[id];
-        else el.value = String(d[id] ?? '');
-      });
-    });
-  };
   const clearComposerDraft = (kind) => {
     try { const all = readComposerDrafts(); delete all[kind]; localStorage.setItem(COMPOSER_DRAFT_KEY, JSON.stringify(all)); } catch {}
   };
