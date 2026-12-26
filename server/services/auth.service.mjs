@@ -62,6 +62,12 @@ export function publicUser(u) {
     totalRuns: u.totalRuns || 0,
     pbSeconds: u.pbSeconds ?? null,
     pushNotificationsDisabled: !!u.pushNotificationsDisabled,
+    commPrefs: {
+      results: u?.commPrefs?.results !== false,
+      reminders: u?.commPrefs?.reminders !== false,
+      volunteer: u?.commPrefs?.volunteer !== false,
+      news: u?.commPrefs?.news !== false,
+    },
     dismissedNoticeKeys: Array.isArray(u.dismissedNoticeKeys) ? u.dismissedNoticeKeys.slice(-400) : [],
   };
 }

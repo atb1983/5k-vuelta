@@ -69,6 +69,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'event.results_published_push',
+    category: 'results',
     channel: 'push',
     name: 'Resultados publicados (push)',
     description: 'Push a participantes/voluntarios cuando se publican resultados.',
@@ -80,6 +81,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'event.date_status_push',
+    category: 'news',
     channel: 'push',
     name: 'Estado de quedada por fecha (push)',
     description: 'Push a apuntados/voluntarios cuando cambia el estado de una quedada. Usa {{stateLabel}} y {{message}}.',
@@ -91,6 +93,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'course.status_push',
+    category: 'news',
     channel: 'push',
     name: 'Estado del recorrido (push)',
     description: 'Push masivo cuando cambia el estado del recorrido.',
@@ -102,6 +105,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'volunteer.request_push',
+    category: 'volunteer',
     channel: 'push',
     name: 'Solicitud de voluntariado resuelta (push)',
     description: 'Push al solicitante cuando se acepta/rechaza su solicitud.',
@@ -113,6 +117,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'club.verification_push',
+    category: 'news',
     channel: 'push',
     name: 'Verificación de club resuelta (push)',
     description: 'Push al solicitante cuando se acepta/rechaza la verificación del club.',
@@ -124,6 +129,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'milestone.run_push',
+    category: 'results',
     channel: 'push',
     name: 'Hito de quedadas (push)',
     description: 'Push al usuario cuando alcanza un hito de participaciones.',
@@ -135,6 +141,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'milestone.volunteer_push',
+    category: 'volunteer',
     channel: 'push',
     name: 'Hito de voluntariado (push)',
     description: 'Push al usuario cuando alcanza un hito de voluntariados.',
@@ -146,6 +153,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'auth.welcome_email',
+    category: 'news',
     channel: 'email',
     name: 'Bienvenida (nuevo usuario)',
     description: 'Email de bienvenida cuando un usuario se registra por primera vez.',
@@ -160,6 +168,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'auth.welcome_push',
+    category: 'news',
     channel: 'push',
     name: 'Bienvenida (nuevo usuario, push)',
     description: 'Notificación push de bienvenida cuando un usuario se registra.',
@@ -174,6 +183,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'event.first_registration_push',
+    category: 'reminders',
     channel: 'push',
     name: 'Primera inscripción a quedada (push)',
     description: 'Push cuando un usuario se apunta por primera vez a una quedada.',
@@ -188,6 +198,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'volunteer.reminder_2d_email',
+    category: 'volunteer',
     channel: 'email',
     name: 'Recordatorio a voluntarios (2 días antes)',
     description: 'Email a voluntarios asignados 2 días antes de la quedada con información práctica.',
@@ -202,6 +213,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'volunteer.reminder_2d_push',
+    category: 'volunteer',
     channel: 'push',
     name: 'Recordatorio a voluntarios (2 días antes, push)',
     description: 'Push a voluntarios asignados 2 días antes de la quedada.',
@@ -216,6 +228,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'event.attendance_confirm_push',
+    category: 'reminders',
     channel: 'push',
     name: 'Confirmación de inscripción a quedada (push)',
     description: 'Push cuando un usuario se apunta a una quedada.',
@@ -227,6 +240,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'event.participant_reminder_1d_push',
+    category: 'reminders',
     channel: 'push',
     name: 'Recordatorio a participantes (1 día antes)',
     description: 'Push a apuntados 1 día antes de la quedada.',
@@ -238,6 +252,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'event.participant_reminder_21d_push',
+    category: 'reminders',
     channel: 'push',
     name: 'Recordatorio a participantes (21 días sin participar)',
     description: 'Push de reenganche a usuarios que llevan 21 días sin participar.',
@@ -249,6 +264,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'volunteer.request_received_push',
+    category: 'volunteer',
     channel: 'push',
     name: 'Solicitud de voluntariado recibida (push)',
     description: 'Confirmación al usuario cuando envía una solicitud de voluntariado.',
@@ -260,6 +276,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'volunteer.thanks_push',
+    category: 'volunteer',
     channel: 'push',
     name: 'Gracias post-quedada al voluntario (push)',
     description: 'Agradecimiento a voluntarios asignados tras publicar resultados.',
@@ -271,6 +288,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'news.published_push',
+    category: 'news',
     channel: 'push',
     name: 'Nueva noticia publicada (push)',
     description: 'Push cuando se publica una noticia/informe.',
@@ -282,6 +300,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'auth.verify_reminder_email',
+    category: 'reminders',
     channel: 'email',
     name: 'Recordatorio de verificación de email',
     description: 'Email a usuarios que no han verificado su email.',
@@ -293,6 +312,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'event.changed_push',
+    category: 'news',
     channel: 'push',
     name: 'Cambio importante de quedada (push)',
     description: 'Push a apuntados cuando hay cambio de hora/lugar u otro cambio importante.',
@@ -304,6 +324,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
   },
   {
     key: 'volunteer.missing_tomorrow_push',
+    category: 'volunteer',
     channel: 'push',
     name: 'Faltan voluntarios para mañana (admin)',
     description: 'Recordatorio a admins cuando mañana hay quedada y hay pocos voluntarios asignados.',
@@ -331,6 +352,7 @@ export function resolveTemplate(def, override = null) {
   return {
     key: def.key,
     channel: def.channel,
+    category: def.category || 'news',
     name: def.name,
     description: def.description,
     trigger: def.trigger || '',

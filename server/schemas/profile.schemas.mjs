@@ -12,6 +12,12 @@ export const profileUpdateSchema = z.object({
   gender: z.enum(['Male', 'Female', 'Other', '']).optional(),
   birthYear: z.number().int().min(1900).max(2100).nullable().optional(),
   dismissedNoticeKeys: z.array(z.string().trim().min(1).max(160)).max(400).optional(),
+  commPrefs: z.object({
+    results: z.boolean().optional(),
+    reminders: z.boolean().optional(),
+    volunteer: z.boolean().optional(),
+    news: z.boolean().optional(),
+  }).strict().optional(),
 }).strict();
 
 export const passwordChangeSchema = z.object({

@@ -173,7 +173,28 @@ async function markCommSent(sends, key, fields = {}) {
   if (!sends) return;
   await sends.updateOne({ key }, { $setOnInsert: { key, createdAt: new Date(), ...fields } }, { upsert: true }).catch(() => {});
 }
-async function sendPushToRunnerIdDirect(rid, msg, { url = '/', type = 'generic' } = {}) {
+
+function isQuietHoursNow(env = process.env) {
+  const start = Number(env.FIVEK_QUIET_HOURS_START ?? 22); // 22:00
+  const end = Number(env.FIVEK_QUIET_HOURS_END ?? 8);      // 08:00
+  const tz = String(env.FIVEK_QUIET_HOURS_TZ || 'Europe/Madrid');
+  let hour = new Date().getUTCHours();
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+    const h = parts.find((p) => p.type === 'hour')?.value;
+    if (h != null) hour = Number(h);
+  } catch { /* fallback UTC */ }
+  if (!Number.isFinite(hour)) return false;
+  if (start === end) return false;
+  if (start < end) return hour >= start && hour < end;
+  return hour >= start || hour < end;
+}
+async function sendPushToRunnerIdDirect(rid, msg, { url = '/', type = 'generic', category = '' } = {}) {
+  const cat = String(category || '').trim();
+  if (['results','reminders','volunteer','news'].includes(cat)) {
+    const user = await usersRepo.findByNormalizedRunnerId(rid, { commPrefs: 1 }).catch(() => null);
+    if (user && user?.commPrefs?.[cat] === false) return false;
+  }
   const [tokens, subs] = await Promise.all([
     pushTokensRepo.listByRunnerIds([rid]).catch(() => []),
     webPushSubsRepo.listByRunnerIds([rid]).catch(() => []),
@@ -233,7 +254,7 @@ function scheduleVolunteerReminders() {
         if (pushEnabled) {
           try {
             const pmsg = renderPushFromTemplate(pushDef, pushOverride, { dateLabel, locationName: 'Parque de la Vuelta Verde (Playa Park)', roles });
-            const sent = await sendPushToRunnerIdDirect(rid, pmsg, { url: '/volunteer', type: 'volunteer_reminder' });
+            const sent = await sendPushToRunnerIdDirect(rid, pmsg, { url: '/volunteer', type: 'volunteer_reminder', category: pushDef.category || 'volunteer' });
             if (sent) didSend = true;
           } catch { /* ignore push errors */ }
         }
@@ -268,14 +289,16 @@ function scheduleParticipantReminders() {
         const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : tomorrow;
         const courseSlug = String(process.env.FIVEK_VERDE_DEFAULT_COURSE_SLUG || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
         const rows = await attendanceRepo.listByDate(courseSlug, tomorrow).catch(() => []);
+        let sentCount1d = 0;
         for (const row of (rows || [])) {
+          if (sentCount1d >= 300) break;
           const rid = String(row?.normalizedRunnerId || row?.runnerId || '').trim().toLowerCase();
           if (!rid) continue;
           const key = `participant.reminder_1d:${tomorrow}:${rid}`;
           if (await wasCommSent(sends, key)) continue;
           const msg = renderPushFromTemplate(p1Def, p1Override, { dateLabel, locationName: 'Parque de la Vuelta Verde (Playa Park)' });
-          const sent = await sendPushToRunnerIdDirect(rid, msg, { url: '/', type: 'participant_reminder_1d' }).catch(() => false);
-          if (sent) await markCommSent(sends, key, { type: 'participant.reminder_1d', date: tomorrow, runnerId: rid });
+          const sent = await sendPushToRunnerIdDirect(rid, msg, { url: '/', type: 'participant_reminder_1d', category: p1Def.category || 'reminders' }).catch(() => false);
+          if (sent) { await markCommSent(sends, key, { type: 'participant.reminder_1d', date: tomorrow, runnerId: rid }); sentCount1d++; }
         }
       }
 
@@ -292,7 +315,10 @@ function scheduleParticipantReminders() {
           { $match: { _id: { $nin: [null, ''] }, lastDate: { $lte: cutoff } } },
           { $limit: 500 },
         ]).toArray().catch(() => []);
+        let sentCount21d = 0;
         for (const row of agg) {
+          if (sentCount21d >= 200) break;
+          if (isQuietHoursNow()) break;
           const rid = String(row?._id || '').trim().toLowerCase();
           const lastDate = String(row?.lastDate || '').trim();
           if (!rid || !lastDate) continue;
@@ -301,8 +327,8 @@ function scheduleParticipantReminders() {
           const user = await usersRepo.findByNormalizedRunnerId(rid, { runnerId: 1, firstName: 1, lastName: 1 }).catch(() => null);
           const displayName = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() || String(user?.runnerId || rid);
           const msg = renderPushFromTemplate(p21Def, p21Override, { displayName, days: '21' });
-          const sent = await sendPushToRunnerIdDirect(rid, msg, { url: '/', type: 'participant_reminder_21d' }).catch(() => false);
-          if (sent) await markCommSent(sends, key, { type: 'participant.reminder_21d', month, runnerId: rid, lastDate });
+          const sent = await sendPushToRunnerIdDirect(rid, msg, { url: '/', type: 'participant_reminder_21d', category: p21Def.category || 'reminders' }).catch(() => false);
+          if (sent) { await markCommSent(sends, key, { type: 'participant.reminder_21d', month, runnerId: rid, lastDate }); sentCount21d++; }
         }
       }
 
@@ -361,7 +387,7 @@ function scheduleParticipantReminders() {
                 const msg = renderPushFromTemplate(mvDef, mvOverride, { dateLabel, assignedCount: String(assignedCount), neededCount: String(neededCount) });
                 let any = false;
                 for (const rid of adminIds) {
-                  const sent = await sendPushToRunnerIdDirect(rid, msg, { url: '/admin', type: 'volunteer_missing_tomorrow' }).catch(() => false);
+                  const sent = await sendPushToRunnerIdDirect(rid, msg, { url: '/admin', type: 'volunteer_missing_tomorrow', category: mvDef.category || 'volunteer' }).catch(() => false);
                   if (sent) any = true;
                 }
                 if (any || adminIds.length) await markCommSent(sends, key, { type: 'volunteer.missing_tomorrow', date: tomorrow, courseSlug, assignedCount, neededCount });

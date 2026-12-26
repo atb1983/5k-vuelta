@@ -30,6 +30,15 @@ const schema = new mongoose.Schema({
   bestAgeGrade: { type: Number, default: null },
   volunteerCount: { type: Number, default: 0 },
   pushNotificationsDisabled: { type: Boolean, default: false },
+  commPrefs: {
+    type: new mongoose.Schema({
+      results: { type: Boolean, default: true },
+      reminders: { type: Boolean, default: true },
+      volunteer: { type: Boolean, default: true },
+      news: { type: Boolean, default: true },
+    }, { _id: false }),
+    default: () => ({ results: true, reminders: true, volunteer: true, news: true }),
+  },
   dismissedNoticeKeys: { type: [String], default: [] },
   volunteerRoles: { type: [String], default: [] },
   volunteerCourses: { type: [String], default: [] },

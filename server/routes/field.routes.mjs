@@ -164,18 +164,40 @@ async function deliverPush(tokenList, webSubs, { title, body, url = '/', type = 
   return { sent, failed, devices: tokenList.length + webSubs.length, androidDevices: tokenList.length, webDevices: webSubs.length };
 }
 
+async function filterRunnerIdsByCommPref(ids, category) {
+  const list = [...new Set((ids || []).map((id) => String(id || '').trim().toLowerCase()).filter(Boolean))];
+  const cat = String(category || '').trim();
+  if (!list.length || !['results','reminders','volunteer','news'].includes(cat)) return list;
+  try {
+    const users = await usersRepo.findByNormalizedRunnerIds(list, { normalizedRunnerId: 1, commPrefs: 1 });
+    const byId = new Map((users || []).map((u) => [String(u.normalizedRunnerId || '').toLowerCase(), u]));
+    return list.filter((id) => {
+      const u = byId.get(id);
+      if (!u) return true; // unknown -> don't block
+      const pref = u?.commPrefs?.[cat];
+      return pref !== false;
+    });
+  } catch {
+    return list;
+  }
+}
+
 async function sendPushToRunnerIds(ids, payload, env = process.env) {
   try {
     const disabled = await getDisabledPushSet();
-    const list = [...new Set((ids || []).map((id) => String(id || '').trim().toLowerCase()).filter((id) => id && !disabled.has(id)))];
-    if (!list.length) return { sent: 0, failed: 0, devices: 0, androidDevices: 0, webDevices: 0 };
+    const category = String(payload?.category || '').trim();
+    const base = [...new Set((ids || []).map((id) => String(id || '').trim().toLowerCase()).filter((id) => id && !disabled.has(id)))];
+    const list = await filterRunnerIdsByCommPref(base, category);
+    if (!list.length) return { sent: 0, failed: 0, devices: 0, androidDevices: 0, webDevices: 0, skippedByPref: Math.max(0, base.length - list.length) };
     const [tokens, subs] = await Promise.all([
       pushTokensRepo.listByRunnerIds(list).catch(() => []),
       webPushSubsRepo.listByRunnerIds(list).catch(() => []),
     ]);
     const tokenList = (tokens || []).filter((t) => t.token && !disabled.has(String(t.normalizedRunnerId || '').toLowerCase())).map((t) => t.token);
     const webSubs = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth && !disabled.has(String(s.normalizedRunnerId || '').toLowerCase()));
-    return await deliverPush(tokenList, webSubs, payload, env);
+    const result = await deliverPush(tokenList, webSubs, payload, env);
+    if (base.length !== list.length) result.skippedByPref = Math.max(0, base.length - list.length);
+    return result;
   } catch {
     return { sent: 0, failed: 0, devices: 0, androidDevices: 0, webDevices: 0 };
   }
@@ -184,13 +206,20 @@ async function sendPushToRunnerIds(ids, payload, env = process.env) {
 async function sendPushToAll(payload, env = process.env) {
   try {
     const disabled = await getDisabledPushSet();
+    const category = String(payload?.category || '').trim();
     const [tokens, subs] = await Promise.all([
       pushTokensRepo.listAll().catch(() => []),
       webPushSubsRepo.listAll().catch(() => []),
     ]);
-    const tokenList = (tokens || []).filter((t) => t.token && !disabled.has(String(t.normalizedRunnerId || '').toLowerCase())).map((t) => t.token);
-    const webSubs = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth && !disabled.has(String(s.normalizedRunnerId || '').toLowerCase()));
-    return await deliverPush(tokenList, webSubs, payload, env);
+    let tokenRows = (tokens || []).filter((t) => t.token && !disabled.has(String(t.normalizedRunnerId || '').toLowerCase()));
+    let subRows = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth && !disabled.has(String(s.normalizedRunnerId || '').toLowerCase()));
+    if (['results','reminders','volunteer','news'].includes(category)) {
+      const ids = [...new Set([...tokenRows, ...subRows].map((r) => String(r.normalizedRunnerId || '').toLowerCase()).filter(Boolean))];
+      const allowed = new Set(await filterRunnerIdsByCommPref(ids, category));
+      tokenRows = tokenRows.filter((r) => allowed.has(String(r.normalizedRunnerId || '').toLowerCase()));
+      subRows = subRows.filter((r) => allowed.has(String(r.normalizedRunnerId || '').toLowerCase()));
+    }
+    return await deliverPush(tokenRows.map((t) => t.token), subRows, payload, env);
   } catch {
     return { sent: 0, failed: 0, devices: 0, androidDevices: 0, webDevices: 0 };
   }
@@ -1173,7 +1202,7 @@ export function createFieldRoutes(deps = {}) {
           const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
           if (def && isCommTemplateEnabled(def, override)) {
             const msg = renderPushFromTemplate(def, override, { title: post.title || '' });
-            const result = await sendPushToAll({ ...msg, url: '/news', type: 'news_published' }, env);
+            const result = await sendPushToAll({ ...msg, url: '/news', type: 'news_published', category: def.category || 'news' }, env);
             notifications.push = result;
           }
         } catch { /* ignore */ }
@@ -1916,7 +1945,7 @@ export function createFieldRoutes(deps = {}) {
             const vIds = [...new Set((roster || []).map((v) => String(v.normalizedRunnerId || v.runnerId || '').trim().toLowerCase()).filter(Boolean))];
             if (vIds.length) {
               const thanksMsg = renderPushFromTemplate(thanksDef, thanksOverride, { editionNumber, dateLabel });
-              await sendPushToRunnerIds(vIds, { ...thanksMsg, url: `/results/${dateStr}/`, type: 'volunteer_thanks' }, env);
+              await sendPushToRunnerIds(vIds, { ...thanksMsg, url: `/results/${dateStr}/`, type: 'volunteer_thanks', category: thanksDef.category || 'volunteer' }, env);
             }
           }
         } catch { /* ignore */ }
@@ -1937,7 +1966,7 @@ export function createFieldRoutes(deps = {}) {
             const pubMsg = pubDef
               ? renderPushFromTemplate(pubDef, pubOverride, { editionNumber, dateLabel, resultsUrl: `/results/${dateStr}/` })
               : { title: `Resultados publicados · Quedada #${editionNumber}`, body: `Ya puedes consultar los resultados de la quedada del ${dateLabel}.` };
-            if (pubEnabled) pushResult = await sendPushToRunnerIds([...ids], { ...pubMsg, url: `/results/${dateStr}/`, type: 'event_published' }, env);
+            if (pubEnabled) pushResult = await sendPushToRunnerIds([...ids], { ...pubMsg, url: `/results/${dateStr}/`, type: 'event_published', category: pubDef?.category || 'results' }, env);
           }
           if (pushResult) {
             try {
@@ -2595,7 +2624,7 @@ export function createFieldRoutes(deps = {}) {
           const [yyyy, mm, dd] = String(parsed.data.date || '').split('-');
           const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : String(parsed.data.date || '');
           const msg = renderPushFromTemplate(def, override, { dateLabel });
-          await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/volunteer', type: 'volunteer_request_received' }, env);
+          await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/volunteer', type: 'volunteer_request_received', category: def.category || 'volunteer' }, env);
         }
       } catch { /* ignore */ }
       return res.status(201).json({ ok: true, request: { id: String(doc._id), date: doc.date, status: doc.status } });
@@ -2704,7 +2733,7 @@ export function createFieldRoutes(deps = {}) {
             const [yyyy, mm, dd] = String(parsed.data.date || '').split('-');
             const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : String(parsed.data.date || '');
             const msg = renderPushFromTemplate(def, override, { displayName, dateLabel, eventUrl: '/' });
-            await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/', type: 'attendance_first' }, env);
+            await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/', type: 'attendance_first', category: def.category || 'reminders' }, env);
           }
         } catch { /* ignore */ }
       } else if (!alreadyAttendingThisDate) {
@@ -2715,7 +2744,7 @@ export function createFieldRoutes(deps = {}) {
             const [yyyy, mm, dd] = String(parsed.data.date || '').split('-');
             const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : String(parsed.data.date || '');
             const msg = renderPushFromTemplate(def, override, { displayName, dateLabel, eventUrl: '/' });
-            await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/', type: 'attendance_confirm' }, env);
+            await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/', type: 'attendance_confirm', category: def.category || 'reminders' }, env);
           }
         } catch { /* ignore */ }
       }

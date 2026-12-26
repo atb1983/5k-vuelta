@@ -12244,6 +12244,9 @@ function bindField() {
     const titleWrap = $('admin-template-title-wrap');
     const saveBtn = $('admin-template-save');
     const resetBtn = $('admin-template-reset');
+    const previewBtn = $('admin-template-preview');
+    const previewBox = $('admin-template-preview-box');
+    const missingEl = $('admin-template-missing');
     const msg = $('admin-template-msg');
     const listHost = $('admin-comm-actions-list');
     const editorDetails = $('admin-template-editor-details');
@@ -12251,6 +12254,36 @@ function bindField() {
     let templates = [];
     const byKey = () => new Map(templates.map((t) => [t.key, t]));
     const current = () => byKey().get(String(sel.value || '')) || null;
+    const SAMPLE_VARS = { runnerId:'A1234', displayName:'Ana Pérez', dateLabel:'31/12/2026', editionNumber:'12', eventUrl:'https://example.org/events/12', resultsUrl:'https://example.org/results/2026-12-31/', statusLabel:'Aviso', statusMessage:'Cambio de hora.', infoUrl:'https://example.org/volunteer', locationName:'Parque de la Vuelta Verde (Playa Park)', roles:'Cronometraje', contactEmail:'info@example.org', verifyUrl:'https://example.org/verify-email?token=...', profileUrl:'https://example.org/parkrunner/A1234/', milestone:'10', title:'Título de ejemplo', body:'Texto de ejemplo.', days:'21', assignedCount:'1', neededCount:'3', message:'Cambio de hora a las 9:30.' };
+    const renderTemplateText = (tpl, vars) => String(tpl || '').replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, k) => (vars && vars[k] != null ? String(vars[k]) : `{{${k}}}`));
+    const findMissingVars = (tpl, vars) => {
+      const missing = [];
+      String(tpl || '').replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, k) => { if (!(vars && vars[k] != null && String(vars[k]).trim() !== '')) missing.push(k); return ''; });
+      return [...new Set(missing)];
+    };
+    const updateTemplatePreview = (showBox) => {
+      const t = current(); if (!t) return;
+      const vars = { ...SAMPLE_VARS };
+      const subjectVal = String(subject?.value || '');
+      const titleVal = String(title?.value || '');
+      const bodyVal = String(bodyEl?.value || '');
+      const used = [subjectVal, titleVal, bodyVal].join('\n');
+      const missing = findMissingVars(used, vars);
+      if (missingEl) {
+        missingEl.textContent = missing.length ? `Variables sin valor de ejemplo: ${missing.map((v)=>`{{${v}}}`).join(', ')}` : 'Variables OK (vista previa con valores de ejemplo).';
+        missingEl.style.color = missing.length ? '#b45309' : '';
+      }
+      if (showBox && previewBox) {
+        const renderedSubject = t.channel === 'email' ? renderTemplateText(subjectVal, vars) : '';
+        const renderedTitle = t.channel === 'push' ? renderTemplateText(titleVal, vars) : '';
+        const renderedBody = renderTemplateText(bodyVal, vars);
+        previewBox.hidden = false;
+        previewBox.innerHTML = `<p class="vk-help vk-u-0"><strong>Vista previa (ejemplo)</strong></p>`
+          + (renderedSubject ? `<p class="vk-u-0"><strong>Asunto:</strong> ${esc(renderedSubject)}</p>` : '')
+          + (renderedTitle ? `<p class="vk-u-0"><strong>Título:</strong> ${esc(renderedTitle)}</p>` : '')
+          + `<p class="vk-u-0" style="white-space:pre-wrap;">${esc(renderedBody)}</p>`;
+      }
+    };
     const sync = () => {
       const t = current();
       if (!t) return;
@@ -12262,6 +12295,8 @@ function bindField() {
       if (subjectWrap) subjectWrap.hidden = t.channel !== 'email';
       if (titleWrap) titleWrap.hidden = t.channel !== 'push';
       if (msg) msg.textContent = t.updatedAt ? `Última edición: ${fmtDateTime(t.updatedAt)}${t.updatedByRunnerId ? ` · ${t.updatedByRunnerId}` : ''}` : (t.enabled === false ? 'Acción desactivada. Plantilla por defecto.' : 'Usando plantilla por defecto.');
+      if (previewBox) { previewBox.hidden = true; previewBox.innerHTML = ''; }
+      updateTemplatePreview(false);
     };
     const renderOptions = () => {
       sel.innerHTML = templates.map((t) => `<option value="${esc(t.key)}">${esc((t.channel === 'email' ? 'Email' : 'Push') + ' · ' + (t.name || t.key))}${t.isCustomized ? ' (personalizada)' : ''}</option>`).join('');
@@ -12327,6 +12362,8 @@ function bindField() {
       syncToggle();
     }
     sel.addEventListener('change', sync);
+    [subject, title, bodyEl].forEach((el) => el?.addEventListener('input', () => updateTemplatePreview(false)));
+    previewBtn?.addEventListener('click', () => updateTemplatePreview(true));
     saveBtn.addEventListener('click', async () => {
       const t = current(); if (!t) return;
       saveBtn.disabled = true; if (msg) msg.textContent = 'Guardando…';
@@ -13633,11 +13670,19 @@ async function initPushPreferences() {
   const webPushRow = $('web-push-row');
   const isNative = !!nativeAppPlatform();
   if (webPushRow && isNative) webPushRow.hidden = true;
+  const prefMap = { results: $('comm-pref-results'), reminders: $('comm-pref-reminders'), volunteer: $('comm-pref-volunteer'), news: $('comm-pref-news') };
+  const prefStatus = $('comm-prefs-status');
+  const loadPrefs = (user) => {
+    const p = user?.commPrefs || {};
+    for (const [k, el] of Object.entries(prefMap)) { if (el) el.checked = p[k] !== false; }
+  };
   try {
     const data = await fetchJson('/api/5k-verde/me', { credentials: 'same-origin' }).catch(() => null);
     if (data?.user) {
       toggle.checked = !data.user.pushNotificationsDisabled;
       if (webPushRow) webPushRow.hidden = isNative ? true : !!data.user.pushNotificationsDisabled;
+      loadPrefs(data.user);
+      try { currentUser = { ...(currentUser || {}), ...data.user }; } catch {}
     }
   } catch { /* keep default */ }
   toggle.addEventListener('change', async () => {
@@ -13663,6 +13708,28 @@ async function initPushPreferences() {
       toggle.disabled = false;
     }
   });
+  const saveCommPrefs = async () => {
+    const commPrefs = {};
+    for (const [k, el] of Object.entries(prefMap)) commPrefs[k] = !!el?.checked;
+    try {
+      for (const el of Object.values(prefMap)) { if (el) el.disabled = true; }
+      const csrf = await getCsrf().catch(() => '');
+      const res = await fetch('/api/5k-verde/me', {
+        method: 'PUT', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+        body: JSON.stringify({ commPrefs }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error('COMM_PREFS_FAILED');
+      if (prefStatus) prefStatus.textContent = 'Preferencias guardadas.';
+      if (data?.user) loadPrefs(data.user);
+    } catch {
+      if (prefStatus) prefStatus.textContent = 'No se pudieron guardar las preferencias.';
+    } finally {
+      for (const el of Object.values(prefMap)) { if (el) el.disabled = false; }
+    }
+  };
+  for (const el of Object.values(prefMap)) { el?.addEventListener('change', saveCommPrefs); }
 }
 try { initPushPreferences(); } catch {}
 
