@@ -5290,19 +5290,27 @@ function communicationResultText(log) {
     const devices = Number.isFinite(Number(meta.devices))
       ? Number(meta.devices)
       : ((Number(meta.androidDevices) || 0) + (Number(meta.webDevices) || 0));
-    return `Push ${sent}/${devices} disp.${meta.failed ? ` · ${meta.failed} fallo(s)` : ''}`;
+    const parts = [`Push ${sent}/${devices} disp.`];
+    if (meta.failed) parts.push(`${meta.failed} fallo(s)`);
+    if (meta.skippedByPref) parts.push(`${meta.skippedByPref} omitido(s) por preferencia`);
+    if (meta.error) parts.push(`error: ${meta.error}`);
+    return parts.join(' · ');
   }
   if (log.category === 'email') {
     const sent = Number(meta.sent) || 0;
     const total = Number.isFinite(Number(meta.recipients)) ? Number(meta.recipients) : sent;
-    return `Email ${sent}/${total}${meta.failed ? ` · ${meta.failed} fallo(s)` : ''}`;
+    const parts = [`Email ${sent}/${total}`];
+    if (meta.failed) parts.push(`${meta.failed} fallo(s)`);
+    if (meta.skipped) parts.push(`${meta.skipped} omitido(s)`);
+    if (meta.error) parts.push(`error: ${meta.error}`);
+    return parts.join(' · ');
   }
   if (log.category === 'status') {
     const state = String(meta.state || '');
     return state === 'cancelled' ? 'Cancelada' : state === 'warning' ? 'Aviso' : state === 'ongoing' ? 'En curso' : 'Activado';
   }
   if (log.category === 'news') return String(meta.kind === 'report' ? 'Informe' : 'Noticia');
-  return '—';
+  return meta.error ? `Error: ${meta.error}` : '—';
 }
 
 function bindCommunicationHistoryActions(host) {
@@ -12438,7 +12446,7 @@ function bindField() {
       const body = String($('admin-email-body')?.value || '').trim() || 'Este es un email de prueba.';
       try {
         if (msg) msg.textContent = 'Enviando prueba…';
-        const res = await fetch('/api/5k-verde/admin/email', {
+        const res = await fetch('/api/5k-verde/admin/notify-email', {
           method: 'POST', credentials: 'same-origin',
           headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': await getCsrf() },
           body: JSON.stringify({ audience: 'user', user: runnerId, subject, body, courseSlug: adminCourseSlug() }),
@@ -12587,7 +12595,7 @@ function bindField() {
       const url = String($('admin-push-url')?.value || '/').trim() || '/';
       try {
         if (msg) msg.textContent = 'Enviando prueba…';
-        const res = await fetch('/api/5k-verde/admin/push', {
+        const res = await fetch('/api/5k-verde/admin/notify-push', {
           method: 'POST', credentials: 'same-origin',
           headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': await getCsrf() },
           body: JSON.stringify({ audience: 'user', user: runnerId, title, body, url, courseSlug: adminCourseSlug() }),
