@@ -13062,6 +13062,24 @@ function bindField() {
       let notifyEmail = false;
       if (!wasEditing) {
         if (audience === 'date' && !noticeDate) { if (msg) msg.textContent = 'Elige la fecha de la quedada.'; return; }
+        const courseSlug = adminCourseSlug();
+        const courseName = (String(courseSlug || '').toLowerCase() === 'ciudad-real-playa-park') ? 'Ciudad Real · Playa Park' : (courseSlug || 'Recorrido');
+        let pushCountText = 'calculando…';
+        let emailCountText = 'calculando…';
+        try {
+          const common = { audience, courseSlug, ...(audience === 'date' ? { date: noticeDate } : {}) };
+          const [pushPrev, emailPrev] = await Promise.all([
+            fetch('/api/5k-verde/admin/notify-push/preview', { method:'POST', credentials:'same-origin', headers:{ 'Accept':'application/json','Content-Type':'application/json','X-CSRF-Token': await getCsrf().catch(()=> '') }, body: JSON.stringify(common) }).then(r=>r.json()).catch(()=>null),
+            fetch('/api/5k-verde/admin/notify-email/preview', { method:'POST', credentials:'same-origin', headers:{ 'Accept':'application/json','Content-Type':'application/json','X-CSRF-Token': await getCsrf().catch(()=> '') }, body: JSON.stringify(common) }).then(r=>r.json()).catch(()=>null),
+          ]);
+          if (pushPrev && pushPrev.ok !== false) pushCountText = `${Number(pushPrev.devices ?? pushPrev.recipients ?? 0) || 0} dispositivo(s)`;
+          else pushCountText = 'no disponible';
+          if (emailPrev && emailPrev.ok !== false) emailCountText = `${Number(emailPrev.recipients ?? 0) || 0} usuario(s) con email`;
+          else emailCountText = 'no disponible';
+        } catch {
+          pushCountText = 'no disponible';
+          emailCountText = 'no disponible';
+        }
         const dlg = await showAdminActionDialog({
           title: 'Publicar noticia',
           bodyHtml: `
@@ -13070,10 +13088,11 @@ function bindField() {
               <p style="margin:.35rem 0 0;"><strong>${esc(title)}</strong></p>
               <p class="vk-help" style="margin:.25rem 0 0;white-space:pre-wrap;">${esc(body || '—')}</p>
             </div>
+            <p class="vk-help vk-u-0"><strong>Recorrido:</strong> ${esc(courseName)}</p>
             <p class="vk-help"><strong>Audiencia:</strong> ${esc(audienceLabel)}${dateLabel ? ` · ${esc(dateLabel)}` : ''}</p>
             <p class="vk-help vk-u-0"><strong>También avisar por:</strong></p>
-            <label class="vk-check-inline"><input type="checkbox" data-field="notifyPush"> Push <span class="vk-help">(${esc(audienceLabel)}${dateLabel ? ` · ${esc(dateLabel)}` : ''})</span></label>
-            <label class="vk-check-inline"><input type="checkbox" data-field="notifyEmail"> Email <span class="vk-help">(${esc(audienceLabel)}${dateLabel ? ` · ${esc(dateLabel)}` : ''})</span></label>`,
+            <label class="vk-check-inline"><input type="checkbox" data-field="notifyPush"> Push <span class="vk-help">(${esc(pushCountText)})</span></label>
+            <label class="vk-check-inline"><input type="checkbox" data-field="notifyEmail"> Email <span class="vk-help">(${esc(emailCountText)})</span></label>`,
           confirmText: 'Publicar',
           cancelText: 'Cancelar',
         });
