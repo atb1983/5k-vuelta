@@ -12393,6 +12393,24 @@ function bindField() {
     });
     audienceSel?.addEventListener('change', () => { syncAudienceFields('admin-email'); saveComposerDraft('email'); });
     syncAudienceFields('admin-email');
+    $('admin-email-test')?.addEventListener('click', async () => {
+      const msg = $('admin-email-msg');
+      const runnerId = String(currentUser?.runnerId || '').trim();
+      if (!runnerId) { if (msg) msg.textContent = 'No se encontró tu usuario para la prueba.'; return; }
+      const subject = String($('admin-email-subject')?.value || '').trim() || 'Prueba de email';
+      const body = String($('admin-email-body')?.value || '').trim() || 'Este es un email de prueba.';
+      try {
+        if (msg) msg.textContent = 'Enviando prueba…';
+        const res = await fetch('/api/5k-verde/admin/email', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': await getCsrf() },
+          body: JSON.stringify({ audience: 'user', user: runnerId, subject, body, courseSlug: adminCourseSlug() }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { if (msg) msg.textContent = 'No se pudo enviar la prueba.'; return; }
+        if (msg) msg.textContent = `Prueba enviada (${data.sent ?? 0}/${data.recipients ?? 0}).`;
+      } catch { if (msg) msg.textContent = 'No se pudo enviar la prueba.'; }
+    });
     emailSendBtn.addEventListener('click', async () => {
       const msg = $('admin-email-msg');
       const audience = String(audienceSel?.value || 'all');
@@ -12523,6 +12541,25 @@ function bindField() {
     });
     audienceSel?.addEventListener('change', () => { syncAudienceFields('admin-push'); saveComposerDraft('push'); });
     syncAudienceFields('admin-push');
+    $('admin-push-test')?.addEventListener('click', async () => {
+      const msg = $('admin-push-msg');
+      const runnerId = String(currentUser?.runnerId || '').trim();
+      if (!runnerId) { if (msg) msg.textContent = 'No se encontró tu usuario para la prueba.'; return; }
+      const title = String($('admin-push-title')?.value || '').trim() || 'Prueba de push';
+      const body = String($('admin-push-body')?.value || '').trim() || 'Esta es una notificación de prueba.';
+      const url = String($('admin-push-url')?.value || '/').trim() || '/';
+      try {
+        if (msg) msg.textContent = 'Enviando prueba…';
+        const res = await fetch('/api/5k-verde/admin/push', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': await getCsrf() },
+          body: JSON.stringify({ audience: 'user', user: runnerId, title, body, url, courseSlug: adminCourseSlug() }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { if (msg) msg.textContent = 'No se pudo enviar la prueba.'; return; }
+        if (msg) msg.textContent = `Prueba enviada a ti (${data.sent ?? 0}/${data.devices ?? 0} dispositivos).`;
+      } catch { if (msg) msg.textContent = 'No se pudo enviar la prueba.'; }
+    });
     pushSendBtn.addEventListener('click', async () => {
       const msg = $('admin-push-msg');
       const audience = String(audienceSel?.value || 'all');

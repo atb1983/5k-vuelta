@@ -333,6 +333,51 @@ function scheduleParticipantReminders() {
           if (result?.sent !== false) await markCommSent(sends, key, { type: 'auth.verify_reminder', runnerId: rid });
         }
       }
+
+      // Missing volunteers tomorrow: remind admins.
+      const mvDef = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('volunteer.missing_tomorrow_push');
+      const mvOverride = mvDef ? await messageTemplatesRepo.getByKey(mvDef.key).catch(() => null) : null;
+      if (mvDef && isCommTemplateEnabled(mvDef, mvOverride)) {
+        const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const [yyyy, mm, dd] = tomorrow.split('-');
+        const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : tomorrow;
+        const courseSlug = String(process.env.FIVEK_VERDE_DEFAULT_COURSE_SLUG || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+        const key = `volunteer.missing_tomorrow:${tomorrow}:${courseSlug}`;
+        if (!(await wasCommSent(sends, key))) {
+          let shouldWarn = false;
+          if (db) {
+            const ev = await db.collection('fivek_verde_events').findOne({ courseSlug, date: tomorrow, status: { $ne: 'cancelled' } }, { projection: { _id: 1 } }).catch(() => null);
+            const roster = await volunteerRosterRepo.listByDate(courseSlug, tomorrow).catch(() => []);
+            const assignedCount = Array.isArray(roster) ? roster.length : 0;
+            const neededCount = 3;
+            // warn if event exists and roster is low, or if roster is low but there are signups (likely event happening)
+            const attendance = await attendanceRepo.listByDate(courseSlug, tomorrow).catch(() => []);
+            const hasAttendance = Array.isArray(attendance) && attendance.length > 0;
+            if ((ev || hasAttendance) && assignedCount < neededCount) {
+              shouldWarn = true;
+              const admins = await usersRepo.listApprovers().catch(() => []);
+              const adminIds = [...new Set((admins || []).map((u) => String(u.normalizedRunnerId || u.runnerId || '').trim().toLowerCase()).filter(Boolean))];
+              if (adminIds.length) {
+                const msg = renderPushFromTemplate(mvDef, mvOverride, { dateLabel, assignedCount: String(assignedCount), neededCount: String(neededCount) });
+                let any = false;
+                for (const rid of adminIds) {
+                  const sent = await sendPushToRunnerIdDirect(rid, msg, { url: '/admin', type: 'volunteer_missing_tomorrow' }).catch(() => false);
+                  if (sent) any = true;
+                }
+                if (any || adminIds.length) await markCommSent(sends, key, { type: 'volunteer.missing_tomorrow', date: tomorrow, courseSlug, assignedCount, neededCount });
+              } else {
+                await markCommSent(sends, key, { type: 'volunteer.missing_tomorrow', date: tomorrow, courseSlug, assignedCount, neededCount, note: 'no_admins' });
+              }
+            } else if (!ev && !hasAttendance) {
+              // No event signal; don't spam.
+            } else {
+              // Enough volunteers; mark as checked so we don't recheck repeatedly.
+              await markCommSent(sends, key, { type: 'volunteer.missing_tomorrow', date: tomorrow, courseSlug, assignedCount, neededCount, note: 'enough' });
+            }
+          }
+          void shouldWarn;
+        }
+      }
     } catch (err) {
       console.error(`[5K] participant/verify reminder failed: ${String(err?.message || err).slice(0, 200)}`);
     }

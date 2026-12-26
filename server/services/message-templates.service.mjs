@@ -302,6 +302,17 @@ export const MESSAGE_TEMPLATE_DEFS = [
     vars: ['dateLabel', 'message'],
     defaults: { title: 'Cambio en la quedada del {{dateLabel}}', body: '{{message}}' },
   },
+  {
+    key: 'volunteer.missing_tomorrow_push',
+    channel: 'push',
+    name: 'Faltan voluntarios para mañana (admin)',
+    description: 'Recordatorio a admins cuando mañana hay quedada y hay pocos voluntarios asignados.',
+    trigger: '1 día antes (automático, si faltan voluntarios)',
+    audience: 'Admins/directores de carrera',
+    defaultEnabled: false,
+    vars: ['dateLabel', 'assignedCount', 'neededCount'],
+    defaults: { title: 'Faltan voluntarios mañana ({{dateLabel}})', body: 'Mañana hay quedada y solo hay {{assignedCount}} voluntario(s) asignado(s) (mínimo recomendado: {{neededCount}}). Revisa el roster.' },
+  },
 ];
 
 export const MESSAGE_TEMPLATE_DEFS_BY_KEY = new Map(MESSAGE_TEMPLATE_DEFS.map((d) => [d.key, d]));
