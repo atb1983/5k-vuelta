@@ -12257,22 +12257,8 @@ function bindField() {
     setCommChannel(tab.getAttribute('data-comm-channel') || 'news');
   }));
   setCommChannel('news');
-  const commToggle = $('comm-toggle');
   const commSection = $('admin-comm-section');
-  if (commToggle && commSection) {
-    try {
-      const saved = localStorage.getItem('fkv_admin_comm_open');
-      if (saved === '0') commSection.hidden = true;
-      else if (saved === '1') commSection.hidden = false;
-    } catch {}
-    const sync = () => { commToggle.textContent = commSection.hidden ? 'Mostrar' : 'Cerrar'; };
-    sync();
-    commToggle.addEventListener('click', () => {
-      commSection.hidden = !commSection.hidden;
-      try { localStorage.setItem('fkv_admin_comm_open', commSection.hidden ? '0' : '1'); } catch {}
-      sync();
-    });
-  }
+  if (commSection) commSection.hidden = false;
 
   // --- Admin message templates / communication actions editor ---
   (function initAdminMessageTemplates() {
