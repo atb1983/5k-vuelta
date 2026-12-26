@@ -8,6 +8,7 @@ import { connectFiveKDatabase, getFiveKDbName } from './db.mjs';
 import { auditRepo } from './repositories/audit.repo.mjs';
 import { usersRepo } from './repositories/users.repo.mjs';
 import { volunteerRosterRepo } from './repositories/volunteer-roster.repo.mjs';
+import { attendanceRepo } from './repositories/attendance.repo.mjs';
 import { pushTokensRepo } from './repositories/push-tokens.repo.mjs';
 import { webPushSubsRepo } from './repositories/web-push-subs.repo.mjs';
 import { sendPush } from './services/push-fcm.service.mjs';
@@ -164,6 +165,28 @@ app.use((err, req, res, _next) => {
   return res.status(500).json({ ok: false, error: 'INTERNAL_ERROR' });
 });
 
+async function wasCommSent(sends, key) {
+  if (!sends) return false;
+  const exists = await sends.findOne({ key }, { projection: { _id: 1 } }).catch(() => null);
+  return !!exists;
+}
+async function markCommSent(sends, key, fields = {}) {
+  if (!sends) return;
+  await sends.updateOne({ key }, { $setOnInsert: { key, createdAt: new Date(), ...fields } }, { upsert: true }).catch(() => {});
+}
+async function sendPushToRunnerIdDirect(rid, msg, { url = '/', type = 'generic' } = {}) {
+  const [tokens, subs] = await Promise.all([
+    pushTokensRepo.listByRunnerIds([rid]).catch(() => []),
+    webPushSubsRepo.listByRunnerIds([rid]).catch(() => []),
+  ]);
+  const tokenList = (tokens || []).map((t) => t.token).filter(Boolean);
+  const webSubs = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth);
+  let didSend = false;
+  if (tokenList.length) { await sendPush(tokenList, { title: msg.title, body: msg.body, data: { url, type } }, process.env).catch(() => null); didSend = true; }
+  if (webSubs.length) { await sendWebPush(webSubs, { title: msg.title, body: msg.body, url }, process.env).catch(() => null); didSend = true; }
+  return didSend;
+}
+
 function scheduleVolunteerReminders() {
   if (String(process.env.NODE_ENV || '') !== 'production') return;
   const sentKeys = new Set();
@@ -195,7 +218,7 @@ function scheduleVolunteerReminders() {
         const key = `volunteer.reminder_2d:${date}:${rid}`;
         if (!runnerId || sentKeys.has(key)) continue;
         if (sends) {
-          const exists = await sends.findOne({ key }, { projection: { _id: 1 } }).catch(() => null);
+          const exists = await wasCommSent(sends, key);
           if (exists) { sentKeys.add(key); continue; }
         }
         const user = await usersRepo.findByNormalizedRunnerId(rid, { runnerId: 1, email: 1, firstName: 1, lastName: 1 }).catch(() => null);
@@ -210,28 +233,83 @@ function scheduleVolunteerReminders() {
         }
         if (pushEnabled) {
           try {
-            const [tokens, subs] = await Promise.all([
-              pushTokensRepo.listByRunnerIds([rid]).catch(() => []),
-              webPushSubsRepo.listByRunnerIds([rid]).catch(() => []),
-            ]);
-            const tokenList = (tokens || []).map((t) => t.token).filter(Boolean);
-            const webSubs = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth);
-            if (tokenList.length || webSubs.length) {
-              const pmsg = renderPushFromTemplate(pushDef, pushOverride, { dateLabel, locationName: 'Parque de la Vuelta Verde (Playa Park)', roles });
-              const payload = { title: pmsg.title, body: pmsg.body, data: { url: '/volunteer', type: 'volunteer_reminder' } };
-              if (tokenList.length) await sendPush(tokenList, payload, process.env).catch(() => null);
-              if (webSubs.length) await sendWebPush(webSubs, { title: pmsg.title, body: pmsg.body, url: '/volunteer' }, process.env).catch(() => null);
-              didSend = true;
-            }
+            const pmsg = renderPushFromTemplate(pushDef, pushOverride, { dateLabel, locationName: 'Parque de la Vuelta Verde (Playa Park)', roles });
+            const sent = await sendPushToRunnerIdDirect(rid, pmsg, { url: '/volunteer', type: 'volunteer_reminder' });
+            if (sent) didSend = true;
           } catch { /* ignore push errors */ }
         }
         if (didSend) {
           sentKeys.add(key);
-          if (sends) await sends.updateOne({ key }, { $setOnInsert: { key, type: 'volunteer.reminder_2d', date, runnerId: rid, createdAt: new Date() } }, { upsert: true }).catch(() => {});
+          await markCommSent(sends, key, { type: 'volunteer.reminder_2d', date, runnerId: rid });
         }
       }
     } catch (err) {
       console.error(`[5K] volunteer reminder failed: ${String(err?.message || err).slice(0, 200)}`);
+    }
+  };
+  void run();
+  const timer = setInterval(run, 24 * 60 * 60 * 1000);
+  if (typeof timer.unref === 'function') timer.unref();
+}
+
+function scheduleParticipantReminders() {
+  if (String(process.env.NODE_ENV || '') !== 'production') return;
+  const run = async () => {
+    try {
+      const db = getFiveKDb();
+      const sends = db ? db.collection('fivek_verde_comm_sends') : null;
+      if (sends) await sends.createIndex({ key: 1 }, { unique: true }).catch(() => {});
+
+      // 1 day before: remind signed-up participants.
+      const p1Def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('event.participant_reminder_1d_push');
+      const p1Override = p1Def ? await messageTemplatesRepo.getByKey(p1Def.key).catch(() => null) : null;
+      if (p1Def && isCommTemplateEnabled(p1Def, p1Override)) {
+        const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const [yyyy, mm, dd] = tomorrow.split('-');
+        const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : tomorrow;
+        const courseSlug = String(process.env.FIVEK_VERDE_DEFAULT_COURSE_SLUG || 'ciudad-real-playa-park').trim().toLowerCase() || 'ciudad-real-playa-park';
+        const rows = await attendanceRepo.listByDate(courseSlug, tomorrow).catch(() => []);
+        for (const row of (rows || [])) {
+          const rid = String(row?.normalizedRunnerId || row?.runnerId || '').trim().toLowerCase();
+          if (!rid) continue;
+          const key = `participant.reminder_1d:${tomorrow}:${rid}`;
+          if (await wasCommSent(sends, key)) continue;
+          const msg = renderPushFromTemplate(p1Def, p1Override, { dateLabel, locationName: 'Parque de la Vuelta Verde (Playa Park)' });
+          const sent = await sendPushToRunnerIdDirect(rid, msg, { url: '/', type: 'participant_reminder_1d' }).catch(() => false);
+          if (sent) await markCommSent(sends, key, { type: 'participant.reminder_1d', date: tomorrow, runnerId: rid });
+        }
+      }
+
+      // 21 days inactive: users who participated before but not in last 21 days.
+      const p21Def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('event.participant_reminder_21d_push');
+      const p21Override = p21Def ? await messageTemplatesRepo.getByKey(p21Def.key).catch(() => null) : null;
+      if (p21Def && isCommTemplateEnabled(p21Def, p21Override) && db) {
+        const today = new Date().toISOString().slice(0, 10);
+        const cutoff = new Date(Date.now() - 21 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const month = today.slice(0, 7);
+        const attendance = db.collection('fivek_verde_attendance');
+        const agg = await attendance.aggregate([
+          { $group: { _id: '$normalizedRunnerId', lastDate: { $max: '$date' } } },
+          { $match: { _id: { $nin: [null, ''] }, lastDate: { $lte: cutoff } } },
+          { $limit: 500 },
+        ]).toArray().catch(() => []);
+        for (const row of agg) {
+          const rid = String(row?._id || '').trim().toLowerCase();
+          const lastDate = String(row?.lastDate || '').trim();
+          if (!rid || !lastDate) continue;
+          const key = `participant.reminder_21d:${month}:${rid}`;
+          if (await wasCommSent(sends, key)) continue;
+          const user = await usersRepo.findByNormalizedRunnerId(rid, { runnerId: 1, firstName: 1, lastName: 1 }).catch(() => null);
+          const displayName = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() || String(user?.runnerId || rid);
+          const msg = renderPushFromTemplate(p21Def, p21Override, { displayName, days: '21' });
+          const sent = await sendPushToRunnerIdDirect(rid, msg, { url: '/', type: 'participant_reminder_21d' }).catch(() => false);
+          if (sent) await markCommSent(sends, key, { type: 'participant.reminder_21d', month, runnerId: rid, lastDate });
+        }
+      }
+
+      // Email verification reminder: template exists, but auto-send needs a fresh token flow (not wired safely here).
+    } catch (err) {
+      console.error(`[5K] participant/verify reminder failed: ${String(err?.message || err).slice(0, 200)}`);
     }
   };
   void run();
@@ -270,6 +348,7 @@ async function connectMongoWithRetry() {
       console.log(`[5K] Mongo connected (database: ${getFiveKDbName(process.env)})`);
       scheduleAuditPrune();
       scheduleVolunteerReminders();
+      scheduleParticipantReminders();
       return;
     } catch (err) {
       let message = String(err?.message || err || 'unknown error');
