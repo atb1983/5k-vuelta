@@ -9,7 +9,7 @@ import { auditRepo } from './repositories/audit.repo.mjs';
 import { buildPasswordResetEmail, buildVolunteerEmail, buildVerificationEmail } from './services/email.service.mjs';
 import { sendEmail } from './services/email-transport.mjs';
 import { messageTemplatesRepo } from './repositories/message-templates.repo.mjs';
-import { MESSAGE_TEMPLATE_DEFS_BY_KEY, renderEmailFromTemplate } from './services/message-templates.service.mjs';
+import { MESSAGE_TEMPLATE_DEFS_BY_KEY, renderEmailFromTemplate, isCommTemplateEnabled } from './services/message-templates.service.mjs';
 import { createStandaloneCsrf } from './middleware/csrf-origin.mjs';
 import { createCompression } from './middleware/compress.mjs';
 import { createSecurityHeaders } from './middleware/security-headers.mjs';
@@ -57,6 +57,7 @@ app.use('/api/5k-verde', createFiveKVerdeApiRouter({
     const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`;
     const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('auth.reset_password');
     const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
+    if (def && !isCommTemplateEnabled(def, override)) return;
     const msg = def ? renderEmailFromTemplate(def, override, { runnerId, resetUrl }) : buildPasswordResetEmail({ runnerId, resetUrl });
     await sendEmail({ to, ...msg }, process.env);
   },
@@ -64,6 +65,7 @@ app.use('/api/5k-verde', createFiveKVerdeApiRouter({
     if (!to) return;
     const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('auth.verify_email');
     const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
+    if (def && !isCommTemplateEnabled(def, override)) return;
     const msg = def ? renderEmailFromTemplate(def, override, { runnerId, verifyUrl }) : buildVerificationEmail({ runnerId, verifyUrl });
     await sendEmail({ to, ...msg }, process.env);
   },
@@ -72,8 +74,19 @@ app.use('/api/5k-verde', createFiveKVerdeApiRouter({
     if (!admin) return;
     const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('admin.new_volunteer');
     const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
+    if (def && !isCommTemplateEnabled(def, override)) return;
     const msg = def ? renderEmailFromTemplate(def, override, { name, email, message, appInfo }) : buildVolunteerEmail({ name, email, message, appInfo });
     await sendEmail({ to: admin, ...msg }, process.env);
+  },
+  sendWelcomeEmail: async ({ to, runnerId, displayName }) => {
+    if (!to) return;
+    const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('auth.welcome_email');
+    const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
+    if (!def || !isCommTemplateEnabled(def, override)) return;
+    const baseUrl = String(process.env.APP_BASE_URL || '').replace(/\/+$/, '');
+    const profileUrl = `${baseUrl}/parkrunner/${encodeURIComponent(runnerId)}/`;
+    const msg = renderEmailFromTemplate(def, override, { runnerId, displayName: displayName || runnerId, profileUrl });
+    await sendEmail({ to, ...msg }, process.env);
   },
 }));
 

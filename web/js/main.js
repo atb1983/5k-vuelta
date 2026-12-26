@@ -12191,7 +12191,7 @@ function bindField() {
     });
   }
 
-  // --- Admin message templates editor ---
+  // --- Admin message templates / communication actions editor ---
   (function initAdminMessageTemplates() {
     const toggle = $('admin-templates-toggle');
     const body = $('admin-templates-body');
@@ -12206,6 +12206,8 @@ function bindField() {
     const saveBtn = $('admin-template-save');
     const resetBtn = $('admin-template-reset');
     const msg = $('admin-template-msg');
+    const listHost = $('admin-comm-actions-list');
+    const editorDetails = $('admin-template-editor-details');
     if (!sel || !saveBtn) return;
     let templates = [];
     const byKey = () => new Map(templates.map((t) => [t.key, t]));
@@ -12220,10 +12222,53 @@ function bindField() {
       if (bodyEl) bodyEl.value = t.body || '';
       if (subjectWrap) subjectWrap.hidden = t.channel !== 'email';
       if (titleWrap) titleWrap.hidden = t.channel !== 'push';
-      if (msg) msg.textContent = t.updatedAt ? `Última edición: ${fmtDateTime(t.updatedAt)}${t.updatedByRunnerId ? ` · ${t.updatedByRunnerId}` : ''}` : 'Usando plantilla por defecto.';
+      if (msg) msg.textContent = t.updatedAt ? `Última edición: ${fmtDateTime(t.updatedAt)}${t.updatedByRunnerId ? ` · ${t.updatedByRunnerId}` : ''}` : (t.enabled === false ? 'Acción desactivada. Plantilla por defecto.' : 'Usando plantilla por defecto.');
     };
     const renderOptions = () => {
       sel.innerHTML = templates.map((t) => `<option value="${esc(t.key)}">${esc((t.channel === 'email' ? 'Email' : 'Push') + ' · ' + (t.name || t.key))}${t.isCustomized ? ' (personalizada)' : ''}</option>`).join('');
+    };
+    const renderActionsList = () => {
+      if (!listHost) return;
+      if (!templates.length) { listHost.innerHTML = '<p class="vk-help">No hay acciones configurables.</p>'; return; }
+      listHost.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Acción</th><th>Canal</th><th>Audiencia</th><th>Estado</th><th></th></tr></thead><tbody>${templates.map((t) => `
+        <tr>
+          <td data-label="Acción"><div><strong>${esc(t.name || t.key)}</strong></div><div class="vk-help vk-u-0">${esc(t.trigger || t.description || '')}</div></td>
+          <td data-label="Canal"><span class="vk-badge">${esc(t.channel === 'email' ? 'Email' : 'Push')}</span></td>
+          <td data-label="Audiencia">${esc(t.audience || '—')}</td>
+          <td data-label="Estado"><label class="vk-check vk-u-0"><input type="checkbox" data-template-enabled="${esc(t.key)}" ${t.enabled === false ? '' : 'checked'}> ${t.enabled === false ? 'Desactivada' : 'Activa'}</label></td>
+          <td data-label=""><div class="vk-actions vk-u-21"><button class="vk-btn vk-btn--sm" type="button" data-template-edit="${esc(t.key)}">Editar plantilla</button></div></td>
+        </tr>`).join('')}</tbody></table></div>`;
+      listHost.querySelectorAll('[data-template-edit]').forEach((btn) => btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-template-edit') || '';
+        if (!key) return;
+        sel.value = key; sync();
+        if (editorDetails) editorDetails.open = true;
+        editorDetails?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }));
+      listHost.querySelectorAll('[data-template-enabled]').forEach((input) => input.addEventListener('change', async () => {
+        const key = input.getAttribute('data-template-enabled') || '';
+        const t = byKey().get(key); if (!t) return;
+        const enabled = !!input.checked;
+        input.disabled = true;
+        try {
+          const csrf = await getCsrf();
+          const res = await fetch(`/api/5k-verde/admin/message-templates/${encodeURIComponent(key)}`, {
+            method: 'PUT', credentials: 'same-origin',
+            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+            body: JSON.stringify({ enabled }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data?.error || 'save failed');
+          templates = templates.map((x) => x.key === key ? (data.template || { ...x, enabled }) : x);
+          renderOptions(); if (sel.value === key) sync(); renderActionsList();
+          toast(enabled ? 'Acción activada.' : 'Acción desactivada.');
+        } catch {
+          input.checked = !enabled;
+          toast('No se pudo cambiar el estado.');
+        } finally {
+          input.disabled = false;
+        }
+      }));
     };
     const load = async () => {
       try {
@@ -12231,8 +12276,10 @@ function bindField() {
         templates = Array.isArray(data?.templates) ? data.templates : [];
         renderOptions();
         sync();
+        renderActionsList();
       } catch {
         sel.innerHTML = '<option value="">No se pudieron cargar</option>';
+        if (listHost) listHost.innerHTML = '<p class="vk-help">No se pudieron cargar las automatizaciones.</p>';
       }
     };
     if (toggle && body) {
@@ -12254,7 +12301,7 @@ function bindField() {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data?.error || 'save failed');
         templates = templates.map((x) => x.key === t.key ? (data.template || x) : x);
-        renderOptions(); sel.value = t.key; sync();
+        renderOptions(); sel.value = t.key; sync(); renderActionsList();
         if (msg) msg.textContent = 'Plantilla guardada.';
       } catch {
         if (msg) msg.textContent = 'No se pudo guardar la plantilla.';
@@ -12276,7 +12323,7 @@ function bindField() {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data?.error || 'reset failed');
         templates = templates.map((x) => x.key === t.key ? (data.template || x) : x);
-        renderOptions(); sel.value = t.key; sync();
+        renderOptions(); sel.value = t.key; sync(); renderActionsList();
         if (msg) msg.textContent = 'Plantilla restablecida al valor por defecto.';
       } catch {
         if (msg) msg.textContent = 'No se pudo restablecer la plantilla.';

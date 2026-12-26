@@ -144,6 +144,76 @@ export const MESSAGE_TEMPLATE_DEFS = [
       body: 'Has completado {{milestone}} voluntariados. ¡Gracias!',
     },
   },
+  {
+    key: 'auth.welcome_email',
+    channel: 'email',
+    name: 'Bienvenida (nuevo usuario)',
+    description: 'Email de bienvenida cuando un usuario se registra por primera vez.',
+    trigger: 'Al registrarse un usuario nuevo',
+    audience: 'Usuario nuevo (1)',
+    defaultEnabled: false,
+    vars: ['runnerId', 'displayName', 'profileUrl'],
+    defaults: {
+      subject: 'Bienvenido/a a 5K La Vuelta Verde',
+      body: 'Hola {{displayName}},\n\nTu cuenta ya está lista. Tu ID de corredor es {{runnerId}}.\n\nPuedes ver tu perfil aquí:\n{{profileUrl}}\n\n¡Nos vemos en la próxima quedada!',
+    },
+  },
+  {
+    key: 'auth.welcome_push',
+    channel: 'push',
+    name: 'Bienvenida (nuevo usuario, push)',
+    description: 'Notificación push de bienvenida cuando un usuario se registra.',
+    trigger: 'Al registrarse un usuario nuevo',
+    audience: 'Usuario nuevo (1)',
+    defaultEnabled: false,
+    vars: ['runnerId', 'displayName'],
+    defaults: {
+      title: 'Bienvenido/a a 5K La Vuelta Verde',
+      body: 'Hola {{displayName}}, tu cuenta ya está lista ({{runnerId}}). ¡Nos vemos en la próxima quedada!',
+    },
+  },
+  {
+    key: 'event.first_registration_push',
+    channel: 'push',
+    name: 'Primera inscripción a quedada (push)',
+    description: 'Push cuando un usuario se apunta por primera vez a una quedada.',
+    trigger: 'Al apuntarse a una quedada por primera vez',
+    audience: 'Usuario que se apunta (1)',
+    defaultEnabled: false,
+    vars: ['displayName', 'dateLabel', 'eventUrl'],
+    defaults: {
+      title: '¡Te has apuntado a la quedada!',
+      body: 'Hola {{displayName}}, ya estás apuntado/a a la quedada del {{dateLabel}}. Te avisaremos si hay novedades.',
+    },
+  },
+  {
+    key: 'volunteer.reminder_2d_email',
+    channel: 'email',
+    name: 'Recordatorio a voluntarios (2 días antes)',
+    description: 'Email a voluntarios asignados 2 días antes de la quedada con información práctica.',
+    trigger: '2 días antes de la quedada (automático)',
+    audience: 'Voluntarios asignados a la quedada',
+    defaultEnabled: false,
+    vars: ['displayName', 'dateLabel', 'locationName', 'roles', 'contactEmail', 'infoUrl'],
+    defaults: {
+      subject: 'Recordatorio de voluntariado — {{dateLabel}}',
+      body: 'Hola {{displayName}},\n\nFaltan 2 días para la quedada de 5K La Vuelta Verde.\n\nFecha: {{dateLabel}}\nLugar: {{locationName}}\nTu rol: {{roles}}\n\nQué traer / qué hacer:\n- Llega con tiempo para preparar la salida.\n- Si tu rol es cronometraje o escaneo, lleva el móvil con batería.\n- Revisa la información del evento antes de salir.\n\nSi tienes dudas o surge algún problema, responde a este correo o contacta con {{contactEmail}}.\n\nMás información: {{infoUrl}}',
+    },
+  },
+  {
+    key: 'volunteer.reminder_2d_push',
+    channel: 'push',
+    name: 'Recordatorio a voluntarios (2 días antes, push)',
+    description: 'Push a voluntarios asignados 2 días antes de la quedada.',
+    trigger: '2 días antes de la quedada (automático)',
+    audience: 'Voluntarios asignados a la quedada',
+    defaultEnabled: false,
+    vars: ['dateLabel', 'locationName', 'roles'],
+    defaults: {
+      title: 'Recordatorio: voluntariado {{dateLabel}}',
+      body: 'Faltan 2 días para la quedada en {{locationName}}. Rol: {{roles}}. Revisa la info y avisa si hay cualquier problema.',
+    },
+  },
 ];
 
 export const MESSAGE_TEMPLATE_DEFS_BY_KEY = new Map(MESSAGE_TEMPLATE_DEFS.map((d) => [d.key, d]));
@@ -157,17 +227,21 @@ export function renderTemplateString(template, vars = {}) {
 
 export function resolveTemplate(def, override = null) {
   const o = override && typeof override === 'object' ? override : {};
+  const hasOverride = Boolean(o && (o.key || o.updatedAt || o.subject || o.title || o.body || o.enabled === false || o.enabled === true));
+  const defaultEnabled = def.defaultEnabled !== false;
   return {
     key: def.key,
     channel: def.channel,
     name: def.name,
     description: def.description,
-    vars: def.vars,
+    trigger: def.trigger || '',
+    audience: def.audience || '',
+    vars: def.vars || [],
     subject: (o.subject != null && String(o.subject).trim() !== '') ? String(o.subject) : def.defaults.subject || '',
     title: (o.title != null && String(o.title).trim() !== '') ? String(o.title) : def.defaults.title || '',
     body: (o.body != null && String(o.body).trim() !== '') ? String(o.body) : def.defaults.body || '',
-    enabled: o.enabled !== false,
-    isCustomized: Boolean(o && (o.subject || o.title || o.body) && o.key),
+    enabled: typeof o.enabled === 'boolean' ? o.enabled : defaultEnabled,
+    isCustomized: Boolean(o && ((o.subject && String(o.subject).trim()) || (o.title && String(o.title).trim()) || (o.body && String(o.body).trim()))),
     updatedAt: o.updatedAt || null,
     updatedByRunnerId: o.updatedByRunnerId || '',
   };
@@ -199,4 +273,8 @@ export function renderPushFromTemplate(def, override, vars = {}) {
     body: (rendered.body || '').slice(0, 500),
     templateKey: def.key,
   };
+}
+
+export function isCommTemplateEnabled(def, override = null) {
+  return resolveTemplate(def, override).enabled !== false;
 }
