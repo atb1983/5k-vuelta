@@ -3124,6 +3124,7 @@ export function createFieldRoutes(deps = {}) {
     date: z.string().trim().refine(isValidCalendarDate, { message: 'INVALID_DATE' }).optional(),
     editionNumber: z.number().int().min(1).optional(),
     courseSlug: z.string().trim().min(1).max(80).optional().default('ciudad-real-playa-park'),
+    scheduledAt: z.string().trim().max(40).optional().default(''),
   });
   async function resolveAdminEmailRecipients(data) {
     const ids = await adminPushRecipientIds(data);
@@ -3269,6 +3270,24 @@ export function createFieldRoutes(deps = {}) {
     if (parsed.data.audience === 'user' && !String(parsed.data.user || '').trim()) return res.status(400).json({ ok: false, error: 'USER_REQUIRED' });
     if (parsed.data.audience === 'date' && !parsed.data.date) return res.status(400).json({ ok: false, error: 'DATE_REQUIRED' });
     try {
+      const scheduledAt = String(parsed.data.scheduledAt || '').trim();
+      if (scheduledAt) {
+        const when = new Date(scheduledAt);
+        if (!Number.isNaN(when.getTime()) && when.getTime() > Date.now() + 30_000) {
+          const db = getFiveKDb();
+          if (db) {
+            await db.collection('fivek_verde_scheduled_comms').insertOne({
+              kind: 'email',
+              payload: { ...parsed.data, scheduledAt: when.toISOString() },
+              scheduledAt: when,
+              status: 'pending',
+              createdAt: new Date(),
+              createdBy: req.fivekField?.runnerId || '',
+            });
+            return res.json({ ok: true, scheduled: true, scheduledAt: when.toISOString() });
+          }
+        }
+      }
       const recipients = await resolveAdminEmailRecipients(parsed.data);
       if (!recipients.length) return res.json({ ok: true, sent: 0, failed: 0, recipients: 0 });
       const msg = buildAdminCustomEmail(parsed.data);

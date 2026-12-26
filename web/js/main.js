@@ -12350,14 +12350,23 @@ function bindField() {
     const renderActionsList = () => {
       if (!listHost) return;
       if (!templates.length) { listHost.innerHTML = '<p class="vk-help">No hay acciones configurables.</p>'; return; }
-      listHost.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Acción</th><th>Canal</th><th>Audiencia</th><th>Estado</th><th></th></tr></thead><tbody>${templates.map((t) => `
+      const baseKey = (k) => String(k || '').replace(/_(push|email)$/,'');
+      const groups = [];
+      const seen = new Set();
+      for (const t of templates) {
+        const b = baseKey(t.key);
+        if (seen.has(b)) continue;
+        seen.add(b);
+        groups.push({ base: b, items: templates.filter((x) => baseKey(x.key) === b) });
+      }
+      listHost.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Acción</th><th>Canal</th><th>Audiencia</th><th>Estado</th><th></th></tr></thead><tbody>${groups.map((g) => g.items.map((t, idx) => `
         <tr>
-          <td data-label="Acción"><div><strong>${esc(t.name || t.key)}</strong></div><div class="vk-help vk-u-0">${esc(t.trigger || t.description || '')}</div></td>
+          <td data-label="Acción"><div><strong>${esc(t.name || t.key)}</strong>${g.items.length > 1 ? ` <span class="vk-help">(${idx === 0 ? 'grupo' : 'vinculada'})</span>` : ''}</div><div class="vk-help vk-u-0">${esc(t.trigger || t.description || '')}</div></td>
           <td data-label="Canal"><span class="vk-badge">${esc(t.channel === 'email' ? 'Email' : 'Push')}</span></td>
           <td data-label="Audiencia">${esc(t.audience || '—')}</td>
           <td data-label="Estado"><label class="vk-check vk-u-0"><input type="checkbox" data-template-enabled="${esc(t.key)}" ${t.enabled === false ? '' : 'checked'}> ${t.enabled === false ? 'Desactivada' : 'Activa'}</label></td>
           <td data-label=""><div class="vk-actions vk-u-21"><button class="vk-btn vk-btn--sm" type="button" data-template-edit="${esc(t.key)}">Editar plantilla</button></div></td>
-        </tr>`).join('')}</tbody></table></div>`;
+        </tr>`).join('')).join('')}</tbody></table></div>`;
       listHost.querySelectorAll('[data-template-edit]').forEach((btn) => btn.addEventListener('click', () => {
         const key = btn.getAttribute('data-template-edit') || '';
         if (!key) return;
@@ -12502,6 +12511,7 @@ function bindField() {
       const subject = String($('admin-email-subject')?.value || '').trim();
       const body = String($('admin-email-body')?.value || '').trim();
       const url = String($('admin-email-url')?.value || '/').trim() || '/';
+      const scheduledAt = String($('admin-email-scheduled-at')?.value || '').trim();
       if (audience === 'date' && !date) { if (msg) msg.textContent = 'Elige la fecha de la quedada.'; return; }
       if (audience === 'user' && !user) { if (msg) msg.textContent = 'Escribe el ID de corredor o el email.'; return; }
       if (!subject || !body) { if (msg) msg.textContent = 'Escribe un asunto y un mensaje.'; return; }
@@ -12512,6 +12522,7 @@ function bindField() {
       const payload = { audience, courseSlug: adminCourseSlug(), subject, body, url };
       if (audience === 'user') payload.user = user;
       if (audience === 'date') payload.date = date;
+      if (scheduledAt) payload.scheduledAt = new Date(scheduledAt).toISOString();
       try {
         emailSendBtn.disabled = true;
         if (msg) msg.textContent = 'Calculando destinatarios…';
@@ -12534,7 +12545,7 @@ function bindField() {
           cancelText: 'Cancelar',
         });
         if (!ok) { if (msg) msg.textContent = 'Envío cancelado.'; return; }
-        if (msg) msg.textContent = 'Enviando emails…';
+        if (msg) msg.textContent = scheduledAt ? 'Programando email…' : 'Enviando emails…';
         const res = await fetch('/api/5k-verde/admin/notify-email', {
           method: 'POST', credentials: 'same-origin',
           headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
@@ -12542,11 +12553,16 @@ function bindField() {
         });
         const data = await res.json().catch(() => ({}));
         if (res.status === 401 || data.error === 'UNAUTHORIZED') { setFieldToken('', ''); if (msg) msg.textContent = 'Sesión caducada.'; return; }
-        if (!res.ok) { if (msg) msg.textContent = 'No se pudo enviar el email.'; return; }
-        if (msg) msg.textContent = `Email enviado: ${Number(data.sent) || 0} de ${Number(data.recipients) || 0}${data.failed ? `, ${Number(data.failed)} fallo(s)` : ''}.`;
-        if ((Number(data.sent) || 0) > 0) {
-          $('admin-email-subject').value = '';
-          $('admin-email-body').value = '';
+        if (!res.ok) { if (msg) msg.textContent = scheduledAt ? 'No se pudo programar el email.' : 'No se pudo enviar el email.'; return; }
+        if (data.scheduled) {
+          if (msg) msg.textContent = `Email programado para ${new Date(data.scheduledAt || scheduledAt).toLocaleString('es-ES')}.`;
+          toast('Email programado.');
+        } else {
+          if (msg) msg.textContent = `Email enviado: ${Number(data.sent) || 0} de ${Number(data.recipients) || 0}${data.failed ? `, ${Number(data.failed)} fallo(s)` : ''}.`;
+          if ((Number(data.sent) || 0) > 0) {
+            $('admin-email-subject').value = '';
+            $('admin-email-body').value = '';
+          }
         }
       } catch {
         if (msg) msg.textContent = 'No se pudo enviar el email.';

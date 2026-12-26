@@ -286,9 +286,8 @@ function scheduleQueuedComms() {
         const doc = claimed?.value || claimed;
         if (!doc || doc.status !== 'sending') continue;
         try {
-          if (doc.kind === 'push') {
+          if (doc.kind === 'push' || doc.kind === 'email') {
             const p = doc.payload || {};
-            // minimal: send to all or user/date/volunteers using stored payload
             const audience = String(p.audience || 'all');
             let ids = [];
             if (audience === 'user') {
@@ -307,17 +306,36 @@ function scheduleQueuedComms() {
               ]);
               ids = [...new Set([...(intents||[]), ...(roster||[])].map((r) => String(r.normalizedRunnerId || r.runnerId || '').toLowerCase()).filter(Boolean))];
             }
-            const msg = { title: String(p.title || ''), body: String(p.body || '') };
             const url = String(p.url || '/').trim() || '/';
             let sentCount = 0;
-            if (audience === 'all') {
-              const [tokens, subs] = await Promise.all([pushTokensRepo.listAll().catch(() => []), webPushSubsRepo.listAll().catch(() => [])]);
-              const tokenList = (tokens || []).map((t) => t.token).filter(Boolean);
-              const webSubs = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth);
-              if (tokenList.length) { await sendPush(tokenList, { title: msg.title, body: msg.body, data: { url, type: 'admin_scheduled' } }, process.env).catch(() => null); sentCount += tokenList.length; }
-              if (webSubs.length) { await sendWebPush(webSubs, { title: msg.title, body: msg.body, url }, process.env).catch(() => null); sentCount += webSubs.length; }
+            if (doc.kind === 'push') {
+              const msg = { title: String(p.title || ''), body: String(p.body || '') };
+              if (audience === 'all') {
+                const [tokens, subs] = await Promise.all([pushTokensRepo.listAll().catch(() => []), webPushSubsRepo.listAll().catch(() => [])]);
+                const tokenList = (tokens || []).map((t) => t.token).filter(Boolean);
+                const webSubs = (subs || []).filter((s) => s.endpoint && s.p256dh && s.auth);
+                if (tokenList.length) { await sendPush(tokenList, { title: msg.title, body: msg.body, data: { url, type: 'admin_scheduled' } }, process.env).catch(() => null); sentCount += tokenList.length; }
+                if (webSubs.length) { await sendWebPush(webSubs, { title: msg.title, body: msg.body, url }, process.env).catch(() => null); sentCount += webSubs.length; }
+              } else {
+                for (const rid of ids) { const sent = await sendPushToRunnerIdDirect(rid, msg, { url, type: 'admin_scheduled' }).catch(() => false); if (sent) sentCount++; }
+              }
             } else {
-              for (const rid of ids) { const sent = await sendPushToRunnerIdDirect(rid, msg, { url, type: 'admin_scheduled' }).catch(() => false); if (sent) sentCount++; }
+              const subject = String(p.subject || 'Aviso 5K La Vuelta Verde').slice(0, 200);
+              const body = String(p.body || '').trim();
+              const baseUrl = String(process.env.APP_BASE_URL || '').replace(/\/+$/, '');
+              const link = url.startsWith('http') ? url : (baseUrl ? `${baseUrl}${url.startsWith('/') ? url : `/${url}`}` : url);
+              const recipients = audience === 'all'
+                ? await usersRepo.listAllWithEmail().catch(() => [])
+                : await usersRepo.findByNormalizedRunnerIds(ids, { email: 1, firstName: 1, lastName: 1, runnerId: 1 }).catch(() => []);
+              const seen = new Set();
+              for (const u of (recipients || [])) {
+                const to = String(u?.email || '').trim().toLowerCase();
+                if (!to || seen.has(to)) continue;
+                seen.add(to);
+                const name = [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || String(u.runnerId || '');
+                const r = await sendEmail({ to, subject, text: `${name ? `Hola ${name},\n\n` : ''}${body}\n\n${link ? `Enlace: ${link}\n\n` : ''}5K La Vuelta Verde`, html: `<p>${name ? `Hola ${name},` : 'Hola,'}</p><p>${String(body).replace(/\n/g,'<br>')}</p>${link ? `<p><a href="${link}">Abrir enlace</a></p>` : ''}<p>5K La Vuelta Verde</p>` }, process.env).catch(() => null);
+                if (r?.sent !== false) sentCount++;
+              }
             }
             await col.updateOne({ _id: item._id }, { $set: { status: 'sent', sentAt: new Date(), result: { sentCount } } }).catch(() => {});
           } else {
