@@ -19,6 +19,8 @@ import { newsRepo } from '../repositories/news.repo.mjs';
 import { clubsRepo } from '../repositories/clubs.repo.mjs';
 import { clubVerificationRequestsRepo } from '../repositories/club-verification-requests.repo.mjs';
 import { clubCreateSchema, clubUpdateSchema, clubVerificationRequestCreateSchema, clubVerificationRequestEditSchema, clubVerificationRequestStatusSchema } from '../schemas/club.schemas.mjs';
+import { messageTemplatesRepo } from '../repositories/message-templates.repo.mjs';
+import { MESSAGE_TEMPLATE_DEFS, MESSAGE_TEMPLATE_DEFS_BY_KEY, resolveTemplate, renderResolvedTemplate, renderEmailFromTemplate, renderPushFromTemplate } from '../services/message-templates.service.mjs';
 import { volunteerRosterRepo } from '../repositories/volunteer-roster.repo.mjs';
 import { volunteerRepo } from '../repositories/volunteer.repo.mjs';
 import { volunteerRequestsRepo } from '../repositories/volunteer-requests.repo.mjs';
@@ -227,19 +229,18 @@ async function notifyDateStatusPush({ courseSlug, eventDate, state, message = ''
     const [yyyy, mm, dd] = String(eventDate).split('-');
     const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : eventDate;
     const extra = String(message || '').trim();
-    let title;
-    let body;
-    if (state === 'warning') {
-      title = `Aviso en la quedada del ${dateLabel}`;
-      body = extra || `La quedada del ${dateLabel} tiene un aviso. Revisa la información antes de asistir.`;
-    } else if (state === 'normal') {
-      title = `Quedada del ${dateLabel}: estado normal`;
-      body = extra || `La quedada del ${dateLabel} vuelve a su estado normal.`;
-    } else {
-      title = `Quedada del ${dateLabel} cancelada`;
-      body = extra || `La quedada del ${dateLabel} está cancelada.`;
-    }
-    return await sendPushToRunnerIds(ids, { title, body: body.slice(0, 500), url: '/', type: 'event_status' }, env);
+    const stateLabel = state === 'warning' ? 'aviso' : (state === 'normal' ? 'estado normal' : 'cancelada');
+    const defaultMessage = state === 'warning'
+      ? `La quedada del ${dateLabel} tiene un aviso. Revisa la información antes de asistir.`
+      : state === 'normal'
+        ? `La quedada del ${dateLabel} vuelve a su estado normal.`
+        : `La quedada del ${dateLabel} está cancelada.`;
+    const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('event.date_status_push');
+    const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
+    const rendered = def
+      ? renderPushFromTemplate(def, override, { dateLabel, state: String(state || ''), stateLabel, message: extra || defaultMessage })
+      : { title: state === 'warning' ? `Aviso en la quedada del ${dateLabel}` : (state === 'normal' ? `Quedada del ${dateLabel}: estado normal` : `Quedada del ${dateLabel} cancelada`), body: (extra || defaultMessage).slice(0, 500) };
+    return await sendPushToRunnerIds(ids, { title: rendered.title, body: rendered.body.slice(0, 500), url: '/', type: 'event_status' }, env);
   } catch {
     return { sent: 0, failed: 0, devices: 0, androidDevices: 0, webDevices: 0 };
   }
@@ -315,18 +316,25 @@ export function createFieldRoutes(deps = {}) {
     const base = String(env.APP_BASE_URL || env.BASE_URL || '').replace(/\/+$/, '');
     const date = new Date(event.date).toISOString().slice(0, 10);
     const resultsUrl = base ? `${base}/results/${date}/` : `/results/${date}/`;
+    const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('event.results_ready_email');
+    const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
     let sent = 0;
     await Promise.allSettled(recipients.map(async (u) => {
-      const { subject, html, text } = buildResultsReadyEmail({
+      const vars = {
         runnerId: u.runnerId || '',
         displayName: safeName(u),
         editionNumber: event.editionNumber,
         date,
         resultsUrl,
-        subject: payload?.subject || '',
-        text: payload?.text || '',
-      });
-      const result = await sendEmailMessage({ to: u.email, subject, html, text });
+      };
+      const baseMsg = def
+        ? renderEmailFromTemplate(def, override, vars)
+        : buildResultsReadyEmail({ ...vars, subject: payload?.subject || '', text: payload?.text || '' });
+      // Allow explicit custom subject/text payload to override template/default.
+      const msg = (payload?.subject || payload?.text)
+        ? buildResultsReadyEmail({ ...vars, subject: payload?.subject || '', text: payload?.text || '' })
+        : baseMsg;
+      const result = await sendEmailMessage({ to: u.email, subject: msg.subject, html: msg.html, text: msg.text });
       if (result?.sent !== false) sent += 1;
     }));
     return { sent };
@@ -351,29 +359,36 @@ export function createFieldRoutes(deps = {}) {
       const submitterName = submitterUser ? safeName(submitterUser) : (actor?.runnerId || 'Voluntario');
       const base = String(env.APP_BASE_URL || '').trim().replace(/\/+$/, '');
       const adminUrl = base ? `${base}/admin` : '/admin';
-      const email = buildPendingApprovalEmail({
-        editionNumber,
-        date: dateLabel,
-        locationName: event?.locationName || '',
-        submitterName,
-        submitterRunnerId: actor?.runnerId || '',
-        finishersCount: Array.isArray(event?.finishers) ? event.finishers.length : 0,
-        volunteersCount: Number(event?.volunteersCount) || 0,
-        adminUrl,
-      });
+      const pendingEmailDef = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('event.pending_approval_email');
+      const pendingEmailOverride = pendingEmailDef ? await messageTemplatesRepo.getByKey(pendingEmailDef.key).catch(() => null) : null;
+      const email = pendingEmailDef
+        ? renderEmailFromTemplate(pendingEmailDef, pendingEmailOverride, {
+            editionNumber, date: dateLabel, locationName: event?.locationName || '', submitterName,
+            submitterRunnerId: actor?.runnerId || '',
+            finishersCount: Array.isArray(event?.finishers) ? event.finishers.length : 0,
+            volunteersCount: Number(event?.volunteersCount) || 0,
+            adminUrl,
+          })
+        : buildPendingApprovalEmail({
+            editionNumber, date: dateLabel, locationName: event?.locationName || '', submitterName,
+            submitterRunnerId: actor?.runnerId || '',
+            finishersCount: Array.isArray(event?.finishers) ? event.finishers.length : 0,
+            volunteersCount: Number(event?.volunteersCount) || 0,
+            adminUrl,
+          });
       let emails = 0;
       await Promise.allSettled(recipients.filter((u) => u.email).map(async (u) => {
         const result = await sendEmailMessage({ to: u.email, ...email });
         if (result?.sent !== false) emails += 1;
       }));
       const ids = recipients.map((u) => String(u.normalizedRunnerId || u.runnerId || '').trim().toLowerCase()).filter(Boolean);
+      const pendingPushDef = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('event.pending_approval_push');
+      const pendingPushOverride = pendingPushDef ? await messageTemplatesRepo.getByKey(pendingPushDef.key).catch(() => null) : null;
+      const pendingPushMsg = pendingPushDef
+        ? renderPushFromTemplate(pendingPushDef, pendingPushOverride, { editionNumber, dateLabel, dateLabelSuffix: dateLabel ? ` del ${dateLabel}` : '', submitterName })
+        : { title: `Quedada pendiente de aprobación (#${editionNumber})`, body: `${submitterName} ha enviado la quedada${dateLabel ? ` del ${dateLabel}` : ''}. Revísala y apruébala.` };
       const push = ids.length
-        ? await sendPushToRunnerIds(ids, {
-          title: `Quedada pendiente de aprobación (#${editionNumber})`,
-          body: `${submitterName} ha enviado la quedada${dateLabel ? ` del ${dateLabel}` : ''}. Revísala y apruébala.`,
-          url: '/admin',
-          type: 'pending_approval',
-        }, env)
+        ? await sendPushToRunnerIds(ids, { ...pendingPushMsg, url: '/admin', type: 'pending_approval' }, env)
         : null;
       const actorType = actor?.scope === 'admin' ? 'admin' : (actorId ? 'volunteer' : 'system');
       try {
@@ -1616,12 +1631,17 @@ export function createFieldRoutes(deps = {}) {
           const accepted = effectiveStatus === 'accepted';
           const note = String(effectiveReviewNote || '').trim();
           const clubName = String(request.clubName || 'el club').trim();
-          const title = accepted ? 'Solicitud de verificación aceptada' : 'Solicitud de verificación rechazada';
-          const body = accepted
+          const statusLabel = accepted ? 'aceptada' : 'rechazada';
+          const defaultBody = accepted
             ? `Tu solicitud para verificar ${clubName} ha sido aceptada. El club ya está en el directorio verificado.`
             : (note ? `Tu solicitud para verificar ${clubName} no ha sido aceptada. Motivo: ${note}` : `Tu solicitud para verificar ${clubName} no ha sido aceptada.`);
+          const clubDef = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('club.verification_push');
+          const clubOverride = clubDef ? await messageTemplatesRepo.getByKey(clubDef.key).catch(() => null) : null;
+          const clubMsg = clubDef
+            ? renderPushFromTemplate(clubDef, clubOverride, { clubName, status: effectiveStatus, statusLabel, reviewNote: note, message: defaultBody })
+            : { title: accepted ? 'Solicitud de verificación aceptada' : 'Solicitud de verificación rechazada', body: defaultBody };
           const url = accepted && (club?.slug || updated.createdClubSlug) ? `/club/${encodeURIComponent(club?.slug || updated.createdClubSlug)}` : '/verificar-club';
-          pushResult = await sendPushToRunnerIds([rid], { title, body: body.slice(0, 500), url, type: 'club_verification' }, env);
+          pushResult = await sendPushToRunnerIds([rid], { title: clubMsg.title, body: clubMsg.body.slice(0, 500), url, type: 'club_verification' }, env);
           try {
             await auditRepo.createLog({
               actorType: 'admin',
@@ -1667,7 +1687,12 @@ export function createFieldRoutes(deps = {}) {
           : parsed.data.state === 'warning'
             ? 'El recorrido tiene un aviso.'
             : 'El recorrido está en curso.');
-        pushResult = await sendPushToAll({ title: `Estado del recorrido: ${stateLabel}`, body: body.slice(0, 500), url: '/', type: 'course_status' }, env);
+        const courseStatusDef = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('course.status_push');
+        const courseStatusOverride = courseStatusDef ? await messageTemplatesRepo.getByKey(courseStatusDef.key).catch(() => null) : null;
+        const courseStatusMsg = courseStatusDef
+          ? renderPushFromTemplate(courseStatusDef, courseStatusOverride, { stateLabel, message: body, state: parsed.data.state })
+          : { title: `Estado del recorrido: ${stateLabel}`, body: body.slice(0, 500) };
+        pushResult = await sendPushToAll({ ...courseStatusMsg, url: '/', type: 'course_status' }, env);
         try {
           await auditRepo.createLog({
             actorType: 'admin',
@@ -1875,12 +1900,12 @@ export function createFieldRoutes(deps = {}) {
             if (id) ids.add(id);
           }
           if (ids.size) {
-            pushResult = await sendPushToRunnerIds([...ids], {
-              title: `Resultados publicados · Quedada #${editionNumber}`,
-              body: `Ya puedes consultar los resultados de la quedada del ${dateLabel}.`,
-              url: `/results/${dateStr}/`,
-              type: 'event_published',
-            }, env);
+            const pubDef = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('event.results_published_push');
+            const pubOverride = pubDef ? await messageTemplatesRepo.getByKey(pubDef.key).catch(() => null) : null;
+            const pubMsg = pubDef
+              ? renderPushFromTemplate(pubDef, pubOverride, { editionNumber, dateLabel, resultsUrl: `/results/${dateStr}/` })
+              : { title: `Resultados publicados · Quedada #${editionNumber}`, body: `Ya puedes consultar los resultados de la quedada del ${dateLabel}.` };
+            pushResult = await sendPushToRunnerIds([...ids], { ...pubMsg, url: `/results/${dateStr}/`, type: 'event_published' }, env);
           }
           if (pushResult) {
             try {
@@ -1914,23 +1939,23 @@ export function createFieldRoutes(deps = {}) {
             if (!rid) continue;
             const runsAfter = Number(u.totalRuns || 0);
             const runMilestone = milestone(runsAfter);
+            const runMilestoneDef = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('milestone.run_push');
+            const runMilestoneOverride = runMilestoneDef ? await messageTemplatesRepo.getByKey(runMilestoneDef.key).catch(() => null) : null;
+            const volMilestoneDef = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('milestone.volunteer_push');
+            const volMilestoneOverride = volMilestoneDef ? await messageTemplatesRepo.getByKey(volMilestoneDef.key).catch(() => null) : null;
             if (runsAfter > before.totalRuns && runMilestone && runMilestone !== milestone(before.totalRuns)) {
-              await sendMilestone(rid, {
-                title: `¡Nuevo hito: ${runMilestone} quedadas!`,
-                body: `Has completado ${runMilestone} quedadas. ¡Sigue así!`,
-                url: '/me/',
-                type: 'milestone',
-              });
+              const msg = runMilestoneDef
+                ? renderPushFromTemplate(runMilestoneDef, runMilestoneOverride, { milestone: runMilestone })
+                : { title: `¡Nuevo hito: ${runMilestone} quedadas!`, body: `Has completado ${runMilestone} quedadas. ¡Sigue así!` };
+              await sendMilestone(rid, { ...msg, url: '/me/', type: 'milestone' });
             }
             const volAfter = Number(u.volunteerCount || 0);
             const volMilestone = volunteerMilestone(volAfter);
             if (volAfter > before.volunteerCount && volMilestone && volMilestone !== volunteerMilestone(before.volunteerCount)) {
-              await sendMilestone(rid, {
-                title: `¡Nuevo hito de voluntariado: ${volMilestone}!`,
-                body: `Has completado ${volMilestone} voluntariados. ¡Gracias!`,
-                url: '/me/',
-                type: 'milestone',
-              });
+              const msg = volMilestoneDef
+                ? renderPushFromTemplate(volMilestoneDef, volMilestoneOverride, { milestone: volMilestone })
+                : { title: `¡Nuevo hito de voluntariado: ${volMilestone}!`, body: `Has completado ${volMilestone} voluntariados. ¡Gracias!` };
+              await sendMilestone(rid, { ...msg, url: '/me/', type: 'milestone' });
             }
           }
           if (milestoneStats.messages > 0) {
@@ -2758,11 +2783,16 @@ export function createFieldRoutes(deps = {}) {
           const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : String(updated.date || '');
           const note = String(parsed.data.reviewNote || '').trim();
           const accepted = parsed.data.status === 'accepted';
-          const title = accepted ? 'Solicitud de voluntariado aceptada' : 'Solicitud de voluntariado rechazada';
-          const body = accepted
+          const statusLabel = accepted ? 'aceptada' : 'rechazada';
+          const defaultBody = accepted
             ? `Tu solicitud para la quedada del ${dateLabel} ha sido aceptada. Ya estás en el equipo de voluntariado.`
             : (note ? `Tu solicitud para la quedada del ${dateLabel} no ha sido aceptada. Motivo: ${note}` : `Tu solicitud para la quedada del ${dateLabel} no ha sido aceptada.`);
-          pushResult = await sendPushToRunnerIds([rid], { title, body: body.slice(0, 500), url: '/volunteer', type: 'volunteer_request' }, env);
+          const volReqDef = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('volunteer.request_push');
+          const volReqOverride = volReqDef ? await messageTemplatesRepo.getByKey(volReqDef.key).catch(() => null) : null;
+          const volReqMsg = volReqDef
+            ? renderPushFromTemplate(volReqDef, volReqOverride, { dateLabel, status: parsed.data.status, statusLabel, reviewNote: note, message: defaultBody })
+            : { title: accepted ? 'Solicitud de voluntariado aceptada' : 'Solicitud de voluntariado rechazada', body: defaultBody };
+          pushResult = await sendPushToRunnerIds([rid], { title: volReqMsg.title, body: volReqMsg.body.slice(0, 500), url: '/volunteer', type: 'volunteer_request' }, env);
           try {
             await auditRepo.createLog({
               actorType: 'admin',
@@ -3125,12 +3155,60 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
+  const messageTemplateUpdateSchema = z.object({
+    subject: z.string().trim().max(200).optional(),
+    title: z.string().trim().max(200).optional(),
+    body: z.string().trim().max(10000).optional(),
+    enabled: z.boolean().optional(),
+  });
+
+  router.get('/admin/message-templates', requireAdminFieldAuth, adminReadLimit, async (_req, res) => {
+    try {
+      const overrides = await messageTemplatesRepo.listAll().catch(() => []);
+      const byKey = new Map((overrides || []).map((r) => [r.key, r]));
+      const templates = MESSAGE_TEMPLATE_DEFS.map((def) => resolveTemplate(def, byKey.get(def.key) || null));
+      return res.json({ ok: true, templates });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'MESSAGE_TEMPLATES_LIST_FAILED' });
+    }
+  });
+
+  router.put('/admin/message-templates/:key', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const key = String(req.params.key || '').trim();
+    const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get(key);
+    if (!def) return res.status(404).json({ ok: false, error: 'TEMPLATE_NOT_FOUND' });
+    const parsed = messageTemplateUpdateSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ ok: false, error: 'INVALID_BODY' });
+    try {
+      const saved = await messageTemplatesRepo.upsert(key, {
+        ...parsed.data,
+        channel: def.channel,
+        updatedByRunnerId: req.fivekField?.runnerId || '',
+      });
+      return res.json({ ok: true, template: resolveTemplate(def, saved) });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'MESSAGE_TEMPLATE_SAVE_FAILED' });
+    }
+  });
+
+  router.delete('/admin/message-templates/:key', requireAdminFieldAuth, adminLimit, async (req, res) => {
+    const key = String(req.params.key || '').trim();
+    const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get(key);
+    if (!def) return res.status(404).json({ ok: false, error: 'TEMPLATE_NOT_FOUND' });
+    try {
+      await messageTemplatesRepo.deleteByKey(key);
+      return res.json({ ok: true, template: resolveTemplate(def, null) });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'MESSAGE_TEMPLATE_RESET_FAILED' });
+    }
+  });
+
   router.get('/admin/backup', requireAdminFieldAuth, adminReadLimit, async (req, res) => {
     try {
       const db = getFiveKDb();
       if (!db) return res.status(503).json({ ok: false, error: 'DB_NOT_READY' });
       // Rate-limit keys contain client IPs and are ephemeral, so they are not exported.
-      const names = ['fivek_verde_users', 'fivek_verde_events', 'fivek_verde_event_statuses', 'fivek_verde_news_posts', 'fivek_verde_site_status', 'fivek_verde_volunteers', 'fivek_verde_volunteer_roster', 'fivek_verde_audit_logs'];
+      const names = ['fivek_verde_users', 'fivek_verde_events', 'fivek_verde_event_statuses', 'fivek_verde_news_posts', 'fivek_verde_site_status', 'fivek_verde_volunteers', 'fivek_verde_volunteer_roster', 'fivek_verde_audit_logs', 'fivek_verde_message_templates'];
       const out = { exportedAt: new Date().toISOString(), app: '5k-la-vuelta-verde', collections: {} };
       for (const name of names) {
         const docs = await db.collection(name).find({}).toArray();
@@ -3169,11 +3247,26 @@ export function createFieldRoutes(deps = {}) {
     }
   });
 
-  router.get('/admin/backup/full', requireAdminFieldAuth, adminReadLimit, async (req, res) => {
+  router.post('/admin/backup/full', requireAdminFieldAuth, adminReadLimit, async (req, res) => {
+    const auth = readRestoreAuth(req);
+    if (!auth.password) {
+      return res.status(400).json({ ok: false, error: 'BACKUP_PASSWORD_REQUIRED' });
+    }
+    try {
+      const admin = await usersRepo.findByNormalizedRunnerIdWithPassword(String(req.fivekField?.runnerId || '').toLowerCase());
+      const passwordOk = Boolean(admin?.isAdmin && admin?.passwordHash && await bcrypt.compare(auth.password, String(admin.passwordHash)));
+      if (!passwordOk) {
+        logFiveKEvent('admin.backup_full_password_failed', { code: 'BACKUP_PASSWORD_INVALID' });
+        return res.status(403).json({ ok: false, error: 'BACKUP_PASSWORD_INVALID' });
+      }
+    } catch {
+      logFiveKEvent('admin.backup_full_auth_failed', { code: 'BACKUP_FAILED' });
+      return res.status(500).json({ ok: false, error: 'BACKUP_FAILED' });
+    }
     try {
       const db = getFiveKDb();
       if (!db) return res.status(503).json({ ok: false, error: 'DB_NOT_READY' });
-      const names = ['fivek_verde_users', 'fivek_verde_events', 'fivek_verde_event_statuses', 'fivek_verde_news_posts', 'fivek_verde_site_status', 'fivek_verde_volunteers', 'fivek_verde_volunteer_roster', 'fivek_verde_audit_logs', 'fivek_verde_integration_keys'];
+      const names = ['fivek_verde_users', 'fivek_verde_events', 'fivek_verde_event_statuses', 'fivek_verde_news_posts', 'fivek_verde_site_status', 'fivek_verde_volunteers', 'fivek_verde_volunteer_roster', 'fivek_verde_audit_logs', 'fivek_verde_integration_keys', 'fivek_verde_message_templates'];
       const out = { exportedAt: new Date().toISOString(), app: '5k-la-vuelta-verde', format: 'ejson', collections: {} };
       for (const name of names) {
         const docs = await db.collection(name).find({}).toArray();

@@ -2969,6 +2969,7 @@ function fetchCurrentUser() {
 async function logoutAccount() {
   try { await removeNativePushToken(); } catch {}
   try { await postApi('/api/5k-verde/auth/logout', {}); } catch {}
+  clearCsrfCache();
   saveUiAuthSnapshot(null);
   location.href = '/';
 }
@@ -12167,6 +12168,103 @@ function bindField() {
     });
   }
 
+  // --- Admin message templates editor ---
+  (function initAdminMessageTemplates() {
+    const toggle = $('admin-templates-toggle');
+    const body = $('admin-templates-body');
+    const sel = $('admin-template-select');
+    const desc = $('admin-template-desc');
+    const varsEl = $('admin-template-vars');
+    const subject = $('admin-template-subject');
+    const title = $('admin-template-title');
+    const bodyEl = $('admin-template-body');
+    const subjectWrap = $('admin-template-subject-wrap');
+    const titleWrap = $('admin-template-title-wrap');
+    const saveBtn = $('admin-template-save');
+    const resetBtn = $('admin-template-reset');
+    const msg = $('admin-template-msg');
+    if (!sel || !saveBtn) return;
+    let templates = [];
+    const byKey = () => new Map(templates.map((t) => [t.key, t]));
+    const current = () => byKey().get(String(sel.value || '')) || null;
+    const sync = () => {
+      const t = current();
+      if (!t) return;
+      if (desc) desc.textContent = t.description || '';
+      if (varsEl) varsEl.textContent = (t.vars || []).length ? `Variables: ${(t.vars || []).map((v) => `{{${v}}}`).join(', ')}` : '';
+      if (subject) subject.value = t.subject || '';
+      if (title) title.value = t.title || '';
+      if (bodyEl) bodyEl.value = t.body || '';
+      if (subjectWrap) subjectWrap.hidden = t.channel !== 'email';
+      if (titleWrap) titleWrap.hidden = t.channel !== 'push';
+      if (msg) msg.textContent = t.updatedAt ? `Última edición: ${fmtDateTime(t.updatedAt)}${t.updatedByRunnerId ? ` · ${t.updatedByRunnerId}` : ''}` : 'Usando plantilla por defecto.';
+    };
+    const renderOptions = () => {
+      sel.innerHTML = templates.map((t) => `<option value="${esc(t.key)}">${esc((t.channel === 'email' ? 'Email' : 'Push') + ' · ' + (t.name || t.key))}${t.isCustomized ? ' (personalizada)' : ''}</option>`).join('');
+    };
+    const load = async () => {
+      try {
+        const data = await fetchJson('/api/5k-verde/admin/message-templates', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+        templates = Array.isArray(data?.templates) ? data.templates : [];
+        renderOptions();
+        sync();
+      } catch {
+        sel.innerHTML = '<option value="">No se pudieron cargar</option>';
+      }
+    };
+    if (toggle && body) {
+      const syncToggle = () => { toggle.textContent = body.hidden ? 'Mostrar' : 'Cerrar'; toggle.setAttribute('aria-expanded', body.hidden ? 'false' : 'true'); };
+      toggle.addEventListener('click', () => { body.hidden = !body.hidden; syncToggle(); if (!body.hidden && !templates.length) void load(); });
+      syncToggle();
+    }
+    sel.addEventListener('change', sync);
+    saveBtn.addEventListener('click', async () => {
+      const t = current(); if (!t) return;
+      saveBtn.disabled = true; if (msg) msg.textContent = 'Guardando…';
+      try {
+        const csrf = await getCsrf();
+        const res = await fetch(`/api/5k-verde/admin/message-templates/${encodeURIComponent(t.key)}`, {
+          method: 'PUT', credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+          body: JSON.stringify({ subject: subject?.value || '', title: title?.value || '', body: bodyEl?.value || '' }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.error || 'save failed');
+        templates = templates.map((x) => x.key === t.key ? (data.template || x) : x);
+        renderOptions(); sel.value = t.key; sync();
+        if (msg) msg.textContent = 'Plantilla guardada.';
+      } catch {
+        if (msg) msg.textContent = 'No se pudo guardar la plantilla.';
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+    resetBtn?.addEventListener('click', async () => {
+      const t = current(); if (!t) return;
+      const ok = await showDialog({ title: 'Restablecer plantilla', message: `Se restaurará la plantilla "${t.name || t.key}" a su valor por defecto.`, confirmText: 'Restablecer', cancelText: 'Cancelar', danger: true });
+      if (!ok) return;
+      resetBtn.disabled = true; if (msg) msg.textContent = 'Restableciendo…';
+      try {
+        const csrf = await getCsrf();
+        const res = await fetch(`/api/5k-verde/admin/message-templates/${encodeURIComponent(t.key)}`, {
+          method: 'DELETE', credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.error || 'reset failed');
+        templates = templates.map((x) => x.key === t.key ? (data.template || x) : x);
+        renderOptions(); sel.value = t.key; sync();
+        if (msg) msg.textContent = 'Plantilla restablecida al valor por defecto.';
+      } catch {
+        if (msg) msg.textContent = 'No se pudo restablecer la plantilla.';
+      } finally {
+        resetBtn.disabled = false;
+      }
+    });
+    // Load lazily when admin/communications area is opened; also preload if body already visible.
+    if (body && !body.hidden) void load();
+  })();
+
   const emailSendBtn = $('admin-email-send');
   if (emailSendBtn) {
     const emailForm = $('admin-email-form');
@@ -12526,12 +12624,25 @@ function bindField() {
       try {
         restoreBtn.disabled = true;
         if (msg) msg.textContent = 'Creando copia de seguridad actual…';
+        const backupCsrf = await getCsrf();
+        const backupAuthBytes = new TextEncoder().encode(JSON.stringify({ confirmation, password }));
+        let backupAuthBin = '';
+        backupAuthBytes.forEach((b) => { backupAuthBin += String.fromCharCode(b); });
         const backupRes = await fetch('/api/5k-verde/admin/backup/full', {
+          method: 'POST',
           credentials: 'same-origin',
-          headers: { 'Accept': 'application/json' },
+          headers: {
+            'Accept': 'application/json',
+            'X-CSRF-Token': backupCsrf,
+            'X-5K-Restore-Auth': btoa(backupAuthBin),
+          },
         });
         if (!backupRes.ok) {
-          if (msg) msg.textContent = 'No se pudo crear la copia de seguridad previa. Restauración cancelada.';
+          const backupErr = await backupRes.json().catch(() => ({}));
+          const errCode = String(backupErr?.error || '');
+          if (msg) msg.textContent = errCode === 'BACKUP_PASSWORD_INVALID' || errCode === 'RESTORE_PASSWORD_INVALID'
+            ? 'La contraseña de administrador no es correcta. Restauración cancelada.'
+            : 'No se pudo crear la copia de seguridad previa. Restauración cancelada.';
           return;
         }
         const backupBlob = await backupRes.blob();

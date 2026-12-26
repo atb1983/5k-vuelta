@@ -325,7 +325,7 @@
 
         <div class="vk-tabs vk-tabs--admin" role="tablist" aria-label="Secciones de administración">
           <button id="admin-tab-btn-publish" class="vk-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="admin-tab-publish" data-admin-tab="publish" tabindex="0" title="Resultados por publicar"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9z"/></svg>Publicar</button>
-          <button id="admin-tab-btn-news" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-news" data-admin-tab="news" tabindex="-1" title="Noticias"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h13v16H7a3 3 0 0 1-3-3V4Z"/><path d="M17 8h3v9a3 3 0 0 1-3 3"/><path d="M8 8h5M8 12h5"/></svg>Noticias</button>
+          <button id="admin-tab-btn-news" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-news" data-admin-tab="news" tabindex="-1" title="Comunicaciones"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h13v16H7a3 3 0 0 1-3-3V4Z"/><path d="M17 8h3v9a3 3 0 0 1-3 3"/><path d="M8 8h5M8 12h5"/></svg>Comunicaciones</button>
           <button id="admin-tab-btn-status" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-status" data-admin-tab="status" tabindex="-1" title="Próximas quedadas"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>Quedadas</button>
           <span class="vk-tabs-sep" aria-hidden="true"></span>
           <button id="admin-tab-btn-roster" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-roster" data-admin-tab="roster" tabindex="-1" title="Voluntarios"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6"/><path d="M23 11h-6"/></svg>Voluntarios</button>
@@ -461,6 +461,29 @@
                     <button id="admin-email-cancel" class="vk-btn" type="button">Cancelar</button>
                   </div>
                   <p id="admin-email-msg" class="vk-help" role="status"></p>
+                </div>
+              </div>
+            </div>
+
+            <div class="vk-maint-section" id="admin-templates-section">
+              <div class="vk-actions vk-actions--between vk-u-0">
+                <h3 class="vk-maint-title">Plantillas automáticas</h3>
+                <button id="admin-templates-toggle" class="vk-btn vk-btn--sm" type="button" aria-expanded="false" aria-controls="admin-templates-body">Mostrar</button>
+              </div>
+              <p class="vk-help">Edita el texto de los emails y push automáticos. Variables disponibles: <code>{{name}}</code>, <code>{{date}}</code>, <code>{{url}}</code>, etc. (según plantilla).</p>
+              <div id="admin-templates-body" hidden>
+                <div class="vk-form vk-form--wide">
+                  <label>Plantilla<select id="admin-template-select"><option value="">Cargando…</option></select></label>
+                  <p id="admin-template-desc" class="vk-help"></p>
+                  <p id="admin-template-vars" class="vk-help"></p>
+                  <label id="admin-template-subject-wrap">Asunto<input id="admin-template-subject" type="text" maxlength="200" autocomplete="off"></label>
+                  <label id="admin-template-title-wrap">Título push<input id="admin-template-title" type="text" maxlength="200" autocomplete="off"></label>
+                  <label>Mensaje<textarea id="admin-template-body" rows="7" maxlength="10000"></textarea></label>
+                  <div class="vk-actions">
+                    <button id="admin-template-save" class="vk-btn vk-btn-primary" type="button">Guardar plantilla</button>
+                    <button id="admin-template-reset" class="vk-btn" type="button">Restablecer por defecto</button>
+                  </div>
+                  <p id="admin-template-msg" class="vk-help" role="status"></p>
                 </div>
               </div>
             </div>

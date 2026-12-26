@@ -8,6 +8,8 @@ import { connectFiveKDatabase, getFiveKDbName } from './db.mjs';
 import { auditRepo } from './repositories/audit.repo.mjs';
 import { buildPasswordResetEmail, buildVolunteerEmail, buildVerificationEmail } from './services/email.service.mjs';
 import { sendEmail } from './services/email-transport.mjs';
+import { messageTemplatesRepo } from './repositories/message-templates.repo.mjs';
+import { MESSAGE_TEMPLATE_DEFS_BY_KEY, renderEmailFromTemplate } from './services/message-templates.service.mjs';
 import { createStandaloneCsrf } from './middleware/csrf-origin.mjs';
 import { createCompression } from './middleware/compress.mjs';
 import { createSecurityHeaders } from './middleware/security-headers.mjs';
@@ -53,16 +55,25 @@ app.use('/api/5k-verde', createFiveKVerdeApiRouter({
     if (!to) return;
     const baseUrl = String(process.env.APP_BASE_URL || `${req?.protocol || 'http'}://${req?.get?.('host') || `localhost:${port}`}`).replace(/\/+$/, '');
     const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(token)}`;
-    await sendEmail({ to, ...buildPasswordResetEmail({ runnerId, resetUrl }) }, process.env);
+    const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('auth.reset_password');
+    const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
+    const msg = def ? renderEmailFromTemplate(def, override, { runnerId, resetUrl }) : buildPasswordResetEmail({ runnerId, resetUrl });
+    await sendEmail({ to, ...msg }, process.env);
   },
   sendVerificationEmail: async ({ to, runnerId, verifyUrl }) => {
     if (!to) return;
-    await sendEmail({ to, ...buildVerificationEmail({ runnerId, verifyUrl }) }, process.env);
+    const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('auth.verify_email');
+    const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
+    const msg = def ? renderEmailFromTemplate(def, override, { runnerId, verifyUrl }) : buildVerificationEmail({ runnerId, verifyUrl });
+    await sendEmail({ to, ...msg }, process.env);
   },
   sendVolunteerEmail: async ({ name, email, message, appInfo }) => {
     const admin = process.env.FIVEK_VERDE_VOLUNTEER_EMAIL || '';
     if (!admin) return;
-    await sendEmail({ to: admin, ...buildVolunteerEmail({ name, email, message, appInfo }) }, process.env);
+    const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('admin.new_volunteer');
+    const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
+    const msg = def ? renderEmailFromTemplate(def, override, { name, email, message, appInfo }) : buildVolunteerEmail({ name, email, message, appInfo });
+    await sendEmail({ to: admin, ...msg }, process.env);
   },
 }));
 
