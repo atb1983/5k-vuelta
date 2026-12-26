@@ -201,13 +201,29 @@ async function sendPushToRunnerIds(ids, payload, env = process.env) {
       try {
         const users = await usersRepo.findByNormalizedRunnerIds(list, { runnerId: 1, email: 1, firstName: 1, lastName: 1 }).catch(() => []);
         let fbSent = 0;
+        const pairedKey = String(payload?.fallbackEmailKey || '').trim() || String(payload?.templateKey || '').replace(/_push$/, '_email');
+        const pairedDef = pairedKey ? MESSAGE_TEMPLATE_DEFS_BY_KEY.get(pairedKey) : null;
+        const pairedOverride = pairedDef ? await messageTemplatesRepo.getByKey(pairedDef.key).catch(() => null) : null;
         for (const u of (users || [])) {
           const to = String(u?.email || '').trim();
           if (!to) continue;
           const name = [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || String(u.runnerId || '');
-          const subject = String(payload.title || 'Aviso 5K La Vuelta Verde').slice(0, 200);
-          const body = String(payload.body || '').trim();
-          const r = await sendEmailMessage({ to, subject, text: `${name ? `Hola ${name},\n\n` : ''}${body}\n\n5K La Vuelta Verde`, html: `<p>${name ? `Hola ${esc(name)},` : 'Hola,'}</p><p>${esc(body).replace(/\n/g,'<br>')}</p><p>5K La Vuelta Verde</p>` }).catch(() => null);
+          let subject = String(payload.title || 'Aviso 5K La Vuelta Verde').slice(0, 200);
+          let text = '';
+          let html = '';
+          if (pairedDef && pairedDef.channel === 'email') {
+            const vars = { ...(payload.fallbackVars || {}), displayName: name || String(u.runnerId || ''), runnerId: String(u.runnerId || '') };
+            const rendered = renderEmailFromTemplate(pairedDef, pairedOverride, vars);
+            subject = rendered.subject || subject;
+            text = rendered.text || rendered.body || '';
+            html = rendered.html || '';
+          }
+          if (!text && !html) {
+            const body = String(payload.body || '').trim();
+            text = `${name ? `Hola ${name},\n\n` : ''}${body}\n\n5K La Vuelta Verde`;
+            html = `<p>${name ? `Hola ${esc(name)},` : 'Hola,'}</p><p>${esc(body).replace(/\n/g,'<br>')}</p><p>5K La Vuelta Verde</p>`;
+          }
+          const r = await sendEmailMessage({ to, subject, text, html: html || undefined }).catch(() => null);
           if (r?.sent !== false) fbSent++;
         }
         if (fbSent) result.fallbackEmailSent = fbSent;
@@ -1961,7 +1977,7 @@ export function createFieldRoutes(deps = {}) {
             const vIds = [...new Set((roster || []).map((v) => String(v.normalizedRunnerId || v.runnerId || '').trim().toLowerCase()).filter(Boolean))];
             if (vIds.length) {
               const thanksMsg = renderPushFromTemplate(thanksDef, thanksOverride, { editionNumber, dateLabel });
-              await sendPushToRunnerIds(vIds, { ...thanksMsg, url: `/results/${dateStr}/`, type: 'volunteer_thanks', category: thanksDef.category || 'volunteer', fallbackEmail: !!thanksDef.fallbackEmail }, env);
+              await sendPushToRunnerIds(vIds, { ...thanksMsg, url: `/results/${dateStr}/`, type: 'volunteer_thanks', category: thanksDef.category || 'volunteer', fallbackEmail: !!thanksDef.fallbackEmail, templateKey: thanksDef.key, fallbackVars: { editionNumber, dateLabel } }, env);
             }
           }
         } catch { /* ignore */ }
@@ -2640,7 +2656,7 @@ export function createFieldRoutes(deps = {}) {
           const [yyyy, mm, dd] = String(parsed.data.date || '').split('-');
           const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : String(parsed.data.date || '');
           const msg = renderPushFromTemplate(def, override, { dateLabel });
-          await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/volunteer', type: 'volunteer_request_received', category: def.category || 'volunteer', fallbackEmail: !!def.fallbackEmail }, env);
+          await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/volunteer', type: 'volunteer_request_received', category: def.category || 'volunteer', fallbackEmail: !!def.fallbackEmail, templateKey: def.key, fallbackVars: { dateLabel } }, env);
         }
       } catch { /* ignore */ }
       return res.status(201).json({ ok: true, request: { id: String(doc._id), date: doc.date, status: doc.status } });
@@ -2749,7 +2765,7 @@ export function createFieldRoutes(deps = {}) {
             const [yyyy, mm, dd] = String(parsed.data.date || '').split('-');
             const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : String(parsed.data.date || '');
             const msg = renderPushFromTemplate(def, override, { displayName, dateLabel, eventUrl: '/' });
-            await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/', type: 'attendance_first', category: def.category || 'reminders', fallbackEmail: !!def.fallbackEmail }, env);
+            await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/', type: 'attendance_first', category: def.category || 'reminders', fallbackEmail: !!def.fallbackEmail, templateKey: def.key, fallbackVars: { displayName, dateLabel, eventUrl: '/' } }, env);
           }
         } catch { /* ignore */ }
       } else if (!alreadyAttendingThisDate) {
@@ -2760,7 +2776,7 @@ export function createFieldRoutes(deps = {}) {
             const [yyyy, mm, dd] = String(parsed.data.date || '').split('-');
             const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : String(parsed.data.date || '');
             const msg = renderPushFromTemplate(def, override, { displayName, dateLabel, eventUrl: '/' });
-            await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/', type: 'attendance_confirm', category: def.category || 'reminders', fallbackEmail: !!def.fallbackEmail }, env);
+            await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/', type: 'attendance_confirm', category: def.category || 'reminders', fallbackEmail: !!def.fallbackEmail, templateKey: def.key, fallbackVars: { displayName, dateLabel, eventUrl: '/' } }, env);
           }
         } catch { /* ignore */ }
       }
