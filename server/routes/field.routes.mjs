@@ -1896,6 +1896,19 @@ export function createFieldRoutes(deps = {}) {
         const dateStr = new Date(ev.date).toISOString().slice(0, 10);
         const [yyyy, mm, dd] = dateStr.split('-');
         const dateLabel = `${dd}/${mm}/${yyyy}`;
+        // Thanks to assigned volunteers (own toggle).
+        try {
+          const thanksDef = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('volunteer.thanks_push');
+          const thanksOverride = thanksDef ? await messageTemplatesRepo.getByKey(thanksDef.key).catch(() => null) : null;
+          if (thanksDef && isCommTemplateEnabled(thanksDef, thanksOverride)) {
+            const roster = await volunteerRosterRepo.listByDate(String(ev.courseSlug || courseSlug || '').toLowerCase(), dateStr).catch(() => []);
+            const vIds = [...new Set((roster || []).map((v) => String(v.normalizedRunnerId || v.runnerId || '').trim().toLowerCase()).filter(Boolean))];
+            if (vIds.length) {
+              const thanksMsg = renderPushFromTemplate(thanksDef, thanksOverride, { editionNumber, dateLabel });
+              await sendPushToRunnerIds(vIds, { ...thanksMsg, url: `/results/${dateStr}/`, type: 'volunteer_thanks' }, env);
+            }
+          }
+        } catch { /* ignore */ }
         if (notify) {
           const ids = new Set();
           for (const f of (ev.finishers || [])) {
@@ -2564,6 +2577,16 @@ export function createFieldRoutes(deps = {}) {
         displayName,
         note: parsed.data.note || '',
       });
+      try {
+        const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('volunteer.request_received_push');
+        const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
+        if (def && isCommTemplateEnabled(def, override)) {
+          const [yyyy, mm, dd] = String(parsed.data.date || '').split('-');
+          const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : String(parsed.data.date || '');
+          const msg = renderPushFromTemplate(def, override, { dateLabel });
+          await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/volunteer', type: 'volunteer_request_received' }, env);
+        }
+      } catch { /* ignore */ }
       return res.status(201).json({ ok: true, request: { id: String(doc._id), date: doc.date, status: doc.status } });
     } catch (err) {
       if (err?.code === 11000) return res.status(409).json({ ok: false, error: 'REQUEST_ALREADY_EXISTS' });
@@ -2654,6 +2677,7 @@ export function createFieldRoutes(deps = {}) {
       if (rosterHit) return res.status(409).json({ ok: false, error: 'ATTENDANCE_VOLUNTEER_CONFLICT' });
       if (activeVolRequest) return res.status(409).json({ ok: false, error: 'ATTENDANCE_VOLUNTEER_REQUEST_CONFLICT' });
       const isFirstAttendance = !Array.isArray(existingMine) || existingMine.length === 0;
+      const alreadyAttendingThisDate = (Array.isArray(existingMine) ? existingMine : []).some((r) => String(r?.date || '') === String(parsed.data.date || '') && String(r?.courseSlug || '') === courseSlug);
       await attendanceRepo.upsert({
         courseSlug,
         date: parsed.data.date,
@@ -2670,6 +2694,17 @@ export function createFieldRoutes(deps = {}) {
             const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : String(parsed.data.date || '');
             const msg = renderPushFromTemplate(def, override, { displayName, dateLabel, eventUrl: '/' });
             await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/', type: 'attendance_first' }, env);
+          }
+        } catch { /* ignore */ }
+      } else if (!alreadyAttendingThisDate) {
+        try {
+          const def = MESSAGE_TEMPLATE_DEFS_BY_KEY.get('event.attendance_confirm_push');
+          const override = def ? await messageTemplatesRepo.getByKey(def.key).catch(() => null) : null;
+          if (def && isCommTemplateEnabled(def, override)) {
+            const [yyyy, mm, dd] = String(parsed.data.date || '').split('-');
+            const dateLabel = yyyy ? `${dd}/${mm}/${yyyy}` : String(parsed.data.date || '');
+            const msg = renderPushFromTemplate(def, override, { displayName, dateLabel, eventUrl: '/' });
+            await sendPushToRunnerIds([normalizedRunnerId], { ...msg, url: '/', type: 'attendance_confirm' }, env);
           }
         } catch { /* ignore */ }
       }
