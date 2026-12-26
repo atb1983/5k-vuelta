@@ -4517,11 +4517,13 @@ function resetNewsManualForm() {
   const cancel = $('news-manual-cancel'); if (cancel) cancel.hidden = true;
   const pushEl = $('news-manual-notify-push'); if (pushEl) pushEl.checked = false;
   const emailEl = $('news-manual-notify-email'); if (emailEl) emailEl.checked = false;
+  const notifyToggle = $('news-manual-notify-toggle'); if (notifyToggle) { notifyToggle.checked = false; notifyToggle.disabled = false; }
   const audienceEl = $('news-manual-audience'); if (audienceEl) audienceEl.value = 'all';
   const dateWrap = $('news-manual-date-wrap'); if (dateWrap) dateWrap.hidden = true;
   const dateEl = $('news-manual-date'); if (dateEl) dateEl.value = '';
-  const notifyWrap = $('news-manual-notify-wrap'); if (notifyWrap) notifyWrap.hidden = false;
+  const notifyWrap = $('news-manual-notify-wrap'); if (notifyWrap) notifyWrap.hidden = true;
   newsFormDirty = false;
+  try { const all = JSON.parse(localStorage.getItem('fkv_admin_comm_drafts_v1') || '{}') || {}; delete all.news; localStorage.setItem('fkv_admin_comm_drafts_v1', JSON.stringify(all)); } catch {}
 }
 function beginNewsEdit(id) {
   const post = _adminNewsPosts.find((p) => p.id === id);
@@ -4531,6 +4533,7 @@ function beginNewsEdit(id) {
   const bodyEl = $('news-manual-body'); if (bodyEl) bodyEl.value = post.body || '';
   const publishBtn = $('news-manual-publish'); if (publishBtn) publishBtn.textContent = 'Guardar cambios';
   const cancelBtn = $('news-manual-cancel'); if (cancelBtn) cancelBtn.hidden = false;
+  const notifyToggle = $('news-manual-notify-toggle'); if (notifyToggle) { notifyToggle.checked = false; notifyToggle.disabled = true; }
   const notifyWrap = $('news-manual-notify-wrap'); if (notifyWrap) notifyWrap.hidden = true;
   const msg = $('news-manual-msg'); if (msg) msg.textContent = `Editando noticia: ${post.title || ''}`;
   newsFormDirty = !!(post.title || post.body);
@@ -5329,6 +5332,7 @@ async function loadCommunicationHistory() {
   const host = $('admin-communication-history');
   if (!host) return;
   const category = $('admin-communication-filter')?.value || 'all';
+  const q = String($('admin-communication-search')?.value || '').trim().toLowerCase();
   host.innerHTML = '<p class="vk-help">Cargando…</p>';
   try {
     const res = await fetch(`/api/5k-verde/admin/communication-history?limit=50&category=${encodeURIComponent(category)}`, {
@@ -5342,12 +5346,18 @@ async function loadCommunicationHistory() {
       return;
     }
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    const logs = Array.isArray(data.logs) ? data.logs : [];
+    const logsAll = Array.isArray(data.logs) ? data.logs : [];
+    const logs = q ? logsAll.filter((log) => {
+      const meta = log.metadata || {};
+      const hay = [log.summary, log.actorRunnerId, log.action, log.category, log.url, meta.title, meta.message, meta.state, meta.eventDate, fmtDateTime(log.createdAt)].filter(Boolean).join(' ').toLowerCase();
+      return hay.includes(q);
+    }) : logsAll;
     if (!logs.length) {
-      host.innerHTML = '<p class="vk-help">Todavía no hay comunicaciones registradas.</p>';
+      host.innerHTML = `<p class="vk-help">${logsAll.length ? 'No hay resultados para ese filtro.' : 'Todavía no hay comunicaciones registradas.'}</p>`;
       return;
     }
     const canDeleteHistory = isAdminField();
+    let lastDay = '';
     const rows = logs.map((log) => {
       const meta = log.metadata || {};
       const actor = String(log.actorRunnerId || '').trim();
@@ -5369,7 +5379,10 @@ async function loadCommunicationHistory() {
         }
       }
       const resultText = communicationResultText(log);
-      return `<tr>
+      const day = log.createdAt ? fmtDate(log.createdAt) : '';
+      const dayRow = day && day !== lastDay ? `<tr class="vk-history-day-row"><td colspan="4"><strong>${esc(day)}</strong></td></tr>` : '';
+      if (day) lastDay = day;
+      return `${dayRow}<tr>
         <td data-label="Fecha" data-sort-value="${esc(log.createdAt || '')}">${esc(log.createdAt ? fmtDateTime(log.createdAt) : '—')}</td>
         <td data-label="Tipo"><span class="vk-badge">${esc(typeLabel)}</span><div class="vk-help vk-u-0">${esc(resultText)}</div></td>
         <td data-label="Resumen"><div>${summaryHtml}</div><div class="vk-help vk-u-0">por ${actorHtml}</div></td>
@@ -8571,6 +8584,7 @@ function renderAdminPublishSummary() {
   const postActions = $('publish-admin-actions');
   if (postActions) {
     const lockedPost = !d.publishedAt;
+    postActions.hidden = lockedPost;
     postActions.classList.toggle('is-locked', lockedPost);
     postActions.querySelectorAll('button, select, input, textarea').forEach((el) => {
       el.disabled = lockedPost;
@@ -8581,15 +8595,16 @@ function renderAdminPublishSummary() {
   }
   const uploadBtn = $('publish-upload');
   if (uploadBtn) {
-    if (d.publishedAt) { uploadBtn.disabled = true; uploadBtn.textContent = 'Publicado'; }
-    else if (isDraftSubmitted(d) && !d.publishedAt && (isAdminField() || isRaceDirectorField())) { uploadBtn.disabled = false; uploadBtn.textContent = 'Aprobar y publicar'; }
-    else { uploadBtn.textContent = (isAdminField() || isRaceDirectorField()) ? 'Subir para revisión' : 'Enviar para revisión'; }
+    if (d.publishedAt) { uploadBtn.disabled = true; uploadBtn.hidden = true; uploadBtn.textContent = 'Publicado'; }
+    else { uploadBtn.hidden = false; if (isDraftSubmitted(d) && (isAdminField() || isRaceDirectorField())) { uploadBtn.disabled = false; uploadBtn.textContent = 'Aprobar y publicar'; } else { uploadBtn.textContent = (isAdminField() || isRaceDirectorField()) ? 'Subir para revisión' : 'Enviar para revisión'; } }
   }
+  const reviewBtn = $('admin-publish-review');
+  if (reviewBtn) reviewBtn.hidden = !!d.publishedAt;
   const step3 = $('publish-step-3');
   if (step3) {
     const submittedPending = isDraftSubmitted(d) && !d.publishedAt;
-    const h = step3.querySelector('h3'); if (h) h.textContent = d.publishedAt ? 'Publicado' : (submittedPending ? 'Pendiente de aprobación' : '2. Revisar y publicar');
-    const help = step3.querySelector('.vk-help'); if (help) help.textContent = d.publishedAt ? 'Esta edición ya está publicada en la web.' : (submittedPending ? 'Revisa la edición y pulsa «Aprobar y publicar» para hacerla visible.' : 'Revisa avisos, sube para revisión y aprueba para publicar.');
+    const h = step3.querySelector('h3'); if (h) h.textContent = d.publishedAt ? 'Publicada' : (submittedPending ? 'Pendiente de aprobación' : 'Publicación');
+    const help = step3.querySelector('.vk-help'); if (help) help.textContent = d.publishedAt ? 'Esta edición ya está publicada en la web.' : (submittedPending ? 'Revisa los datos y pulsa «Aprobar y publicar» cuando esté lista.' : 'Valida los datos y publica la edición cuando esté lista.');
   }
   const goPublish = $('admin-go-publish');
   if (goPublish && d.publishedAt) goPublish.hidden = true;
@@ -10844,22 +10859,17 @@ function bindField() {
       const detail = $('admin-publish-detail');
       if (wrap && detail && detail.contains(wrap)) detail.parentNode.insertBefore(wrap, detail);
       const title = wrap?.querySelector('h3'); if (title) title.textContent = 'Quedadas y envíos';
-      if (wrap && !wrap.querySelector('[data-status-note]')) {
-        const note = document.createElement('p'); note.className = 'vk-help'; note.dataset.statusNote = '1'; note.style.margin = '.35rem 0 0';
-        note.textContent = 'Pendientes de aprobación y quedadas publicadas. Los resultados quedan en el servidor; el informe y los emails se marcan en este dispositivo.';
-        const head = wrap.querySelector('.vk-actions') || wrap.firstChild;
-        head?.after(note);
-      }
+      const note = wrap?.querySelector('[data-status-note]');
+      if (note) note.textContent = 'Pendientes de aprobación y quedadas publicadas.';
       // refresh button removed
       return host;
     }
     const anchor = $('admin-publish-detail') || $('admin-publish-summary');
     if (!anchor) return null;
     const wrap = document.createElement('div');
-    wrap.className = 'vk-card vk-publish-block vk-card--inset';
+    wrap.className = 'vk-publish-block';
     wrap.id = 'admin-published-block';
-    wrap.style.marginTop = '.75rem';
-    wrap.innerHTML = `<div class="vk-actions vk-actions--between vk-u-5"><div><p class="vk-kicker vk-u-64">Recorrido</p><h3 class="vk-u-48">Quedadas y envíos</h3></div></div><p class="vk-help vk-u-52" data-status-note="1">Pendientes de aprobación y quedadas publicadas. Los resultados quedan en el servidor; el informe y los emails se marcan en este dispositivo.</p><div id="admin-published-list" class="vk-publish-results vk-u-38"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>`;
+    wrap.innerHTML = `<div class="vk-actions vk-actions--between vk-u-5"><div><h3 class="vk-u-48">Quedadas y envíos</h3><p class="vk-help vk-u-51" data-status-note="1">Pendientes de aprobación y quedadas publicadas.</p></div></div><div id="admin-published-list" class="vk-publish-results vk-u-38"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>`;
     anchor.parentNode.insertBefore(wrap, anchor);
     return $('admin-published-list');
   }
@@ -10951,18 +10961,21 @@ function bindField() {
       if (filters) filters.hidden = false;
       if (importBox) importBox.hidden = false;
 
-      const statusCell = (kind, ev) => kind === 'pending'
-        ? `<span class="vk-recap-pill is-warn">Pendiente</span>${ev.simulated ? ' <span class="vk-recap-pill is-danger" title="Quedada simulada">SIM</span>' : ''}`
-        : (kind === 'discarded'
-          ? `<span class="vk-recap-pill is-danger" title="${esc(fmtDateTime(ev.discardedAt))}">Descartada</span>`
-          : '<span class="vk-recap-pill is-ok">Publicada</span>' + (ev.simulated ? ' <span class="vk-recap-pill is-danger" title="Quedada simulada">SIM</span>' : ''));
-      const markCell = (kind, ev, action, label) => {
-        if (kind !== 'published') return '<span class="vk-help">—</span>';
-        const at = getPostAction(ev.courseSlug || course, ev.editionNumber, action);
-        return at ? `<span class="vk-recap-pill is-ok" title="${esc(fmtDateTime(at))}">✓</span>` : `<span class="vk-help">—</span>`;
+      const statusCell = (kind, ev) => {
+        if (kind === 'pending') return `<span class="vk-recap-pill is-warn">Pendiente</span>${ev.simulated ? ' <span class="vk-recap-pill is-danger" title="Quedada simulada">SIM</span>' : ''}`;
+        if (kind === 'discarded') return `<span class="vk-recap-pill is-danger" title="${esc(fmtDateTime(ev.discardedAt))}">Descartada</span>`;
+        const evCourse = ev.courseSlug || course || '';
+        const reportDone = !!getPostAction(evCourse, ev.editionNumber, 'report');
+        const emailsDone = !!getPostAction(evCourse, ev.editionNumber, 'emails');
+        const marks = [
+          ev.simulated ? '<span class="vk-recap-pill is-danger" title="Quedada simulada">SIM</span>' : '',
+          reportDone ? '<span class="vk-recap-pill is-ok" title="Informe generado">Informe</span>' : '',
+          emailsDone ? '<span class="vk-recap-pill is-ok" title="Emails enviados">Emails</span>' : '',
+        ].filter(Boolean).join(' ');
+        return `<span class="vk-recap-pill is-ok">Publicada</span>${marks ? ` ${marks}` : ''}`;
       };
 
-      host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Edición</th><th>Fecha</th><th>Estado</th><th>Informe</th><th>Emails</th><th></th></tr></thead><tbody>${rows.map(({ kind, ev }) => {
+      host.innerHTML = `<div class="vk-table-wrap vk-table-wrap--stack"><table class="vk-table vk-table--stack"><thead><tr><th>Edición</th><th>Fecha</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(({ kind, ev }) => {
         const url = `/events/${encodeURIComponent(ev.editionNumber)}`;
         const evCourse = ev.courseSlug || course || '';
         const reportDone = kind === 'published' && !!getPostAction(evCourse, ev.editionNumber, 'report');
@@ -10972,12 +10985,12 @@ function bindField() {
           : kind === 'discarded'
           ? `<div class="vk-actions vk-u-23"><button class="vk-btn vk-btn--sm vk-btn--danger-outline" type="button" data-review-discarded="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}">Revisar de nuevo</button></div>`
           : `<div class="vk-actions vk-u-23">
-              ${isAdminField() ? `<button class="vk-btn vk-btn--sm" type="button" data-send-emails="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">Emails</button>` : ''}
-              ${isAdminField() ? `<button class="vk-btn vk-btn--sm" type="button" data-send-push="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">Push</button>` : ''}
               <a class="vk-btn vk-btn--sm" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ver</a>
               <details class="vk-draft-menu vk-row-menu">
                 <summary class="vk-btn vk-btn--sm" aria-label="Más acciones edición #${esc(ev.editionNumber)}" title="Más acciones">⋯</summary>
                 <div class="vk-draft-menu-popover">
+                  ${isAdminField() ? `<button type="button" class="vk-btn vk-btn--sm" data-send-emails="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">${emailsDone ? 'Reenviar emails' : 'Enviar emails'}</button>` : ''}
+                  ${isAdminField() ? `<button type="button" class="vk-btn vk-btn--sm" data-send-push="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">Enviar push</button>` : ''}
                   <button type="button" class="vk-btn vk-btn--sm" data-generate-report="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}">${reportDone ? 'Editar informe' : 'Crear informe'}</button>
                   <button type="button" class="vk-btn vk-btn--sm" data-export-published="pdf" data-edition="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}" title="Exportar resultados en PDF" aria-label="Exportar edición #${esc(ev.editionNumber)} en PDF">Exportar PDF</button>
                   <button type="button" class="vk-btn vk-btn--sm" data-export-published="json" data-edition="${esc(ev.editionNumber)}" data-course="${esc(evCourse)}" title="Exportar resultados en JSON" aria-label="Exportar edición #${esc(ev.editionNumber)} en JSON">Exportar JSON</button>
@@ -10988,7 +11001,7 @@ function bindField() {
         const rowAttrs = kind === 'pending'
           ? ` class="vk-row-select" tabindex="0" role="button" data-review-pending="${esc(ev.editionNumber)}" data-review-course="${esc(evCourse)}" aria-label="Seleccionar quedada #${esc(ev.editionNumber)} para revisar"`
           : '';
-        return `<tr${rowAttrs} data-kind="${esc(kind)}" data-edition="${esc(ev.editionNumber)}" data-date="${esc(isoDate)}"><td data-label="Edición" data-sort-value="${esc(Number(ev.editionNumber) || 0)}">#${esc(ev.editionNumber)}</td><td data-label="Fecha" data-sort-value="${esc(isoDate)}">${esc(fmtDate(ev.date))}</td><td data-label="Estado" data-sort-value="${esc(kind)}">${statusCell(kind, ev)}</td><td data-label="Informe" data-sort-value="${reportDone ? '1' : '0'}">${markCell(kind, ev, 'report', 'Informe')}</td><td data-label="Emails" data-sort-value="${emailsDone ? '1' : '0'}">${markCell(kind, ev, 'emails', 'Emails')}</td><td data-label="">${actions}</td></tr>`;
+        return `<tr${rowAttrs} data-kind="${esc(kind)}" data-edition="${esc(ev.editionNumber)}" data-date="${esc(isoDate)}"><td data-label="Edición" data-sort-value="${esc(Number(ev.editionNumber) || 0)}">#${esc(ev.editionNumber)}</td><td data-label="Fecha" data-sort-value="${esc(isoDate)}">${esc(fmtDate(ev.date))}</td><td data-label="Estado" data-sort-value="${esc(kind)}">${statusCell(kind, ev)}</td><td data-label="">${actions}</td></tr>`;
       }).join('')}</tbody></table></div><p class="vk-help" id="admin-published-empty" hidden>No hay quedadas que coincidan con el filtro.</p>`;
       applyAdminPublishedFilters();
 
@@ -11757,10 +11770,18 @@ function bindField() {
     loadCommunicationHistory._at = 0;
     void loadCommunicationHistory();
   });
-  $('news-manual-audience')?.addEventListener('change', () => {
-    const wrap = $('news-manual-date-wrap');
-    if (wrap) wrap.hidden = ($('news-manual-audience')?.value || 'all') !== 'date';
+  $('admin-communication-search')?.addEventListener('input', () => {
+    clearTimeout(loadCommunicationHistory._searchT);
+    loadCommunicationHistory._searchT = setTimeout(() => { loadCommunicationHistory._at = 0; void loadCommunicationHistory(); }, 250);
   });
+  const syncNewsNotify = () => {
+    const on = !!$('news-manual-notify-toggle')?.checked;
+    const wrap = $('news-manual-notify-wrap'); if (wrap) wrap.hidden = !on;
+    const dateWrap = $('news-manual-date-wrap'); if (dateWrap) dateWrap.hidden = !on || ($('news-manual-audience')?.value || 'all') !== 'date';
+  };
+  $('news-manual-notify-toggle')?.addEventListener('change', syncNewsNotify);
+  $('news-manual-audience')?.addEventListener('change', syncNewsNotify);
+  syncNewsNotify();
   $('event-status-pick')?.addEventListener('change', () => {
     const date = $('event-status-pick')?.value || '';
     if (!date) return;
@@ -12274,13 +12295,6 @@ function bindField() {
     const emailOpenBtn = $('admin-email-open');
     const emailCancelBtn = $('admin-email-cancel');
     const audienceSel = $('admin-email-audience');
-    const dateWrap = $('admin-email-date-wrap');
-    const userWrap = $('admin-email-user-wrap');
-    const syncEmailAudience = () => {
-      const aud = String(audienceSel?.value || 'all');
-      if (dateWrap) dateWrap.hidden = aud !== 'date';
-      if (userWrap) userWrap.hidden = aud !== 'user';
-    };
     if (emailForm) emailForm.hidden = false;
     if (emailOpenBtn) emailOpenBtn.hidden = true;
     emailCancelBtn?.addEventListener('click', () => {
@@ -12288,10 +12302,11 @@ function bindField() {
       if (audienceSel) audienceSel.value = 'all';
       const d = $('admin-email-date'); if (d) d.value = '';
       const m = $('admin-email-msg'); if (m) m.textContent = '';
-      syncEmailAudience();
+      syncAudienceFields('admin-email');
+      saveComposerDraft('email');
     });
-    audienceSel?.addEventListener('change', syncEmailAudience);
-    syncEmailAudience();
+    audienceSel?.addEventListener('change', () => { syncAudienceFields('admin-email'); saveComposerDraft('email'); });
+    syncAudienceFields('admin-email');
     emailSendBtn.addEventListener('click', async () => {
       const msg = $('admin-email-msg');
       const audience = String(audienceSel?.value || 'all');
@@ -12354,6 +12369,55 @@ function bindField() {
     });
   }
 
+  const syncAudienceFields = (prefix) => {
+    const aud = String($(prefix + '-audience')?.value || 'all');
+    const dateWrap = $(prefix + '-date-wrap'); if (dateWrap) dateWrap.hidden = aud !== 'date';
+    const userWrap = $(prefix + '-user-wrap'); if (userWrap) userWrap.hidden = aud !== 'user';
+  };
+
+  const COMPOSER_DRAFT_KEY = 'fkv_admin_comm_drafts_v1';
+  const composerDraftFields = {
+    news: ['news-manual-title','news-manual-body','news-manual-audience','news-manual-date','news-manual-notify-toggle'],
+    push: ['admin-push-audience','admin-push-date','admin-push-user','admin-push-title','admin-push-body','admin-push-url'],
+    email: ['admin-email-audience','admin-email-date','admin-email-user','admin-email-subject','admin-email-body','admin-email-url'],
+  };
+  const readComposerDrafts = () => { try { return JSON.parse(localStorage.getItem(COMPOSER_DRAFT_KEY) || '{}') || {}; } catch { return {}; } };
+  const saveComposerDraft = (kind) => {
+    const ids = composerDraftFields[kind]; if (!ids) return;
+    try {
+      const all = readComposerDrafts();
+      const d = {};
+      ids.forEach((id) => { const el = $(id); if (!el) return; d[id] = el.type === 'checkbox' ? !!el.checked : el.value; });
+      all[kind] = d;
+      localStorage.setItem(COMPOSER_DRAFT_KEY, JSON.stringify(all));
+    } catch {}
+  };
+  const restoreComposerDrafts = () => {
+    const all = readComposerDrafts();
+    Object.entries(composerDraftFields).forEach(([kind, ids]) => {
+      const d = all[kind]; if (!d) return;
+      ids.forEach((id) => {
+        const el = $(id); if (!el || !(id in d)) return;
+        if (el.type === 'checkbox') el.checked = !!d[id];
+        else el.value = String(d[id] ?? '');
+      });
+    });
+  };
+  const clearComposerDraft = (kind) => {
+    try { const all = readComposerDrafts(); delete all[kind]; localStorage.setItem(COMPOSER_DRAFT_KEY, JSON.stringify(all)); } catch {}
+  };
+  restoreComposerDrafts();
+  if (typeof syncNewsNotify === 'function') syncNewsNotify();
+  syncAudienceFields('admin-push');
+  syncAudienceFields('admin-email');
+  Object.entries(composerDraftFields).forEach(([kind, ids]) => {
+    ids.forEach((id) => {
+      const el = $(id); if (!el) return;
+      const ev = (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'date') ? 'change' : 'input';
+      el.addEventListener(ev, () => saveComposerDraft(kind));
+    });
+  });
+
   const pushSendBtn = $('admin-push-send');
   if (pushSendBtn) {
     const pushForm = $('admin-push-form');
@@ -12361,13 +12425,6 @@ function bindField() {
     const pushCancelBtn = $('admin-push-cancel');
     const pushUndoBtn = $('admin-push-undo');
     const audienceSel = $('admin-push-audience');
-    const dateWrap = $('admin-push-date-wrap');
-    const userWrap = $('admin-push-user-wrap');
-    const syncPushAudience = () => {
-      const aud = String(audienceSel?.value || 'all');
-      if (dateWrap) dateWrap.hidden = aud !== 'date';
-      if (userWrap) userWrap.hidden = aud !== 'user';
-    };
     if (pushForm) pushForm.hidden = false;
     if (pushOpenBtn) pushOpenBtn.hidden = true;
     pushCancelBtn?.addEventListener('click', () => {
@@ -12375,10 +12432,11 @@ function bindField() {
       if (audienceSel) audienceSel.value = 'all';
       const d = $('admin-push-date'); if (d) d.value = '';
       const m = $('admin-push-msg'); if (m) m.textContent = '';
-      syncPushAudience();
+      syncAudienceFields('admin-push');
+      saveComposerDraft('push');
     });
-    audienceSel?.addEventListener('change', syncPushAudience);
-    syncPushAudience();
+    audienceSel?.addEventListener('change', () => { syncAudienceFields('admin-push'); saveComposerDraft('push'); });
+    syncAudienceFields('admin-push');
     pushSendBtn.addEventListener('click', async () => {
       const msg = $('admin-push-msg');
       const audience = String(audienceSel?.value || 'all');
@@ -12793,18 +12851,19 @@ function bindField() {
       if (!title) { if (msg) msg.textContent = 'Escribe un título.'; return; }
       const wasEditing = editingNewsId;
       const oldLabel = newsManualPublish.textContent;
+      const notifyOn = !!$('news-manual-notify-toggle')?.checked;
       const audience = $('news-manual-audience')?.value || 'all';
       const noticeDate = ($('news-manual-date')?.value || '').trim();
-      if (!wasEditing && audience === 'date' && !noticeDate) {
+      if (!wasEditing && notifyOn && audience === 'date' && !noticeDate) {
         if (msg) msg.textContent = 'Elige la fecha de la quedada.';
         return;
       }
       let notifyPush = false;
       let notifyEmail = false;
-      if (!wasEditing) {
+      if (!wasEditing && notifyOn) {
         const dlg = await showAdminActionDialog({
           title: 'Publicar noticia',
-          bodyHtml: `<p class="vk-help">Elige si quieres enviar también notificaciones.</p>
+          bodyHtml: `<p class="vk-help">Elige cómo avisar al publicar.</p>
             <label class="vk-check-inline"><input type="checkbox" data-field="notifyPush"> Enviar push</label>
             <label class="vk-check-inline"><input type="checkbox" data-field="notifyEmail"> Enviar email</label>`,
           confirmText: 'Publicar',
@@ -12815,7 +12874,7 @@ function bindField() {
         notifyEmail = !!dlg.values.notifyEmail;
       }
       const payload = { title, body, kind: 'notice', courseSlug: adminCourseSlug(), published: true };
-      if (!wasEditing) {
+      if (!wasEditing && notifyOn) {
         payload.notifyPush = notifyPush;
         payload.notifyEmail = notifyEmail;
         payload.audience = audience;

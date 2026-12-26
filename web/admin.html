@@ -324,7 +324,7 @@
         </section>
 
         <div class="vk-tabs vk-tabs--admin" role="tablist" aria-label="Secciones de administración">
-          <button id="admin-tab-btn-publish" class="vk-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="admin-tab-publish" data-admin-tab="publish" tabindex="0" title="Resultados por publicar"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9z"/></svg>Publicar</button>
+          <button id="admin-tab-btn-publish" class="vk-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="admin-tab-publish" data-admin-tab="publish" tabindex="0" title="Revisión de quedadas"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9z"/></svg>Revisión</button>
           <button id="admin-tab-btn-news" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-news" data-admin-tab="news" tabindex="-1" title="Comunicaciones"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h13v16H7a3 3 0 0 1-3-3V4Z"/><path d="M17 8h3v9a3 3 0 0 1-3 3"/><path d="M8 8h5M8 12h5"/></svg>Comunicaciones</button>
           <button id="admin-tab-btn-status" class="vk-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-tab-status" data-admin-tab="status" tabindex="-1" title="Próximas quedadas"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>Quedadas</button>
           <span class="vk-tabs-sep" aria-hidden="true"></span>
@@ -361,14 +361,15 @@
 
               <div id="admin-comm-news-panel" class="vk-comm-panel" role="tabpanel" aria-labelledby="admin-comm-tab-news">
                 <div class="vk-form vk-form--compact">
-                  <p class="vk-help vk-u-0">Publica una noticia en la web. Opcionalmente puedes avisar por push/email al publicar.</p>
+                  <p class="vk-help vk-u-0">Publica una noticia en la web.</p>
                   <label>Título<input id="news-manual-title" maxlength="200" placeholder="Ej. Próximo 5K el sábado"></label>
                   <label>Texto<textarea id="news-manual-body" rows="4" maxlength="20000" placeholder="Escribe la noticia o aviso…"></textarea></label>
-                  <div id="news-manual-notify-wrap" class="vk-u-3">
-                    <label>Audiencia (si envías push/email al publicar)<select id="news-manual-audience">
+                  <label class="vk-check vk-u-3"><input id="news-manual-notify-toggle" type="checkbox"> Avisar por push/email al publicar</label>
+                  <div id="news-manual-notify-wrap" class="vk-u-3" hidden>
+                    <label>Destinatarios<select id="news-manual-audience">
                       <option value="all">Todos los usuarios</option>
                       <option value="volunteers">Voluntarios permanentes</option>
-                      <option value="date">Apuntados a una quedada</option>
+                      <option value="date">Apuntados a una quedada (correr o voluntario)</option>
                     </select></label>
                     <label id="news-manual-date-wrap" hidden>Fecha de la quedada<input id="news-manual-date" type="date"></label>
                   </div>
@@ -468,6 +469,7 @@
                 <div class="vk-actions vk-actions--between vk-u-0">
                   <p class="vk-help vk-u-0">Noticias, avisos, push y emails enviados.</p>
                   <div class="vk-admin-list-filters vk-u-0">
+                    <label>Buscar<input id="admin-communication-search" type="search" placeholder="Texto o fecha" autocomplete="off"></label>
                     <label>Tipo<select id="admin-communication-filter"><option value="all">Todas</option><option value="news">Noticias</option><option value="status">Estados</option><option value="push">Push</option><option value="email">Email</option></select></label>
                   </div>
                 </div>
@@ -605,49 +607,29 @@
         <div id="admin-tab-publish" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-publish" data-admin-panel="publish">
           <section class="vk-card">
             <div class="vk-publish-head">
-              <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></span>Publicación y revisión</h2>
-              <p class="vk-help">Revisa el borrador enviado en este dispositivo, valida los datos y publica cuando esté listo.</p>
+              <h2 class="vk-section-title"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></span>Revisión de quedadas</h2>
+              <p class="vk-help">Revisa envíos pendientes, valida datos y gestiona quedadas publicadas.</p>
             </div>
 
             <div class="vk-actions vk-u-59" id="admin-publish-nav" hidden>
               <button id="admin-publish-back" class="vk-btn" type="button">← Volver a la lista</button>
             </div>
 
-            <details class="vk-card vk-publish-block vk-card--inset vk-admin-qr-details" id="admin-event-qr-block" hidden>
-              <summary class="vk-publish-details-summary vk-admin-qr-summary">
-                <span>
-                  <span class="vk-admin-qr-title">QR de la quedada</span>
-                  <span class="vk-help">El equipo de campo lo escanea en “Revisar y enviar” para confirmar la edición y la fecha.</span>
-                </span>
-              </summary>
-              <div class="vk-event-qr-wrap">
-                <div id="admin-event-qr" class="vk-event-qr"></div>
-                <div>
-                  <code id="admin-event-qr-code" class="vk-runner-code"></code>
-                  <p class="vk-help" id="admin-event-qr-label"></p>
-                  <label class="vk-admin-course-select vk-u-34">
-                    <span class="vk-admin-course-select-label">Edición</span>
-                    <select id="admin-publish-edition" class="vk-admin-course-select-input"><option value="">Selecciona una edición…</option></select>
-                  </label>
-                  <div class="vk-actions vk-u-37">
-                    <button id="admin-event-qr-download" class="vk-btn vk-btn--sm" type="button" disabled>Descargar QR PNG</button>
-                    <button id="admin-event-qr-print" class="vk-btn vk-btn--sm" type="button" disabled>Imprimir QR</button>
-                  </div>
-                </div>
-              </div>
-            </details>
+            <div id="admin-pending-inline" class="vk-publish-block" hidden></div>
 
-            <div id="admin-pending-inline" class="vk-card vk-publish-block vk-card--inset" hidden></div>
-
-            <div class="vk-card vk-publish-block vk-card--inset vk-u-38" id="admin-published-block">
+            <div class="vk-publish-block" id="admin-published-block">
               <div class="vk-actions vk-actions--between vk-u-5">
                 <div>
-                  <p class="vk-kicker vk-u-64">Recorrido</p>
                   <h3 class="vk-u-48">Quedadas y envíos</h3>
+                  <p class="vk-help vk-u-51" data-status-note="1">Pendientes de aprobación y quedadas publicadas.</p>
                 </div>
               </div>
-              <p class="vk-help vk-u-51" data-status-note="1">Pendientes de aprobación y quedadas publicadas. Los resultados quedan en el servidor; el informe y los emails se marcan en este dispositivo.</p>
-              <details class="vk-import-drop-details">
+              <div class="vk-admin-list-filters">
+                <label>Buscar<input id="admin-published-search" type="search" placeholder="Edición o fecha (ej. #12, 2026-06)" autocomplete="off"></label>
+                <label>Estado<select id="admin-published-filter"><option value="">Todas</option><option value="pending">Pendientes</option><option value="discarded">Descartadas</option><option value="published">Publicadas</option></select></label>
+              </div>
+              <div id="admin-published-list" class="vk-publish-results vk-u-38"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
+              <details class="vk-import-drop-details vk-u-38">
                 <summary class="vk-btn vk-btn--sm" type="button">Importar envío por email</summary>
                 <div class="vk-import-drop vk-u-34" id="admin-event-import">
                   <div>
@@ -657,32 +639,50 @@
                   <button class="vk-btn vk-btn--sm" type="button" data-admin-import-pick="1">Seleccionar JSON</button>
                 </div>
               </details>
-              <div class="vk-admin-list-filters">
-                <label>Buscar<input id="admin-published-search" type="search" placeholder="Edición o fecha (ej. #12, 2026-06)" autocomplete="off"></label>
-                <label>Estado<select id="admin-published-filter"><option value="">Todas</option><option value="pending">Pendientes</option><option value="discarded">Descartadas</option><option value="published">Publicadas</option></select></label>
-              </div>
-              <div id="admin-published-list" class="vk-publish-results vk-u-38"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
+              <details class="vk-admin-qr-details vk-u-38" id="admin-event-qr-block" hidden>
+                <summary class="vk-publish-details-summary vk-admin-qr-summary">
+                  <span>
+                    <span class="vk-admin-qr-title">QR de la quedada</span>
+                    <span class="vk-help">Para que el equipo de campo confirme edición y fecha al enviar.</span>
+                  </span>
+                </summary>
+                <div class="vk-event-qr-wrap">
+                  <div id="admin-event-qr" class="vk-event-qr"></div>
+                  <div>
+                    <code id="admin-event-qr-code" class="vk-runner-code"></code>
+                    <p class="vk-help" id="admin-event-qr-label"></p>
+                    <label class="vk-admin-course-select vk-u-34">
+                      <span class="vk-admin-course-select-label">Edición</span>
+                      <select id="admin-publish-edition" class="vk-admin-course-select-input"><option value="">Selecciona una edición…</option></select>
+                    </label>
+                    <div class="vk-actions vk-u-37">
+                      <button id="admin-event-qr-download" class="vk-btn vk-btn--sm" type="button" disabled>Descargar QR PNG</button>
+                      <button id="admin-event-qr-print" class="vk-btn vk-btn--sm" type="button" disabled>Imprimir QR</button>
+                    </div>
+                  </div>
+                </div>
+              </details>
             </div>
 
             <div id="admin-publish-detail" hidden>
-            <div id="admin-publish-summary" class="vk-card vk-publish-summary vk-card--inset"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
+            <div id="admin-publish-summary" class="vk-publish-summary vk-publish-block"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
 
-            <section class="vk-card vk-publish-block" id="admin-volunteers-block">
+            <section class="vk-publish-block" id="admin-volunteers-block">
               <h3>Voluntarios</h3>
-              <p class="vk-help">Revisa los IDs y roles antes de publicar.</p>
+              <p class="vk-help">Roles y personas con crédito en esta edición.</p>
               <div id="admin-volunteers-list" class="vk-publish-results"></div>
             </section>
 
-            <section class="vk-card vk-publish-block">
-              <h3>1. Revisar datos</h3>
-              <p class="vk-help">Comprueba llegadas, tiempos e IDs/nombres antes de publicar.</p>
+            <section class="vk-publish-block">
+              <h3>Resultados</h3>
+              <p class="vk-help">Comprueba llegadas, tiempos e IDs antes de publicar.</p>
               <div id="admin-publish-results" class="vk-publish-results"></div>
             </section>
 
             <div class="vk-publish-grid">
-              <section class="vk-card vk-publish-block" id="publish-step-3">
-                <h3>2. Publicar</h3>
-                <p class="vk-help">Revisa los avisos y publica la edición en la web.</p>
+              <section class="vk-publish-block" id="publish-step-3">
+                <h3>Publicación</h3>
+                <p class="vk-help">Valida los datos y publica la edición cuando esté lista.</p>
                 <div id="admin-publish-review-box" class="vk-card vk-card--inset" hidden></div>
                 <p id="admin-publish-msg" class="vk-publish-status" role="status" aria-live="polite"></p>
                 <div class="vk-actions">
@@ -692,10 +692,9 @@
                 </div>
               </section>
 
-              <div id="publish-admin-actions" class="vk-card vk-publish-block">
-                <h3>3. Después de publicar</h3>
-                <p class="vk-help">Acciones sobre la edición publicada.</p>
-
+              <div id="publish-admin-actions" class="vk-publish-block">
+                <h3>Después de publicar</h3>
+                <p class="vk-help">Informe, emails y notificaciones de la edición.</p>
                 <div class="vk-actions">
                   <button id="publish-generate-report" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h8"/></svg><span class="vk-btn-label">Generar informe</span></button>
                   <button id="publish-send-emails" class="vk-btn" type="button"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></svg><span class="vk-btn-label">Enviar emails a participantes</span></button>
