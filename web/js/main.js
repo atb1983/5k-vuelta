@@ -5290,7 +5290,7 @@ function communicationResultText(log) {
     const devices = Number.isFinite(Number(meta.devices))
       ? Number(meta.devices)
       : ((Number(meta.androidDevices) || 0) + (Number(meta.webDevices) || 0));
-    const parts = [`Push ${sent}/${devices} disp.`];
+    const parts = [`${sent}/${devices} disp.`];
     if (meta.failed) parts.push(`${meta.failed} fallo(s)`);
     if (meta.skippedByPref) parts.push(`${meta.skippedByPref} omitido(s) por preferencia`);
     if (meta.error) parts.push(`error: ${meta.error}`);
@@ -5299,7 +5299,7 @@ function communicationResultText(log) {
   if (log.category === 'email') {
     const sent = Number(meta.sent) || 0;
     const total = Number.isFinite(Number(meta.recipients)) ? Number(meta.recipients) : sent;
-    const parts = [`Email ${sent}/${total}`];
+    const parts = [`${sent}/${total}`];
     if (meta.failed) parts.push(`${meta.failed} fallo(s)`);
     if (meta.skipped) parts.push(`${meta.skipped} omitido(s)`);
     if (meta.error) parts.push(`error: ${meta.error}`);
@@ -5408,7 +5408,13 @@ async function loadCommunicationHistory() {
       const actorHref = actor && /^[A-Za-z]{1,4}\d{3,}$/i.test(actor) ? `/parkrunner/${encodeURIComponent(actor)}/` : '';
       const actorHtml = actorHref ? `<a href="${esc(actorHref)}" target="_blank" rel="noopener noreferrer">${esc(actor)}</a>` : esc(actor || 'Sistema');
       const typeLabel = COMMUNICATION_CATEGORY_LABELS[log.category] || log.category || '—';
-      const summaryText = log.summary || meta.title || log.targetId || '—';
+      const rawSummary = String(log.summary || meta.title || log.targetId || '—');
+      const summaryText = rawSummary
+        .replace(/^Admin (published|generated|deleted|sent|set) /i, (m) => m.replace(/^Admin /i, ''))
+        .replace(/^published news:/i, 'Noticia publicada:')
+        .replace(/^generated race report for edition #/i, 'Informe generado · edición #')
+        .replace(/^deleted news post /i, 'Noticia borrada: ')
+        .replace(/^sent push notification to /i, 'Push enviado a ');
       const summaryHtml = log.url ? `<a href="${esc(log.url)}">${esc(summaryText)}</a>` : esc(summaryText);
       const actions = [];
       if (log.category === 'status' && log.action === 'event.status_change' && meta.eventDate) {
@@ -5424,11 +5430,13 @@ async function loadCommunicationHistory() {
       }
       const resultText = communicationResultText(log);
       const day = log.createdAt ? fmtDate(log.createdAt) : '';
+      const timeText = log.createdAt ? new Date(log.createdAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : '—';
       const dayRow = day && day !== lastDay ? `<tr class="vk-history-day-row"><td colspan="4"><strong>${esc(day)}</strong></td></tr>` : '';
       if (day) lastDay = day;
+      const showResult = resultText && resultText !== '—' && resultText.toLowerCase() !== typeLabel.toLowerCase();
       return `${dayRow}<tr>
-        <td data-label="Fecha" data-sort-value="${esc(log.createdAt || '')}">${esc(log.createdAt ? fmtDateTime(log.createdAt) : '—')}</td>
-        <td data-label="Tipo"><span class="vk-badge">${esc(typeLabel)}</span><div class="vk-help vk-u-0">${esc(resultText)}</div></td>
+        <td data-label="Fecha" data-sort-value="${esc(log.createdAt || '')}" title="${esc(log.createdAt ? fmtDateTime(log.createdAt) : '')}">${esc(timeText)}</td>
+        <td data-label="Tipo"><span class="vk-badge">${esc(typeLabel)}</span>${showResult ? `<div class="vk-help vk-u-0">${esc(resultText)}</div>` : ''}</td>
         <td data-label="Resumen"><div>${summaryHtml}</div><div class="vk-help vk-u-0">por ${actorHtml}</div></td>
         <td data-label="Acciones">${actions.length ? `<div class="vk-actions vk-u-21">${actions.join('')}</div>` : ''}</td>
       </tr>`;
