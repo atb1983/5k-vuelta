@@ -487,6 +487,23 @@
                 </div>
               </div>
             </div>
+
+          <section class="vk-card" id="admin-communication-card">
+            <div class="vk-actions vk-actions--between vk-u-0">
+              <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg></span>Historial de comunicaciones</h2>
+              <div class="vk-actions">
+                <button id="admin-communication-toggle" class="vk-btn vk-btn--sm" type="button" aria-expanded="true" aria-controls="admin-communication-body">Cerrar</button>
+              </div>
+            </div>
+            <p id="admin-communication-peek" class="vk-help vk-admin-comm-peek" hidden></p>
+            <div id="admin-communication-body">
+            <p class="vk-help">Noticias, avisos de estado, push y emails enviados para este recorrido.</p>
+            <div class="vk-admin-list-filters">
+              <label>Tipo<select id="admin-communication-filter"><option value="all">Todas</option><option value="news">Noticias</option><option value="status">Estados</option><option value="push">Push</option><option value="email">Email</option></select></label>
+            </div>
+            <div id="admin-communication-history"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
+                      </div>
+          </section>
           </section>
         </div>
 
@@ -513,22 +530,6 @@
             </div>
           </section>
 
-          <section class="vk-card" id="admin-communication-card">
-            <div class="vk-actions vk-actions--between vk-u-0">
-              <h2 class="vk-section-title vk-u-64"><span class="vk-icon-badge" aria-hidden="true"><svg class="vk-icon" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg></span>Historial de comunicaciones</h2>
-              <div class="vk-actions">
-                <button id="admin-communication-toggle" class="vk-btn vk-btn--sm" type="button" aria-expanded="true" aria-controls="admin-communication-body">Cerrar</button>
-              </div>
-            </div>
-            <p id="admin-communication-peek" class="vk-help vk-admin-comm-peek" hidden></p>
-            <div id="admin-communication-body">
-            <p class="vk-help">Noticias, avisos de estado, push y emails enviados para este recorrido.</p>
-            <div class="vk-admin-list-filters">
-              <label>Tipo<select id="admin-communication-filter"><option value="all">Todas</option><option value="news">Noticias</option><option value="status">Estados</option><option value="push">Push</option><option value="email">Email</option></select></label>
-            </div>
-            <div id="admin-communication-history"><div class="vk-skeleton-stack" aria-hidden="true"><span class="vk-skeleton vk-skeleton-line vk-u-83"></span><span class="vk-skeleton vk-skeleton-line vk-u-77"></span><span class="vk-skeleton vk-skeleton-line vk-u-80"></span></div></div>
-                      </div>
-          </section>
         </div>
 
         <div id="admin-tab-roster" class="vk-admin-tab-panel" role="tabpanel" aria-labelledby="admin-tab-btn-roster" data-admin-panel="roster" hidden>
