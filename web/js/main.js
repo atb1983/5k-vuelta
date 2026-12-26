@@ -12394,6 +12394,9 @@ function bindField() {
     if (prev !== channel && commChannelFields[prev] && commChannelFields[channel]) {
       writeCommCommon(channel, readCommCommon(prev));
     }
+    // Preserve visual Y position of the tab bar when switching panels of different heights.
+    const tabBar = commTabs[0]?.closest('.vk-segmented') || commTabs[0]?.parentElement || null;
+    const anchorTop = (prev !== channel && tabBar) ? tabBar.getBoundingClientRect().top : null;
     activeCommChannel = channel;
     commTabs.forEach((tab) => {
       const active = tab.getAttribute('data-comm-channel') === channel;
@@ -12403,6 +12406,10 @@ function bindField() {
       const panelId = tab.getAttribute('aria-controls');
       if (panelId) { const panel = document.getElementById(panelId); if (panel) panel.hidden = !active; }
     });
+    if (anchorTop !== null && tabBar) {
+      const delta = tabBar.getBoundingClientRect().top - anchorTop;
+      if (Math.abs(delta) > 1) window.scrollBy(0, delta);
+    }
     if (channel === 'history') void loadAuditLogs();
     if (channel === 'templates') document.dispatchEvent(new CustomEvent('vk:comm-templates-open'));
   };
@@ -12616,12 +12623,13 @@ function bindField() {
           const groupSize = (commActionsGroupBy === 'function') ? templates.filter((x) => baseKey(x.key) === b).length : 0;
           const linked = (commActionsGroupBy === 'function' && groupSize > 1);
           const isOn = t.enabled !== false;
+          const audience = String(t.audience || '').trim();
           return `
         <tr class="${isOn ? '' : 'vk-comm-row--off'}">
-          <td data-label="Acción"><div style="display:flex;align-items:flex-start;gap:.55rem;"><span class="vk-badge ${channelBadgeClass(t.channel)}" style="padding:.32rem .38rem;line-height:0;flex:0 0 auto;" aria-hidden="true" title="${esc(channelLabel(t.channel))}">${channelIcon(t.channel).replace('margin-right:4px;','margin-right:0;')}</span><div style="min-width:0;"><div style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;"><strong>${esc(t.name || t.key)}</strong><span class="vk-badge ${channelBadgeClass(t.channel)}" style="font-size:.72rem;padding:.1rem .4rem;">${esc(channelLabel(t.channel))}</span>${linked ? '<span class="vk-help vk-u-0">vinculada</span>' : ''}</div><div class="vk-help vk-u-0" style="margin-top:.15rem;">${esc(t.trigger || t.description || '')}</div></div></div></td>
-          <td data-label="Audiencia" class="vk-comm-audience">${esc(t.audience || '—')}</td>
-          <td data-label="Estado"><label class="vk-check vk-u-0" style="gap:.45rem;white-space:nowrap;"><input type="checkbox" data-template-enabled="${esc(t.key)}" ${isOn ? 'checked' : ''}> <span style="display:inline-flex;align-items:center;gap:.35rem;"><span aria-hidden="true" style="width:8px;height:8px;border-radius:999px;background:${isOn ? '#2f855a' : '#b7b7b7'};display:inline-block;"></span>${isOn ? 'Activa' : 'Desactivada'}</span></label></td>
-          <td data-label=""><div class="vk-actions vk-u-21" style="justify-content:flex-end;"><button class="vk-btn vk-btn--sm" type="button" data-template-edit="${esc(t.key)}">Editar</button></div></td>
+          <td data-label="Acción"><div style="display:flex;align-items:flex-start;gap:.65rem;"><span class="vk-badge ${channelBadgeClass(t.channel)}" style="padding:.38rem .42rem;line-height:0;flex:0 0 auto;margin-top:.12rem;" aria-hidden="true" title="${esc(channelLabel(t.channel))}">${channelIcon(t.channel).replace('margin-right:4px;','margin-right:0;')}</span><div style="min-width:0;"><div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;"><strong style="line-height:1.25;">${esc(t.name || t.key)}</strong>${linked ? '<span class="vk-help vk-u-0" style="font-size:.78rem;">· vinculada</span>' : ''}</div><div class="vk-help vk-u-0" style="margin-top:.2rem;line-height:1.35;">${esc(t.trigger || t.description || '')}</div></div></div></td>
+          <td data-label="Audiencia" class="vk-comm-audience">${audience ? esc(audience) : '<span aria-label="Sin audiencia específica">—</span>'}</td>
+          <td data-label="Estado"><label class="vk-check vk-u-0" style="gap:.5rem;white-space:nowrap;"><input type="checkbox" data-template-enabled="${esc(t.key)}" ${isOn ? 'checked' : ''}> <span class="vk-comm-status-pill ${isOn ? 'is-on' : 'is-off'}"><span aria-hidden="true" class="vk-comm-status-dot"></span>${isOn ? 'Activa' : 'Desactivada'}</span></label></td>
+          <td data-label=""><div class="vk-actions vk-u-21" style="justify-content:flex-end;"><button class="vk-btn vk-btn--sm vk-comm-edit-btn" type="button" data-template-edit="${esc(t.key)}" aria-label="Editar plantilla: ${esc(t.name || t.key)}"><svg class="vk-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg><span>Editar</span></button></div></td>
         </tr>`;
         }).join('');
       }).join('');
@@ -14711,10 +14719,19 @@ function initPlanner() {
       if (chip.classList.contains('is-cancelled')) {
         try {
           const data = await fetchJson(`/api/5k-verde/event-status?courseSlug=${encodeURIComponent(state.courseSlug)}&date=${encodeURIComponent(chipDate)}`);
-          const msg = (data?.status?.message || '').trim() || 'Sin detalles adicionales.';
-          await showDialog({ title: 'Quedada cancelada', message: `${fmtDate(chipDate)}\n\n${msg}`, confirmText: 'Cerrar', showCancel: false });
+          const st = data?.status || {};
+          const msg = String(st.message || '').trim();
+          const when = st.updatedAt ? new Date(st.updatedAt).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+          const lines = [
+            `La quedada del ${fmtDate(chipDate)} está cancelada.`,
+            when ? `Se canceló el ${when}.` : '',
+            msg ? `Motivo: ${msg}` : 'No se ha indicado un motivo.',
+            '',
+            'Sentimos las molestias.',
+          ].filter(Boolean);
+          await showDialog({ title: 'Quedada cancelada', message: lines.join('\n'), confirmText: 'Cerrar', showCancel: false });
         } catch {
-          await showDialog({ title: 'Quedada cancelada', message: 'No se pudo cargar el motivo.', confirmText: 'Cerrar', showCancel: false });
+          await showDialog({ title: 'Quedada cancelada', message: `La quedada del ${fmtDate(chipDate)} está cancelada.\n\nNo hemos podido cargar el motivo ahora mismo.\n\nSentimos las molestias.`, confirmText: 'Cerrar', showCancel: false });
         }
         return;
       }

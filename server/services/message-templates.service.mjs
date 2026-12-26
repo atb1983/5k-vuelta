@@ -8,8 +8,8 @@ export const MESSAGE_TEMPLATE_DEFS = [
     description: 'Se envía al registrarse para confirmar el email.',
     vars: ['runnerId', 'verifyUrl'],
     defaults: {
-      subject: 'Verifica tu email de 5K La Vuelta Verde',
-      body: 'Hola {{runnerId}},\n\nConfirma tu email (caduca en 24 horas):\n{{verifyUrl}}\n\nSi no creaste la cuenta, ignora este mensaje.',
+      subject: 'Confirma tu email de 5K La Vuelta Verde',
+      body: 'Hola {{runnerId}},\n\nPara confirmar tu email, abre este enlace (caduca en 24 horas):\n{{verifyUrl}}\n\nSi no has creado tú la cuenta, puedes ignorar este mensaje.',
     },
   },
   {
@@ -20,7 +20,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     vars: ['runnerId', 'resetUrl'],
     defaults: {
       subject: 'Restablece tu contraseña de 5K La Vuelta Verde',
-      body: 'Hola {{runnerId}},\n\nUsa este enlace para restablecer tu contraseña (caduca en 1 hora):\n{{resetUrl}}\n\nSi no lo solicitaste, ignora este mensaje.',
+      body: 'Hola {{runnerId}},\n\nPara cambiar tu contraseña, usa este enlace (caduca en 1 hora):\n{{resetUrl}}\n\nSi no lo has pedido tú, puedes ignorar este mensaje.',
     },
   },
   {
@@ -42,7 +42,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     vars: ['editionNumber', 'date', 'locationName', 'submitterName', 'submitterRunnerId', 'finishersCount', 'volunteersCount', 'adminUrl'],
     defaults: {
       subject: 'Quedada pendiente de aprobación — Edición #{{editionNumber}}',
-      body: 'Hola,\n\n{{submitterName}} ({{submitterRunnerId}}) ha enviado la quedada de 5K La Vuelta Verde edición #{{editionNumber}} para su revisión.\n\nRecorrido: {{locationName}}\nFecha: {{date}}\nLlegadas: {{finishersCount}} · Voluntarios: {{volunteersCount}}\n\nLa quedada no se ha publicado. Revísala y apruébala en:\n{{adminUrl}}',
+      body: 'Hola,\n\n{{submitterName}} ({{submitterRunnerId}}) ha enviado la edición #{{editionNumber}} de 5K La Vuelta Verde para revisarla.\n\nRecorrido: {{locationName}}\nFecha: {{date}}\nLlegadas: {{finishersCount}} · Voluntarios: {{volunteersCount}}\n\nTodavía no está publicada. Puedes revisarla aquí:\n{{adminUrl}}',
     },
   },
   {
@@ -52,8 +52,8 @@ export const MESSAGE_TEMPLATE_DEFS = [
     description: 'Push a admins/directores cuando se envía una quedada para revisar.',
     vars: ['editionNumber', 'dateLabel', 'submitterName'],
     defaults: {
-      title: 'Quedada pendiente de aprobación (#{{editionNumber}})',
-      body: '{{submitterName}} ha enviado la quedada{{dateLabelSuffix}}. Revísala y apruébala.',
+      title: 'Quedada pendiente de revisión (#{{editionNumber}})',
+      body: '{{submitterName}} ha enviado la quedada{{dateLabelSuffix}}. Échale un vistazo cuando puedas.',
     },
   },
   {
@@ -63,8 +63,8 @@ export const MESSAGE_TEMPLATE_DEFS = [
     description: 'Email a participantes/voluntarios cuando se publican resultados.',
     vars: ['displayName', 'runnerId', 'editionNumber', 'date', 'resultsUrl'],
     defaults: {
-      subject: 'Resultados listos — 5K La Vuelta Verde edición #{{editionNumber}}',
-      body: 'Hola {{displayName}},\n\nLos resultados de 5K La Vuelta Verde edición #{{editionNumber}} ({{date}}) ya están disponibles.\n\nVer resultados: {{resultsUrl}}\n',
+      subject: 'Ya están los resultados — 5K La Vuelta Verde #{{editionNumber}}',
+      body: 'Hola {{displayName}},\n\nYa puedes ver los resultados de la edición #{{editionNumber}} ({{date}}).\n\nVer resultados: {{resultsUrl}}\n',
     },
   },
   {
@@ -75,8 +75,8 @@ export const MESSAGE_TEMPLATE_DEFS = [
     description: 'Push a participantes/voluntarios cuando se publican resultados.',
     vars: ['editionNumber', 'dateLabel', 'resultsUrl'],
     defaults: {
-      title: 'Resultados publicados · Quedada #{{editionNumber}}',
-      body: 'Ya puedes consultar los resultados de la quedada del {{dateLabel}}.',
+      title: 'Resultados de la quedada #{{editionNumber}}',
+      body: 'Ya están disponibles los resultados de la quedada del {{dateLabel}}.',
     },
   },
   {
@@ -135,8 +135,8 @@ export const MESSAGE_TEMPLATE_DEFS = [
     description: 'Push al usuario cuando alcanza un hito de participaciones.',
     vars: ['milestone'],
     defaults: {
-      title: '¡Nuevo hito: {{milestone}} quedadas!',
-      body: 'Has completado {{milestone}} quedadas. ¡Sigue así!',
+      title: '¡Ya llevas {{milestone}} quedadas!',
+      body: 'Has llegado a {{milestone}} quedadas completadas. ¡Enhorabuena!',
     },
   },
   {
@@ -147,8 +147,8 @@ export const MESSAGE_TEMPLATE_DEFS = [
     description: 'Push al usuario cuando alcanza un hito de voluntariados.',
     vars: ['milestone'],
     defaults: {
-      title: '¡Nuevo hito de voluntariado: {{milestone}}!',
-      body: 'Has completado {{milestone}} voluntariados. ¡Gracias!',
+      title: '¡Ya llevas {{milestone}} voluntariados!',
+      body: 'Has llegado a {{milestone}} voluntariados. Gracias por echar una mano.',
     },
   },
   {
@@ -163,7 +163,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     vars: ['runnerId', 'displayName', 'profileUrl'],
     defaults: {
       subject: 'Bienvenido/a a 5K La Vuelta Verde',
-      body: 'Hola {{displayName}},\n\nTu cuenta ya está lista. Tu ID de corredor es {{runnerId}}.\n\nPuedes ver tu perfil aquí:\n{{profileUrl}}\n\n¡Nos vemos en la próxima quedada!',
+      body: 'Hola {{displayName}},\n\nTu cuenta ya está lista. Tu ID de corredor es {{runnerId}}.\n\nPuedes entrar a tu perfil aquí:\n{{profileUrl}}\n\nNos vemos en la próxima quedada.',
     },
   },
   {
@@ -178,7 +178,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     vars: ['runnerId', 'displayName'],
     defaults: {
       title: 'Bienvenido/a a 5K La Vuelta Verde',
-      body: 'Hola {{displayName}}, tu cuenta ya está lista ({{runnerId}}). ¡Nos vemos en la próxima quedada!',
+      body: 'Hola {{displayName}}, tu cuenta ya está lista ({{runnerId}}). Nos vemos en la próxima quedada.',
     },
   },
   {
@@ -192,8 +192,8 @@ export const MESSAGE_TEMPLATE_DEFS = [
     defaultEnabled: false,
     vars: ['displayName', 'dateLabel', 'eventUrl'],
     defaults: {
-      title: '¡Te has apuntado a la quedada!',
-      body: 'Hola {{displayName}}, ya estás apuntado/a a la quedada del {{dateLabel}}. Te avisaremos si hay novedades.',
+      title: 'Ya estás apuntado/a',
+      body: 'Hola {{displayName}}, te hemos guardado el sitio para la quedada del {{dateLabel}}. Si hay algún cambio, te avisamos.',
     },
   },
   {
@@ -208,7 +208,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     vars: ['displayName', 'dateLabel', 'locationName', 'roles', 'contactEmail', 'infoUrl'],
     defaults: {
       subject: 'Recordatorio de voluntariado — {{dateLabel}}',
-      body: 'Hola {{displayName}},\n\nFaltan 2 días para la quedada de 5K La Vuelta Verde.\n\nFecha: {{dateLabel}}\nLugar: {{locationName}}\nTu rol: {{roles}}\n\nQué traer / qué hacer:\n- Llega con tiempo para preparar la salida.\n- Si tu rol es cronometraje o escaneo, lleva el móvil con batería.\n- Revisa la información del evento antes de salir.\n\nSi tienes dudas o surge algún problema, responde a este correo o contacta con {{contactEmail}}.\n\nMás información: {{infoUrl}}',
+      body: 'Hola {{displayName}},\n\nFaltan 2 días para la quedada.\n\nFecha: {{dateLabel}}\nLugar: {{locationName}}\nTu rol: {{roles}}\n\nUn par de cosas útiles:\n- Intenta llegar con un poco de margen para preparar la salida.\n- Si vas a cronometrar o escanear, lleva el móvil con batería.\n- Échale un vistazo a la info del evento antes de salir.\n\nSi te surge cualquier duda o problema, responde a este correo o escribe a {{contactEmail}}.\n\nMás información: {{infoUrl}}',
     },
   },
   {
@@ -223,7 +223,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     vars: ['dateLabel', 'locationName', 'roles'],
     defaults: {
       title: 'Recordatorio: voluntariado {{dateLabel}}',
-      body: 'Faltan 2 días para la quedada en {{locationName}}. Rol: {{roles}}. Revisa la info y avisa si hay cualquier problema.',
+      body: 'Faltan 2 días para la quedada en {{locationName}}. Tu rol: {{roles}}. Si surge algo, avísanos.',
     },
   },
   {
@@ -236,7 +236,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     audience: 'Usuario que se apunta (1)',
     defaultEnabled: false,
     vars: ['displayName', 'dateLabel', 'eventUrl'],
-    defaults: { title: 'Inscripción confirmada', body: 'Hola {{displayName}}, te has apuntado a la quedada del {{dateLabel}}.' },
+    defaults: { title: 'Apuntado/a para la quedada', body: 'Hola {{displayName}}, ya estás apuntado/a para la quedada del {{dateLabel}}.' },
   },
   {
     key: 'event.participant_reminder_1d_push',
@@ -248,7 +248,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     audience: 'Participantes apuntados a la quedada',
     defaultEnabled: false,
     vars: ['dateLabel', 'locationName'],
-    defaults: { title: 'Mañana es la quedada {{dateLabel}}', body: 'Recordatorio: mañana nos vemos en {{locationName}}. ¡Te esperamos!' },
+    defaults: { title: 'Mañana nos vemos ({{dateLabel}})', body: 'Mañana tenemos quedada en {{locationName}}. ¡Te esperamos!' },
   },
   {
     key: 'event.participant_reminder_21d_push',
@@ -260,7 +260,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     audience: 'Usuarios inactivos (1)',
     defaultEnabled: false,
     vars: ['displayName', 'days'],
-    defaults: { title: 'Te echamos de menos en la quedada', body: 'Hola {{displayName}}, llevas {{days}} días sin venir. ¿Te apuntas a la próxima quedada?' },
+    defaults: { title: '¿Te vienes a la próxima?', body: 'Hola {{displayName}}, hace {{days}} días que no te vemos por la quedada. Si te apetece, la próxima es buen momento para volver.' },
   },
   {
     key: 'volunteer.request_received_push',
@@ -272,7 +272,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     audience: 'Usuario solicitante (1)',
     defaultEnabled: false,
     vars: ['dateLabel'],
-    defaults: { title: 'Solicitud de voluntariado recibida', body: 'Hemos recibido tu solicitud para la quedada del {{dateLabel}}. Te avisaremos cuando se revise.' },
+    defaults: { title: 'Solicitud de voluntariado recibida', body: 'Ya tenemos tu solicitud para ayudar en la quedada del {{dateLabel}}. Cuando la revisemos, te avisamos.' },
   },
   {
     key: 'volunteer.thanks_push',
@@ -284,7 +284,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     audience: 'Voluntarios asignados a la quedada',
     defaultEnabled: false,
     vars: ['editionNumber', 'dateLabel'],
-    defaults: { title: 'Gracias por ayudar en la quedada #{{editionNumber}}', body: '¡Gracias por tu ayuda en la quedada del {{dateLabel}}! Ya puedes ver los resultados.' },
+    defaults: { title: 'Gracias por ayudar en la quedada #{{editionNumber}}', body: 'Gracias por echar una mano en la quedada del {{dateLabel}}. Ya puedes ver los resultados.' },
   },
   {
     key: 'news.published_push',
@@ -308,7 +308,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     audience: 'Usuario no verificado (1)',
     defaultEnabled: false,
     vars: ['runnerId', 'verifyUrl'],
-    defaults: { subject: 'Confirma tu email de 5K La Vuelta Verde', body: 'Hola {{runnerId}},\n\nAún no has confirmado tu email. Puedes hacerlo aquí:\n{{verifyUrl}}\n\nSi no creaste la cuenta, ignora este mensaje.' },
+    defaults: { subject: 'Confirma tu email de 5K La Vuelta Verde', body: 'Hola {{runnerId}},\n\nTodavía no has confirmado tu email. Puedes hacerlo aquí:\n{{verifyUrl}}\n\nSi no has creado tú la cuenta, puedes ignorar este mensaje.' },
   },
   {
     key: 'event.changed_push',
@@ -332,7 +332,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     audience: 'Admins/directores de carrera',
     defaultEnabled: false,
     vars: ['dateLabel', 'assignedCount', 'neededCount'],
-    defaults: { title: 'Faltan voluntarios mañana ({{dateLabel}})', body: 'Mañana hay quedada y solo hay {{assignedCount}} voluntario(s) asignado(s) (mínimo recomendado: {{neededCount}}). Revisa el roster.' },
+    defaults: { title: 'Faltan voluntarios para mañana ({{dateLabel}})', body: 'Mañana hay quedada y de momento solo hay {{assignedCount}} voluntario(s) apuntado(s) (lo ideal serían {{neededCount}}). Conviene revisar el roster.' },
   },
   {
     key: 'home.event_status_banner',
@@ -368,7 +368,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     defaultEnabled: true,
     category: 'news',
     vars: ['stateLabel', 'clubName'],
-    defaults: { title: 'Verificación de club {{stateLabel}}', body: 'Tu solicitud de verificación de club {{clubName}} ha sido {{stateLabel}}.' },
+    defaults: { title: 'Verificación de club {{stateLabel}}', body: 'La verificación del club {{clubName}} ha quedado {{stateLabel}}.' },
   },
   {
     key: 'home.profile_complete_banner',
@@ -380,7 +380,7 @@ export const MESSAGE_TEMPLATE_DEFS = [
     defaultEnabled: true,
     category: 'reminders',
     vars: ['missingFields'],
-    defaults: { title: 'Completa tus datos', body: 'Te falta: {{missingFields}}. Así tus resultados muestran tu nombre y tu categoría.' },
+    defaults: { title: 'Completa tu perfil', body: 'Te falta completar: {{missingFields}}. Así podremos mostrar bien tu nombre y tu categoría en los resultados.' },
   },
 ];
 

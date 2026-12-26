@@ -473,7 +473,8 @@ export function createPublicRoutes(deps = {}) {
         const eventState = ev?.publicStatus && ev.publicStatus !== 'normal' ? ev.publicStatus : '';
         const state = eventState || record?.state || 'normal';
         const message = eventState ? (ev.publicStatusMessage || '') : (record?.state && record.state !== 'normal' ? (record.message || '') : '');
-        return { ok: true, status: { courseSlug, date, state, message: state === 'normal' ? '' : message } };
+        const updatedAt = (!eventState && record?.updatedAt) ? new Date(record.updatedAt).toISOString() : null;
+        return { ok: true, status: { courseSlug, date, state, message: state === 'normal' ? '' : message, updatedAt } };
       });
       setPublicCache(res, 30, 300);
       res.json(payload);
